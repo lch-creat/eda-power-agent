@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 采集产物：体积大且可由 collect/dump_geo.js 重新生成
+# 案例 1 的 geo.json 作为基线保留，其余不提交
+cases/*/geo-*.json
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+
+# 系统
+Thumbs.db
+.DS_Store
+
+# 本地产物
+out/
+*.log
