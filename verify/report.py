@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""体检总入口 —— 一次跑完三项检查，输出汇总表（可选 JSON）。
+
+用法:
+    python verify/report.py geo.json --current VBUS=1.0 --current VBAT=1.0
+    python verify/report.py geo.json --current VBUS=1.0 --json
+
+    --current / --dt / --oz / --inner / --margin  原样透传给对应检查器
+    --json                                        输出机器可读报告而非表格
+
+退出码: 0 全部通过, 1 存在不通过项, 2 输入错误
+
+设计说明:
+    本脚本只负责编排与汇总，不做任何判定逻辑。任何一项检查的结论都由
+    各自的脚本给出，避免同一个准则在两处实现而漂移。
+"""
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+# name, script, 该脚本接受的参数前缀
+CHECKS = [
+    ("connectivity", "connectivity.py", ()),
+    ("ampacity", "ampacity.py", ("--current", "--dt", "--oz", "--inner")),
+    ("bounds", "bounds.py", ("--margin",)),
+]
+
+
+def split_args(argv):
+    """把 argv 按检查器拆开：各取自己认识的那部分。"""
+    geo = argv[1]
+    passthrough = {"--current": [], "--dt": [], "--oz": [], "--inner": [], "--margin": []}
+    as_json = False
+    i = 2
+    while i < len(argv):
+        a = argv[i]
+        if a == "--json":
+            as_json = True
+            i += 1
+        elif a == "--inner":
+            passthrough["--inner"].append("--inner")
+            i += 1
+        elif a in passthrough and i + 1 < len(argv):
+            passthrough[a].extend([a, argv[i + 1]])
+            i += 2
+        else:
+            print(f"unknown arg: {a}", file=sys.stderr)
+            sys.exit(2)
+    return geo, passthrough, as_json
+
+
+def run(script, geo, extra):
+    cmd = [sys.executable, os.path.join(HERE, script), geo] + list(extra)
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+    return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
+
+
+def verdict(rc):
+    return {0: "PASS", 1: "FAIL"}.get(rc, "ERROR")
+
+
+def main(argv):
+    if len(argv) < 2:
+        print(__doc__)
+        return 2
+    geo, passthrough, as_json = split_args(argv)
+    if not os.path.exists(geo):
+        print(f"no such file: {geo}", file=sys.stderr)
+        return 2
+
+    results = []
+    for name, script, keys in CHECKS:
+        extra = []
+        for k in keys:
+            extra.extend(passthrough.get(k, []))
+        rc, out, err = run(script, geo, extra)
+        results.append({"check": name, "exit": rc, "verdict": verdict(rc),
+                        "stdout": out, "stderr": err})
+
+    if any(r["exit"] == 2 for r in results):
+        if as_json:
+            print(json.dumps({"geo": geo, "results": results}, ensure_ascii=False, indent=2))
+        else:
+            print("input error, cannot produce a report", file=sys.stderr)
+            for r in results:
+                if r["exit"] == 2 and r["stderr"]:
+                    print(f"  {r['check']}: {r['stderr']}", file=sys.stderr)
+        return 2
+
+    if as_json:
+        print(json.dumps({"geo": geo,
+                          "summary": {r["check"]: r["verdict"] for r in results},
+                          "results": results}, ensure_ascii=False, indent=2))
+    else:
+        print(f"geo: {geo}")
+        print(f"{'check':<16}{'result':<8}")
+        print("-" * 26)
+        for r in results:
+            print(f"{r['check']:<16}{r['verdict']:<8}")
+        print()
+        for r in results:
+            print(f"── {r['check']} " + "─" * max(0, 40 - len(r["check"])))
+            print(r["stdout"] or "(no output)")
+            print()
+
+    return 0 if all(r["exit"] == 0 for r in results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

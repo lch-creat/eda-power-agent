@@ -4,6 +4,7 @@
 用法:
     python verify/ampacity.py geo.json --current VBUS=1.0 --current VBAT=1.0
     python verify/ampacity.py geo.json --current VBUS=1.0 --dt 10 --oz 1
+    python verify/ampacity.py geo.json --current VBUS=1.0 --inner
 
 判定: 按 IPC-2221  I = k * dT^0.44 * A^0.725
     I  允许电流 (A)
@@ -43,6 +44,8 @@ def main(argv):
     currents = {}
     dt = 10.0
     oz = 1.0
+    k = K_OUTER
+    label = "outer"
     i = 2
     while i < len(argv):
         a = argv[i]
@@ -57,6 +60,8 @@ def main(argv):
             dt = float(argv[i + 1]); i += 2
         elif a == "--oz" and i + 1 < len(argv):
             oz = float(argv[i + 1]); i += 2
+        elif a == "--inner":
+            k = K_INNER; label = "inner"; i += 1
         else:
             print(f"unknown arg: {a}", file=sys.stderr)
             return 2
@@ -72,7 +77,7 @@ def main(argv):
         print("warning: no --current given, nothing to check", file=sys.stderr)
         return 2
 
-    print(f"IPC-2221 outer layer, oz={oz:g}, dT_target={dt:g}C")
+    print(f"IPC-2221 {label} layer, oz={oz:g}, dT_target={dt:g}C")
     print(f"{'net':<10}{'segs':>6}{'min_w':>9}{'need':>9}{'max_dT':>9}{'fail':>7}")
     print("-" * 50)
 
@@ -83,15 +88,15 @@ def main(argv):
         if not segs:
             print(f"{net:<10}{'-':>6}{'no such net':>25}")
             continue
-        need = required_width_mil(cur, dt, oz)
+        need = required_width_mil(cur, dt, oz, k)
         widths = [t["w"] for t in segs]
-        dts = [rise_c(cur, w, oz) for w in widths]
+        dts = [rise_c(cur, w, oz, k) for w in widths]
         fail = [t for t, w in zip(segs, widths) if w < need - 1e-9]
         total_fail += len(fail)
         print(f"{net:<10}{len(segs):>6}{min(widths):>9.1f}{need:>9.1f}{max(dts):>9.1f}{len(fail):>7}")
         for t in fail[:5]:
             details.append(
-                f"  {net} w={t['w']:.0f}mil dT={rise_c(cur, t['w'], oz):.1f}C "
+                f"  {net} w={t['w']:.0f}mil dT={rise_c(cur, t['w'], oz, k):.1f}C "
                 f"({t['x1']:.0f},{t['y1']:.0f})-({t['x2']:.0f},{t['y2']:.0f}) layer={t['layer']}"
             )
 

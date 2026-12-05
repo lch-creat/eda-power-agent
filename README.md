@@ -12,54 +12,90 @@
 
 所以本项目的产出不只是「设计文件」，而是「设计文件 + 一份逐项可核验的体检报告」。
 
+## 三十秒跑通
+
+不需要打开 EDA，仓库里带了一块真实板子的几何快照：
+
+```bash
+git clone https://github.com/lch-creat/eda-power-agent && cd eda-power-agent
+python verify/report.py cases/case1-555-lipo/geo.json \
+    --current VBUS=1.0 --current VBAT=1.0 --current B_NEG=1.0
+```
+
+输出三行汇总表，预期 `connectivity PASS` / `ampacity FAIL` / `bounds FAIL`，退出码 1。
+逐条解读见 `cases/case1-555-lipo/expected.txt` —— **两项 FAIL 都是这块板子上的真实问题，不是为凑测试注入的假故障。**
+
 ## 目标验收表
 
-体检报告由下列 4 项组成，每项都有确定的判定方法，不依赖主观判断。
+体检报告由下列 5 项组成，每项都有确定的判定方法，不依赖主观判断。
 
 | 编号 | 验收项 | 判定方法 | 通过标准 | 状态 |
 |---|---|---|---|---|
 | A1 | 充电电流一致性 | 从网表取 Rprog 阻值，按 `I(A) = 1200 / R(kΩ)` 换算 | 与需求偏差 ≤ 5% | 待实现 |
-| A2 | 走线载流 | IPC-2221 `I = k·ΔT^0.44·A^0.725`，按网络额定电流逐段核算 | `ΔT ≤ 10°C`（1oz 外层） | **已实现** |
+| A2 | 走线载流 | IPC-2221 `I = k·ΔT^0.44·A^0.725`，按网络额定电流逐段核算 | `ΔT ≤ 10°C`（可切 2oz / 内层系数） | **已实现** |
 | A3 | 保护链路完整性 | 检查锂电保护拓扑（DW01A + 双 NMOS）、Type-C CC1/CC2 5.1k 下拉 | 元件齐备且拓扑正确 | 待实现 |
-| A4 | 制造合规 | DRC + 网络连通性（并查集建图）+ 走线断头 + 铜皮越界 | DRC 无未说明项；网络无分裂 | **已实现** |
+| A4-a | 网络连通性 | 并查集按真实几何建图，判每个网络的焊盘是否全部连通 | 无网络分裂 | **已实现** |
+| A4-b | 几何合规 | 铜皮外沿是否越出板框；走线端点是否有落点 | 越界 0；断头 0 或已说明 | **已实现** |
 
-A2 与 A4 的四项检查已在案例 1 上跑通，见下文复现命令。A1、A3 按路线图补齐。
+A2 与 A4 已在案例 1 上跑通，见上文复现命令。A1、A3 按路线图补齐。
+
+DRC 不由本仓库实现，直接调 EDA 原生引擎。案例 1 的 DRC 结论（2 项，均在 USB-C 封装内部）记在 `cases/case1-555-lipo/expected.txt` 末尾。
 
 ## 三个测试案例
 
 | 案例 | 内容 | 预期结果 | 状态 |
 |---|---|---|---|
-| case1 | 555 锂电呼吸灯（Type-C 输入 / TP4056 1A 充电 / DW01A+8205A 保护） | 端到端生成 33 器件、25 网络、97 连接；A2 报出 74 段载流不足；A4 报出 2 项封装内部间距 | **已跑通** |
+| case1 | 555 锂电呼吸灯（Type-C 输入 / TP4056 1A 充电 / DW01A+8205A 保护） | 端到端生成 33 器件、25 网络、97 连接；A2 报出 74 段载流不足；A4-b 报出 266 mil GND 死支 | **已跑通** |
 | case2 | 在 case1 上做增量改版：改板框尺寸、换接插件、调整充电电流 | 仅重算受影响项（Rprog → A1），已锁定约束不被破坏 | 待实现 |
-| case3 | 向 case1 注入故障：焊盘重叠、连接器推出板边、电源走线改细 | A4 检出重叠与越界、A2 检出载流不足，并给出修复路径 | 待实现 |
+| case3 | 向 case1 注入故障：焊盘重叠、连接器推出板边、电源走线改细 | A4-b 检出越界、A2 检出载流不足，并给出修复路径 | 待实现 |
 
 case3 对应评审要求中的「演示条件变化或出现异常时如何处理」。
 
 ## 运行
 
-环境要求：嘉立创 EDA 专业版 ≥ 4.1.123，`lceda-pro` 在 PATH，一个已打开该工程的编辑器窗口。
+**已有 `geo.json`** —— 只要 Python 3.8+，无第三方依赖：
 
 ```bash
-# 1. 采集 PCB 几何（在激活的 EDA 会话上执行）
-lceda-pro invoke --session <sessionId> --code-file collect/dump_geo.js > geo.json
-
-# 2. 载流体检（A2）
-python verify/ampacity.py geo.json --current VBUS=1.0 VBAT=1.0 B_NEG=1.0
-
-# 3. 连通性体检（A4-a）
-python verify/connectivity.py geo.json
+python verify/report.py geo.json --current VBUS=1.0 --current VBAT=1.0
 ```
 
-各案例预期输出见 `cases/*/expected.txt`。
+`--current` 必须**每个网络写一次**，写成 `--current VBUS=1.0 VBAT=1.0` 会报 unknown arg。
+
+**从工程重新采集** —— 另需嘉立创 EDA 专业版 ≥ 4.1.123，`lceda-pro` 在 PATH，编辑器已打开该工程：
+
+```bash
+# 1. 采集 PCB 几何
+lceda-pro invoke --session <sessionId> --code-file collect/dump_geo.js > geo.json
+
+# 2. 体检
+python verify/report.py geo.json --current VBUS=1.0 --current VBAT=1.0 --current B_NEG=1.0
+```
+
+`geo.json` 是**快照**。改了板子必须重新采集，否则测的是旧板。
+
+## 作为 Agent Skill 使用
+
+`SKILL.md` 是这个项目交付给大模型的部分。它不教模型怎么调脚本，而教模型**怎么判断**：
+
+- 从网表认电源拓扑，给每条路径定电流（脚本不知道电流从哪来）
+- 从 Rprog 反推充电电流，而不是取一个让结果好看的值
+- 读到「断头」时**必须先做两条反查**才能下删除结论 —— 一段看似孤立的铜皮可能被别的走线 T 接在中段，删掉即断网
+- 把三项结果交叉成结论，并给出改到多少 mil 的定量修法
+
+脚本负责测量，模型负责判断。这是本项目对「AI Agent 赛道」这条要求的实质回答，而不是给脚本套一层聊天外壳。
 
 ## 仓库结构
 
 ```
+SKILL.md                给大模型的判断规则（拓扑识别 / 判定反查 / 定量修法）
 collect/dump_geo.js     从 EDA 会话导出 PCB 真实几何（板框/焊盘/走线/过孔/丝印）
-verify/ampacity.py      A2 载流核算（IPC-2221）
-verify/connectivity.py  A4 网络连通性（并查集）
+verify/report.py        总入口：跑完三项并汇总，--json 输出机器可读报告
+verify/ampacity.py      A2 载流核算（IPC-2221，支持 --oz / --inner / --dt）
+verify/connectivity.py  A4-a 网络连通性（并查集）
+verify/bounds.py        A4-b 几何合规（铜皮越界 / 走线断头）
+verify/geom.py          共用几何工具（焊盘包围盒、点线距、命中测试）
 docs/pitfalls.md        嘉立创 EDA CLI 实操踩坑记录（一手，含复现代价）
-cases/                  三个测试案例的输入与预期输出
+cases/                  测试案例的输入与预期输出
 ```
 
 ## 与 EDA CLI 的关系
@@ -68,11 +104,13 @@ cases/                  三个测试案例的输入与预期输出
 
 ## 已知限制
 
-- A2 的电流假设按网络给定，尚未做分支级电流传播（同一网络不同支路电流未区分），属一阶估算。
-- 载流模型只覆盖外层 1oz；内层、2oz、铜皮区域未纳入。
-- 未做热仿真，`ΔT` 为解析式估算，不是有限元结果。
-- 器件选型目前依赖立创库既有元件，不做跨库比价或供货周期判断。
+- **A2 的电流假设由网络整体给定**，未做分支级电流传播（同一网络不同支路电流未区分），属一阶估算。
+- **铺铜的载流能力未核算**。铺铜按无限宽处理，会低估风险；大电流路径改铺铜后需按面积另算。
+- **未做热仿真**。`ΔT` 为 IPC-2221 解析式估算，不是有限元结果。
+- **不判断拓扑对错**。能报出 VBUS 走线欠宽，不能报出 TP4056 的 TEMP 脚接错。
+- 器件选型依赖立创库既有元件，不做跨库比价或供货周期判断。
+- **`bounds.py` 的断头判定阈值固定 0.6 mil**，不接受配置。窄于该值的真实断口会漏报。
 
 ## 许可
 
-待定。
+MIT，见 `LICENSE`。

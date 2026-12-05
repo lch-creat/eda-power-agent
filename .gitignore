@@ -20,3 +20,4 @@ Thumbs.db
 # 本地产物
 out/
 *.log
+.tmp/
