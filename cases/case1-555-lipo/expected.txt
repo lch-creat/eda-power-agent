@@ -3,13 +3,15 @@ case1 — 555 锂电呼吸灯（Type-C 输入 / TP4056 1A 充电 / DW01A+8205A �
 输入
     geo.json        从嘉立创 EDA 会话导出的真实 PCB 几何
                     33 器件 / 109 焊盘 / 369 走线 / 37 过孔 / 25 网络
+    case.json       本案例的电流清单。充电电流 1 A 由 TP4056 的 Rprog=1.2kΩ 设定
+                    （I = 1200/1.2 = 1000 mA）；GND 承载同等回流。
 
 预期结果
     ┌──────────────────┬────────┬──────────────────────────────────────────┐
     │ 检查项           │ 退出码 │ 结论                                     │
     ├──────────────────┼────────┼──────────────────────────────────────────┤
     │ connectivity     │   0    │ 25 网络 / 97 焊盘 全连通，零分裂          │
-    │ ampacity         │   1    │ 74 段 1A 电源走线全部欠宽                 │
+    │ ampacity         │   1    │ 153 段 1A 电源与回流走线全部欠宽          │
     │ bounds           │   1    │ 1 处 266 mil GND 死支；铜皮无越界         │
     └──────────────────┴────────┴──────────────────────────────────────────┘
     1 项通过、2 项不通过。两项不通过都是这块板子上的真实问题，
@@ -17,20 +19,34 @@ case1 — 555 锂电呼吸灯（Type-C 输入 / TP4056 1A 充电 / DW01A+8205A �
 
 ────────────────────────────────────────────────────────────────────
 
+$ python verify/report.py cases/case1-555-lipo/geo.json
+geo: cases/case1-555-lipo/geo.json
+check           result
+--------------------------
+connectivity    PASS
+ampacity        FAIL
+bounds          FAIL
+exit=1
+
+电流从同目录的 case.json 自动注入，不必在命令行逐个网络手打。
+
+单项跑法：
+
 $ python verify/connectivity.py cases/case1-555-lipo/geo.json
 nets=25  pads=97
 PASS: all 25 nets fully connected
 exit=0
 
 $ python verify/ampacity.py cases/case1-555-lipo/geo.json \
-      --current VBUS=1.0 --current VBAT=1.0 --current B_NEG=1.0
+      --current VBUS=1.0 --current VBAT=1.0 --current B_NEG=1.0 --current GND=1.0
 IPC-2221 outer layer, oz=1, dT_target=10C
 net         segs    min_w     need   max_dT   fail
 --------------------------------------------------
 B_NEG         15     10.0     11.8     13.2     15
+GND           79     10.0     11.8     13.2     79
 VBAT          21     10.0     11.8     13.2     21
 VBUS          38     10.0     11.8     13.2     38
-FAIL: 74 segment(s) narrower than required
+FAIL: 153 segment(s) narrower than required
 exit=1
 
 $ python verify/bounds.py cases/case1-555-lipo/geo.json
@@ -52,10 +68,12 @@ exit=1
     两段走线端点相差 2 mil 在 1:1 视图里看不出来，但电气上就是开路。
 
 【载流 FAIL —— 这块板子最有价值的发现】
-    三条 1A 电源路径共 74 段全部为 10 mil，对应温升 13.2°C，
-    超出 10°C 设计准则。IPC-2221 要求 11.8 mil。
-    根因是自动布线器使用统一默认线宽，不感知各网络的电流等级 ——
-    这正是本工具要补的那一块。
+    369 段走线、25 个网络的宽度清一色 10.0 mil，无一例外，因为自动布线器
+    使用统一默认线宽、不感知各网络电流等级。四条 1 A 路径共 153 段全部欠宽，
+    对应温升 13.2°C，超出 10°C 准则；IPC-2221 要求 11.8 mil。
+
+    注意 GND 的 79 段：它是回流路径，承受与正向同等的电流，但网络名不像电源，
+    最容易被漏掉。本项目实际犯过这个错 —— 见下方"自己踩过的坑"。
 
 【几何 FAIL —— 死支，不是断网】
     一段 266 mil 的 GND 走线，一端挂在主干上、另一端没有去处。
@@ -70,7 +88,26 @@ exit=1
     两条都成立，才可判定为"可安全删除的死支"。
     这两步对应 docs/pitfalls.md 第 10 条。
 
+────────────────────────────────────────────────────────────────────
+
+自己踩过的坑：漏检 GND，欠宽段数从 153 少报成 74
+
+    最初只给 VBUS / VBAT / B_NEG 三条路径加了电流，漏了 GND。
+    GND 有 79 段走线，同样全是 10 mil，同样过 1 A，却因为"网络名不像电源"
+    被漏掉。少报的段数超过已报的两倍。
+
+    讽刺的是 SKILL.md 第二节亲手写了"别漏回路的负极，它常被起成 B_NEG
+    这种不像电源的名字"，结果自己只想到 B_NEG，没想到 GND 主干。
+
+    根因不是疏忽，是电流参数靠命令行手打 —— 人记不住就必然漏。
+    修法：电流清单随案例固化到 case.json，由 report.py 自动注入。
+
+    这也是 case.json 里 why_gnd 字段存在的原因：把"为什么必须给这条网络
+    加电流"写在数据旁边，下次改案例的人不会重犯。
+
+────────────────────────────────────────────────────────────────────
+
 附：DRC 结论（由 EDA 原生 DRC 给出，不在本仓库脚本范围内）
-    totalCount=2，均为 USB-SMD_TYPE-C16PIN-1 封装内部
+    totalCount=2，均为 USB-SMD_TYPE_C16PIN_1 封装内部
     SMD Pad vs Slot Region，实测 0.492 mm / 要求 0.600 mm，差 0.108 mm。
     改网络、移器件均无法消除，属选型阶段应预先检查的封装约束。

@@ -29,6 +29,23 @@ CHECKS = [
 ]
 
 
+def case_currents(geo_path):
+    """读 geo.json 同目录的 case.json，取该案例的电流清单。
+
+    电流必须随案例固化。本项目实际犯过这个错：只给了 VBUS/VBAT/B_NEG，
+    漏掉承载同等回流的 GND，欠宽段数从 153 少报成 74。
+    """
+    p = os.path.join(os.path.dirname(os.path.abspath(geo_path)), "case.json")
+    if not os.path.exists(p):
+        return []
+    with open(p, encoding="utf-8") as f:
+        spec = json.load(f)
+    out = []
+    for net, cur in spec.get("currents", {}).items():
+        out.extend(["--current", f"{net}={cur}"])
+    return out
+
+
 def split_args(argv):
     """把 argv 按检查器拆开：各取自己认识的那部分。"""
     geo = argv[1]
@@ -49,6 +66,8 @@ def split_args(argv):
         else:
             print(f"unknown arg: {a}", file=sys.stderr)
             sys.exit(2)
+    if not passthrough["--current"]:
+        passthrough["--current"] = case_currents(geo)
     return geo, passthrough, as_json
 
 

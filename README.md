@@ -8,7 +8,7 @@
 
 用 AI 生成一块能跑的板子，今天已经不难。难的是**证明它是对的**。
 
-自动布线器会把整块板的走线设成同一个默认宽度，因为它不知道哪条线要过 1A、哪条只过 1mA。本项目实测：一块 1A 锂电充电板上，VBUS / VBAT / B_NEG 共 **74 段电源走线全部是 10 mil**，按 IPC-2221 在 1A 下对应 **13.2°C 温升**，超出 10°C 设计准则，而布线器不会报任何错。
+自动布线器会把整块板的走线设成同一个默认宽度，因为它不知道哪条线要过 1A、哪条只过 1mA。本项目实测：一块 1A 锂电充电板上，25 个网络、369 段走线的宽度**清一色 10 mil，无一例外**；其中 VBUS / VBAT / B_NEG / GND 四条 1A 路径共 **153 段全部欠宽**，按 IPC-2221 对应 **13.2°C 温升**，超出 10°C 设计准则，而布线器不会报任何错。
 
 所以本项目的产出不只是「设计文件」，而是「设计文件 + 一份逐项可核验的体检报告」。
 
@@ -18,9 +18,10 @@
 
 ```bash
 git clone https://github.com/lch-creat/eda-power-agent && cd eda-power-agent
-python verify/report.py cases/case1-555-lipo/geo.json \
-    --current VBUS=1.0 --current VBAT=1.0 --current B_NEG=1.0
+python verify/report.py cases/case1-555-lipo/geo.json
 ```
+
+电流清单由案例目录下的 `case.json` 自动注入，不必在命令行逐个网络手打。
 
 输出三行汇总表，预期 `connectivity PASS` / `ampacity FAIL` / `bounds FAIL`，退出码 1。
 逐条解读见 `cases/case1-555-lipo/expected.txt` —— **两项 FAIL 都是这块板子上的真实问题，不是为凑测试注入的假故障。**
@@ -45,7 +46,7 @@ DRC 不由本仓库实现，直接调 EDA 原生引擎。案例 1 的 DRC 结论
 
 | 案例 | 内容 | 预期结果 | 状态 |
 |---|---|---|---|
-| case1 | 555 锂电呼吸灯（Type-C 输入 / TP4056 1A 充电 / DW01A+8205A 保护） | 端到端生成 33 器件、25 网络、97 连接；A2 报出 74 段载流不足；A4-b 报出 266 mil GND 死支 | **已跑通** |
+| case1 | 555 锂电呼吸灯（Type-C 输入 / TP4056 1A 充电 / DW01A+8205A 保护） | 端到端生成 33 器件、25 网络、97 连接；A2 报出 153 段载流不足；A4-b 报出 266 mil GND 死支 | **已跑通** |
 | case2 | 在 case1 上做增量改版：改板框尺寸、换接插件、调整充电电流 | 仅重算受影响项（Rprog → A1），已锁定约束不被破坏 | 待实现 |
 | case3 | 向 case1 注入故障：焊盘重叠、连接器推出板边、电源走线改细 | A4-b 检出越界、A2 检出载流不足，并给出修复路径 | 待实现 |
 
@@ -60,6 +61,8 @@ python verify/report.py geo.json --current VBUS=1.0 --current VBAT=1.0
 ```
 
 `--current` 必须**每个网络写一次**，写成 `--current VBUS=1.0 VBAT=1.0` 会报 unknown arg。
+若 `geo.json` 同目录有 `case.json`，`report.py` 会**自动注入**其中的电流清单，命令行可完全省略 `--current`。
+案例的自带电流以 `case.json` 为准 —— 这样换案例不会因为忘记某条路径而漏检。
 
 **从工程重新采集** —— 另需嘉立创 EDA 专业版 ≥ 4.1.123，`lceda-pro` 在 PATH，编辑器已打开该工程：
 
@@ -67,8 +70,8 @@ python verify/report.py geo.json --current VBUS=1.0 --current VBAT=1.0
 # 1. 采集 PCB 几何
 lceda-pro invoke --session <sessionId> --code-file collect/dump_geo.js > geo.json
 
-# 2. 体检
-python verify/report.py geo.json --current VBUS=1.0 --current VBAT=1.0 --current B_NEG=1.0
+# 2. 体检（同目录有 case.json 时无需再给电流）
+python verify/report.py geo.json
 ```
 
 `geo.json` 是**快照**。改了板子必须重新采集，否则测的是旧板。
@@ -95,7 +98,9 @@ verify/connectivity.py  A4-a 网络连通性（并查集）
 verify/bounds.py        A4-b 几何合规（铜皮越界 / 走线断头）
 verify/geom.py          共用几何工具（焊盘包围盒、点线距、命中测试）
 docs/pitfalls.md        嘉立创 EDA CLI 实操踩坑记录（一手，含复现代价）
-cases/                  测试案例的输入与预期输出
+cases/<case>/geo.json   该案例的板子几何快照
+cases/<case>/case.json  该案例的电流清单与折算依据（report.py 自动读取）
+cases/<case>/expected.txt  预期输出与逐条解读
 ```
 
 ## 与 EDA CLI 的关系
@@ -104,12 +109,17 @@ cases/                  测试案例的输入与预期输出
 
 ## 已知限制
 
-- **A2 的电流假设由网络整体给定**，未做分支级电流传播（同一网络不同支路电流未区分），属一阶估算。
+- **A2 的电流假设由网络整体给定**，未做分支级电流传播（同一网络不同支路电流未区分），属一阶估算。GND 这类多点汇聚网络按最坏情况取整网络电流，会高估部分支路的温升。
 - **铺铜的载流能力未核算**。铺铜按无限宽处理，会低估风险；大电流路径改铺铜后需按面积另算。
+- **过孔载流未核算**。`dump_geo.js` 导出的过孔只有外径，孔径字段取不到值，因此无法算过孔载流 —— 电源路径上过孔可能是比走线更早出现的瓶颈。属已知缺陷，待补。
 - **未做热仿真**。`ΔT` 为 IPC-2221 解析式估算，不是有限元结果。
 - **不判断拓扑对错**。能报出 VBUS 走线欠宽，不能报出 TP4056 的 TEMP 脚接错。
 - 器件选型依赖立创库既有元件，不做跨库比价或供货周期判断。
 - **`bounds.py` 的断头判定阈值固定 0.6 mil**，不接受配置。窄于该值的真实断口会漏报。
+
+### 明确不做的事
+
+通用 DRC 不在本项目范围内 —— 嘉立创 EDA 客户端与官方 eprj3 工具链已有更细的规则检查（焊盘短路、封装越界、网络未连等）。本项目只补它们没有的那一个维度：**电流**。
 
 ## 许可
 
