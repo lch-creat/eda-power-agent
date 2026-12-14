@@ -58,11 +58,24 @@ R = lambda v: round(v, 1)
 
 
 def pin_pad(geo, designator, pin, comps):
-    """位号+引脚名 -> 焊盘索引。同一器件内引脚名唯一，取离器件中心最近者。"""
+    """位号+引脚名 -> 焊盘索引。
+
+    先按「位号 + 脚号」精确找。早期版本只按脚号找、再取离器件中心最近的，
+    对 L1 这种「封装原点在中间、两个脚隔 16 mm」的大电感会把脚判丢
+    （离中心 669 mil > 400 mil 的门限），于是整条链路报「引脚未在 PCB 上定位」。
+    """
     c = comps.get(designator)
     if c is None:
         return None
-    cand = [(i, p) for i, p in enumerate(geo.get("pads", [])) if p.get("n") == pin]
+    pads = geo.get("pads", [])
+    exact = [i for i, p in enumerate(pads)
+             if p.get("n") == pin and (p.get("d") or p.get("des") or "") == designator]
+    if len(exact) == 1:
+        return exact[0]
+    if exact:
+        exact.sort(key=lambda i: (pads[i]["x"] - c["x"]) ** 2 + (pads[i]["y"] - c["y"]) ** 2)
+        return exact[0]
+    cand = [(i, p) for i, p in enumerate(pads) if p.get("n") == pin]
     if not cand:
         return None
     cand.sort(key=lambda ip: (ip[1]["x"] - c["x"]) ** 2 + (ip[1]["y"] - c["y"]) ** 2)
