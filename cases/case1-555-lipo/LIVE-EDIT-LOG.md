@@ -31,6 +31,11 @@ out.navigated = await eda.pcb_Document.navigateToCoordinates(a.x, a.y);
 
 截屏可见：板子 `LIPO BREATHING LED` 在编辑器里，GND 焊盘被框出、画面定位到断头处。
 
+![EDA 会话内的整板视图](eda-live-board.png)
+
+> 上图由 `eda.pcb_Document.zoomToBoardOutline()` 拉回整板（60.7%）后截取，红色为顶层铜、蓝色为底层铜、黄色为丝印。
+> 注意：`highlightNet` 在缩小视图下会盖一层半透明高亮，取消高亮后即消失。
+
 ## 3. 尝试改板：把 153 段 10 mil 加宽到 12 mil
 
 `act/widen.js`：按 IPC-2221 算出的需宽 11.83 mil 向上取整到 12 mil，只动「线宽 < 目标」的走线。
