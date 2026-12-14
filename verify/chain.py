@@ -19,6 +19,9 @@
     python verify/chain.py geo.json --netlist x.net \
         --stage "VBUS:J1.A4B9>U3.4:1.0" [--stage ...] [--dt 10] [--oz 1]
 
+    # 省略末尾的电流 = 不在给定电流下判，改为反查这条铜最多能过多少安
+    python verify/chain.py geo.json --stage "GND:U5.6>J1.A1B12"
+
     python verify/chain.py geo.json --chain chain.json
 
 chain.json 形如:
@@ -190,40 +193,61 @@ def audit(geo, comps, stage, dt_target, oz, bands):
 
     length, path, segs = shortest(adj, ("pad", a), ("pad", b))
     if length is None:
-        res.update(ok=False, err="两端在走线铜上不连通（可能只经铺铜相连）")
+        has_pour = any(q.get("net") == net for q in geo.get("pours") or [])
+        res.update(ok=False, err=(
+            "该网络有铺铜，两端可能只经铺铜相连 —— 路径审计不覆盖铺铜，请用 connectivity.py"
+            if has_pour else
+            "该网络没有铺铜，两端在铜上确实断开了（真实断网）"))
         return res
 
-    cur = float(stage["current"])
-    need = ampacity.required_width_mil(cur, dt_target, oz)
+    limit_mode = stage.get("limit") or stage.get("current") is None
+    cur = max_current_mil_width(min(s["w"] for s in segs), dt_target, oz) if limit_mode \
+        else float(stage["current"])
+    need = ampacity.required_width_mil(cur, dt_target, oz) if not limit_mode else min(s["w"] for s in segs)
     ws = [s["w"] for s in segs]
     minw = min(ws) if ws else 0.0
     worst = ampacity.rise_c(cur, minw, oz) if minw else float("inf")
-    under = [s for s in segs if s["w"] < need - 1e-9]
+    under = [] if limit_mode else [s for s in segs if s["w"] < need - 1e-9]
     under_len = sum(s["len"] for s in under)
     narrowest = min(segs, key=lambda s: s["w"]) if segs else None
     r_mohm = sum(ampacity.dc_resistance(s["len"], s["w"], oz) for s in segs)
     nvia = sum(1 for n in path if isinstance(n[0], str) and n[0] == "via")
     layers = sorted({s["layer"] for s in segs})
     lo, hi = bands
-    verdict = "PASS" if worst <= lo else ("MARGINAL" if worst <= hi else "FAIL")
-    res.update(length=length, minw=minw, need=need, worst=worst, verdict=verdict,
+    if limit_mode:
+        worst = dt_target
+        verdict = "上限 %0.2f A" % cur
+    else:
+        verdict = "PASS" if worst <= lo else ("MARGINAL" if worst <= hi else "FAIL")
+    res.update(length=length, minw=minw, need=need, worst=worst, verdict=verdict, limit_mode=limit_mode,
                nvia=nvia, layers=layers, under_n=len(under), under_len=under_len,
                narrowest=narrowest, r_mohm=r_mohm, i=cur, path=path, segs=segs)
     return res
+
+
+def max_current_mil_width(width_mil, dt=10.0, oz=1.0, k=ampacity.K_OUTER):
+    """给定线宽与允许温升，反解这条铜最多能过多少安。"""
+    area = width_mil * ampacity.OZ_TO_MIL * oz
+    return k * dt ** 0.44 * area ** 0.725
 
 
 def fmt(r, dt_target):
     st = r["stage"]
     head = f'{st.get("name") or (st["from"] + " -> " + st["to"])}'
     if not r["ok"]:
-        return f'[{r["net"]}] {head}\n  跳过: {r["err"]}'
+        return f'[{r["net"]}] {head}\n  未通过: {r["err"]}'
+    cur_txt = "载流上限反查" if r.get("limit_mode") else ("%g A" % st["current"])
     lines = [
-        f'[{r["net"]}] {head}   {st["from"]} -> {st["to"]}   {st["current"]:g} A',
+        f'[{r["net"]}] {head}   {st["from"]} -> {st["to"]}   {cur_txt}',
         f'  路径长 {r["length"]:.0f} mil   层 {"+".join("T" if l == 1 else "B" for l in r["layers"])}   过孔 {r["nvia"]}',
-        f'  最窄 {r["minw"]:.1f} mil / 要求 {r["need"]:.2f} mil (dT<={dt_target:g}C)   最坏温升 {r["worst"]:.1f} C',
+        (f'  最窄 {r["minw"]:.1f} mil / 要求 {r["need"]:.2f} mil (dT<={dt_target:g}C)   最坏温升 {r["worst"]:.1f} C'
+         if not r.get("limit_mode") else
+         f'  最窄 {r["minw"]:.1f} mil -> 该铜最多过 {r["i"]:.2f} A (dT<= {dt_target:g}C)'),
         f'  直流电阻 {r["r_mohm"]:.1f} mOhm   压降 {r["r_mohm"] * r["i"]:.0f} mV   损耗 {r["r_mohm"] * r["i"] ** 2:.0f} mW',
     ]
-    if r["under_n"]:
+    if r.get("limit_mode"):
+        pass                       # 上限反查没有「给定电流」可判宽窄
+    elif r["under_n"]:
         lines.append(f'  欠宽 {r["under_n"]} 段，累计 {r["under_len"]:.0f} mil'
                      f'（占路径 {100 * r["under_len"] / r["length"]:.0f}%）')
     else:
@@ -253,10 +277,23 @@ def main(argv):
             name = None
             if "|" in spec:
                 name, spec = spec.split("|", 1)
-            body, _, cur = spec.rpartition(":")
+            # 末尾的 ":1.0" 是电流；没有这一段就是上限反查模式
+            head_tail = spec.rsplit(":", 1)
+            if len(head_tail) == 2:
+                try:
+                    float(head_tail[1]); body, cur = head_tail[0], head_tail[1]
+                except ValueError:
+                    body, cur = spec, ""
+            else:
+                body, cur = spec, ""
             net, _, ends = body.partition(":")
             f, _, t = ends.partition(">")
-            stages.append({"name": name, "net": net, "from": f, "to": t, "current": float(cur)})
+            st = {"name": name, "net": net, "from": f, "to": t}
+            if cur.strip():
+                st["current"] = float(cur)
+            else:
+                st["limit"] = True     # 省略电流 = 反查这条铜的载流上限
+            stages.append(st)
             i += 2
         elif a == "--dt" and i + 1 < len(argv):
             dt_target = float(argv[i + 1]); bands = (dt_target, 2 * dt_target); i += 2

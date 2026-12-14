@@ -1,0 +1,19 @@
+{
+  "note": "本案例故意不给电流，改为反查每条路径的载流上限。理由：这块板只有几何与少量阻值可靠，器件型号与负载电流取不到（Value 字段对 U/L/D 为空，Device 属性存的是 uuid）。与其编一个让结果好看的电流，不如把「这条铜最多能过多少安」算出来 —— 这个结论不依赖任何假设。",
+  "limit_basis": "载流上限由最窄段线宽反解 IPC-2221：I = k·ΔT^0.44·A^0.725，k=0.048（外层），1 oz，ΔT≤10°C。10 mil → 0.89 A；20 mil → 1.46 A；25 mil → 1.72 A。",
+  "topology_from_copper": "以下连接关系直接读自焊盘网络归属，未经原理图确认，属推断：DC3 是直流输入座（DC3.1 → $1N6703，DC3.2/3.3 → GND）；U3 是充电 IC（U3.4/U3.8 接输入、U3.5 接 BAT、U3.3+U3.9 接 GND、U3.2 经 R2=1.2kΩ 到 GND，脚位与 PROG 接法同 TP4056）；BAT 节点供给 U2、U5 与 L5、L8；另有四路命名输出 OUT2.5 / OUT3.3 / OUT5 / OUT6.6，经三脚选择排针 H3 引出。",
+  "caveat_u3": "若 U3 确为 TP4056，R2=1.2kΩ 对应充电电流设定 1200/1.2 = 1.0 A。此推断未经验证，故不当作本案例的输入，仅作旁注。",
+  "stages": [
+    {"name": "DC 输入 → 充电器 CE", "net": "$1N6703", "from": "DC3.1", "to": "U3.8", "limit": true},
+    {"name": "DC 输入 → 输入电容/指示灯", "net": "$1N6703", "from": "DC3.1", "to": "C1.2", "limit": true},
+    {"name": "电池节点 → 升压 2 输入", "net": "BAT", "from": "L8.2", "to": "U5.4", "limit": true},
+    {"name": "电池节点 → 升压 1 输入", "net": "BAT", "from": "L5.2", "to": "U2.4", "limit": true},
+    {"name": "电池节点 → 输出电容", "net": "BAT", "from": "C15.1", "to": "L8.2", "limit": true},
+    {"name": "OUT6.6 输出段", "net": "OUT6.6", "from": "D7.1", "to": "U4.7", "limit": true},
+    {"name": "OUT3.3 输出段", "net": "OUT3.3", "from": "L6.2", "to": "H3.2", "limit": true},
+    {"name": "OUT2.5 输出段", "net": "OUT2.5", "from": "L7.2", "to": "H3.3", "limit": true},
+    {"name": "OUT5 输出段", "net": "OUT5", "from": "C3.1", "to": "H3.1", "limit": true},
+    {"name": "充电器 VCC（预期断网）", "net": "$1N6703", "from": "DC3.1", "to": "U3.4", "limit": true},
+    {"name": "充电器 BAT（预期断网）", "net": "BAT", "from": "U3.5", "to": "U2.4", "limit": true}
+  ]
+}

@@ -189,6 +189,17 @@ python verify/chain.py geo.json --chain chain.json
 - `判定` —— 三档：`PASS ≤10°C` / `MARGINAL ≤20°C` / `FAIL >20°C`。
   **10°C 是本项目的设计目标，不是 IPC 硬门槛**，说「走线会烧」是夸张。
 
+**拿不到电流时不要编，改用上限反查。** 把链路的电流字段去掉（或写成 `--stage "GND:U5.6>J1.A1B12"` 不带尾数），
+`chain.py` 会由最窄段线宽反解 `I_max`：
+
+```
+[OUT3.3] OUT3.3 输出段   L6.2 -> H3.2   载流上限反查
+  最窄 25.0 mil -> 该铜最多过 1.72 A (dT<= 10C)
+```
+
+这个结论不依赖电流假设，比「你的负载是多少」更难被质疑。
+本仓库 case2 整份都用这个模式，原因写在它的 `case.json` 里。
+
 `chain.json` 的电流必须能落到源头上，写法见案例里的 `current_basis` 字段
 （例：`I = 1200 / Rprog(Ω)`，Rprog 从网表 PARTTYPE 或 BOM Value 读）。
 拿不到就停下来问用户，不要取一个让结果好看的值。

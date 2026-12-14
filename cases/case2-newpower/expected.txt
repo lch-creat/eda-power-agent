@@ -1,0 +1,120 @@
+case2 — 直流输入多路输出电源板（DC 座 / 充电 IC / 四路命名输出）
+
+来源
+    ProPrj_NEWPOWER（嘉立创 EDA 工程的自动保存版本）
+    由 collect/eproj2geo.py 直接解析工程包得到，未经 EDA 会话。
+
+输入
+    geo.json     3055 × 1940 mil（77.6 × 49.3 mm）
+                 43 器件 / 115 焊盘 / 170 走线 / 30 过孔 / 23 网络
+                 走线宽度 25 mil ×82、10 mil ×76、20 mil ×12 —— 三档，不是统一线宽
+                 铺铜：GND 在顶层与底层各一块，均覆盖全板
+    case.json    四路输出按统一 1 A 试载（试载值，非标称）
+    chain.json   11 条链路，全部为「载流上限反查」模式，不给电流
+
+预期结果
+    ┌──────────────────┬────────┬──────────────────────────────────────────┐
+    │ 检查项           │ 退出码 │ 结论                                     │
+    ├──────────────────┼────────┼──────────────────────────────────────────┤
+    │ connectivity     │   1    │ 2 网络断裂：$1N6703 与 BAT 各有一脚悬空   │
+    │ ampacity         │   1    │ 四路输出中 OUT6.6 有 2 段 10 mil 欠宽     │
+    │ bounds           │   1    │ 1 处 60.6 mil OUT5 死支；铜皮无越界       │
+    └──────────────────┴────────┴──────────────────────────────────────────┘
+
+────────────────────────────────────────────────────────────────────
+
+$ python verify/report.py cases/case2-newpower/geo.json
+geo: cases/case2-newpower/geo.json
+check           result
+--------------------------
+connectivity    FAIL
+ampacity        FAIL
+bounds          FAIL
+exit=1
+
+$ python verify/connectivity.py cases/case2-newpower/geo.json
+nets=23  pads=107
+FAIL: 2 net(s) split
+  $1N6703: 6 pads -> groups [4, 1, 1]; main group ['2', '2', '8', '1']
+  BAT: 12 pads -> groups [9, 1, 1, 1]; main group ['2', '2', '5', '4', '5', '4', '2', '2', '1']
+exit=1
+
+$ python verify/ampacity.py cases/case2-newpower/geo.json \
+      --current OUT6.6=1.0 --current OUT3.3=1.0 --current OUT2.5=1.0 --current OUT5=1.0
+net         segs    min_w     need   max_dT   fail
+--------------------------------------------------
+OUT2.5        11     25.0     11.8      2.9      0
+OUT3.3        14     25.0     11.8      2.9      0
+OUT5          10     20.0     11.8      4.2      0
+OUT6.6        17     10.0     11.8     13.2      2
+exit=1
+  OUT6.6 w=10mil dT=13.2C (2214,1349)-(2292,1349) layer=1
+  OUT6.6 w=10mil dT=13.2C (2292,1349)-(2295,1352) layer=1
+
+$ python verify/bounds.py cases/case2-newpower/geo.json
+board 3055.0 x 1940.0 mil   margin=0 mil
+PASS: all copper inside board outline
+FAIL: 1 dangling track end(s), 60.6 mil of copper with no destination
+  OUT5       layer=1 end   at (1184.7,820) seg=60.6 mil
+exit=1
+
+────────────────────────────────────────────────────────────────────
+
+解读
+
+【这块板与 case1 的价值在于「不同」】
+    case1（555 锂电呼吸灯）           case2（本板）
+    全板 369 段清一色 10 mil          25 / 20 / 10 三档按用途分开
+    4 条 1 A 链路全部欠宽             4 路输出中 3 路裕量充足、1 路 2 段欠宽
+    无断网，1 处死支                  2 个网络断裂、5 个引脚未布铜
+
+    同一套脚本，两块板给出不同结论，而且差异都能追到具体坐标。
+    这才是「通用」的证据——不是把某个案例的结论重复一遍。
+
+【OUT6.6 的两段 10 mil 是真瓶颈，不是虚报】
+    另外三路输出：25 mil 对应温升 2.9°C，20 mil 对应 4.2°C，都在 10°C 以内。
+    只有 OUT6.6 在 U1 附近缩到 10 mil，13.2°C。
+    两条 78 mil 与 4 mil 的短段，占该网络 17 段中的 2 段。
+    这类「大面上做得对、局部一处缩了」的问题，正是不看路径只看网络名会漏掉的。
+
+【2 个网络断裂 = 板子没画完，不是解析错】
+    断的是 U3.4（充电 IC 的 VCC）与 U3.5（充电 IC 的 BAT），
+    外加 C1.2、C13.2、C14.2 三个电容脚 —— 都在充电 IC 周围。
+    检查这 5 个焊盘周围 100 mil：只有其它网络的走线，本网络一根都没有。
+    所以是工程本身未完成（这是自动保存的中间版本），不是几何解析错了。
+
+    佐证：非 GND 焊盘 72/77 连通，即 93.5% 正常；错的都集中在同一小块区域，
+    如果是坐标或旋转算错，错误会均匀散布在全板，而不是聚在一处。
+
+【为什么这个案例用「上限反查」而不是给电流】
+    这块板的器件型号取不到（Value 字段对 U/L/D 为空，Device 属性存的是 uuid），
+    负载电流无从查证。与其编一个让结果好看的数字，不如反过来算：
+    这条铜最多能过多少安。25 mil → 1.72 A，20 mil → 1.46 A，10 mil → 0.89 A。
+    这个结论不依赖任何假设，而且比「你的电流是多少」更难被质疑。
+
+    $ python verify/chain.py cases/case2-newpower/geo.json \
+          --chain cases/case2-newpower/chain.json
+
+    [OUT3.3] OUT3.3 输出段   L6.2 -> H3.2   载流上限反查
+      路径长 1538 mil   层 T   过孔 0
+      最窄 25.0 mil -> 该铜最多过 1.72 A (dT<= 10C)
+      直流电阻 30.4 mOhm   压降 52 mV   损耗 90 mW
+      判定 上限 1.72 A
+
+    [$1N6703] 充电器 VCC（预期断网）
+      未通过: 该网络没有铺铜，两端在铜上确实断开了（真实断网）
+    exit=1
+
+    最后两条是故意留在链路表里的：它们预期「未通过」。
+    一个只会报「通过」的工具没有信息量，能报出断在哪一段才有。
+
+────────────────────────────────────────────────────────────────────
+
+采集方式：本案例不是 EDA 导出的
+
+    python collect/eproj2geo.py ProPrj_NEWPOWER.epro -o geo.json
+
+    这条路线解开工程包直接读 PCB/*.epcb 与 FOOTPRINT/*.efoo，不需要打开 EDA。
+    副产品：铺铜多边形与过孔孔径都带出来了 —— 前者让 connectivity 按真实
+    铺铜判连通（不再依赖「底层 GND 视为一体」的硬编码假设），后者让过孔
+    载流具备核算条件（case1 的 geo.json 缺这两个字段）。
