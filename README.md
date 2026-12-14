@@ -78,15 +78,19 @@ python verify/report.py geo.json --current VBUS=1.0 --current VBAT=1.0
 若 `geo.json` 同目录有 `case.json`，`report.py` 会**自动注入**其中的电流清单，命令行可完全省略 `--current`。
 案例的自带电流以 `case.json` 为准 —— 这样换案例不会因为忘记某条路径而漏检。
 
-**从工程重新采集** —— 另需嘉立创 EDA 专业版 ≥ 4.1.123，`lceda-pro` 在 PATH，编辑器已打开该工程：
+**从工程采集** —— 两条路，按手上有什么选：
 
 ```bash
-# 1. 采集 PCB 几何
-lceda-pro invoke --session <sessionId> --code-file collect/dump_geo.js > geo.json
+# 路线一：手上是 .epro（或在线工程的备份 .zip）—— 不需要 EDA
+python collect/eproj2geo.py 工程.epro -o geo.json
 
-# 2. 体检（同目录有 case.json 时无需再给电流）
-python verify/report.py geo.json
+# 路线二：手上只有打开着的 EDA 工程 —— 需 EDA ≥ 4.1.123，lceda-pro 在 PATH
+lceda-pro invoke --session <sessionId> --code-file collect/dump_geo.js > geo.json
 ```
+
+`eproj2geo.py` 直接解开 zip 读 eprj3 平铺结构（`PCB/*.epcb` + `FOOTPRINT/*.efoo`），
+纯 Python、无第三方依赖、不用开 EDA。它同时把**铺铜区域和过孔孔径**带出来 ——
+后者是 `dump_geo.js` 一直缺的字段，过孔载流因此才具备核算条件。
 
 `geo.json` 是**快照**。改了板子必须重新采集，否则测的是旧板。
 
@@ -106,6 +110,7 @@ python verify/report.py geo.json
 ```
 SKILL.md                给大模型的判断规则（拓扑识别 / 判定反查 / 定量修法）
 collect/dump_geo.js     从 EDA 会话导出 PCB 真实几何（板框/焊盘/走线/过孔/丝印）
+collect/eproj2geo.py    从 .epro / 工程备份 .zip 直接重建 geo.json（不必打开 EDA，含铺铜与孔径）
 verify/report.py        总入口：跑完三项并汇总，--json 输出机器可读报告
 verify/ampacity.py      A2 载流核算（IPC-2221，支持 --oz / --inner / --dt）
 verify/chain.py         A2b 分支级铜路径审计（按引脚走真实铜，算长度/电阻/压降）
@@ -135,7 +140,10 @@ cases/<case>/expected.txt  预期输出与逐条解读
 - **A2 的电流假设由网络整体给定**，未做分支级电流传播（同一网络不同支路电流未区分），属一阶估算。GND 这类多点汇聚网络按最坏情况取整网络电流，会高估部分支路的温升 —— **要逐支路定责请用 A2b**。
 - **A2b 只报单条最短路径**，不做多条并联路径的电流分配。案例 1 的两条 GND 回流有 10 段共用主干，按并联算会把风险低估一半，所以宁可不合并。
 - **A2b 不把铺铜当导体**，路径只走显式走线。对 GND 这类靠铺铜回流的板会偏保守（会把铺铜当不存在，路径算长）。案例 1 受影响很小：全板只有 3 个 GND 过孔，铺铜再大也要先绕到过孔才能下去。
-- **铺铜的载流能力未核算**。铺铜按无限宽处理，会低估风险；大电流路径改铺铜后需按面积另算。
+- **铺铜的载流能力未核算**。铺铜只参与连通性判定（落在同网络铺铜内的铜算连上），
+  载流仍按走线宽度算，会低估靠铺铜回流的大电流路径。
+- **旧案例的 `geo.json` 没有铺铜字段**，`connectivity.py` 对它会退回「底层 GND 视为同一节点」的旧假设。
+  用 `eproj2geo.py` 采集的新案例带真实铺铜多边形，按数据判定，不再依赖那个假设。
 - **过孔载流未核算**。`dump_geo.js` 导出的过孔只有外径，孔径字段取不到值，因此无法算过孔载流 —— 电源路径上过孔可能是比走线更早出现的瓶颈。属已知缺陷，待补。
 - **焊盘按外接矩形判连接**（圆角/椭圆焊盘的真实形状比矩形小），极端密排场合可能误连相邻网络。实测案例 1 无误连：25 个网络各自连通、互不合并。
 - **未做热仿真**。`ΔT` 为 IPC-2221 解析式估算，不是有限元结果。

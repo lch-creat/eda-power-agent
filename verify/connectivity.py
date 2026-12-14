@@ -10,7 +10,8 @@
     - 走线经过过孔
     - 焊盘与过孔重叠
     - 通孔焊盘同时属于顶层与底层
-    - 底层 GND 铺铜覆盖全域，把所有 GND 铜视为同一节点（仅 GND，且不掩盖顶层断点）
+    - 同网络的铺铜：落在铺铜多边形内的焊盘/走线/过孔与之相连（需 geo 带 pours 字段）
+    - 无铺铜数据时退回旧假设：底层 GND 铜视为同一节点（仅 GND，且不掩盖顶层断点）
 
 退出码: 0 全部连通, 1 存在分裂, 2 输入错误
 """
@@ -68,6 +69,23 @@ def layers_of_pad(p):
     return {1, 2} if p["layer"] == 12 else {p["layer"]}
 
 
+def pt_in_poly(x, y, pts):
+    """射线法判点在多边形内。铺铜按实体铜处理，边界算内。"""
+    inside = False
+    n = len(pts)
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        if min(x1, x2) - TOL <= x <= max(x1, x2) + TOL and min(y1, y2) - TOL <= y <= max(y1, y2) + TOL:
+            if abs((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1)) < 1e-6:
+                return True
+        if (y1 > y) != (y2 > y):
+            xc = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+            if x < xc:
+                inside = not inside
+    return inside
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__)
@@ -119,19 +137,46 @@ def main(argv):
             if bx0 - TOL <= v["x"] <= bx1 + TOL and by0 - TOL <= v["y"] <= by1 + TOL:
                 uf.union(("P", i), ("V", j))
 
-    gnd_root = None
-    for i, t in enumerate(tracks):
-        if t.get("net") == "GND" and t["layer"] == 2:
-            gnd_root = gnd_root or ("T", i)
-            uf.union(gnd_root, ("T", i))
-    for i, v in enumerate(vias):
-        if v.get("net") == "GND":
-            gnd_root = gnd_root or ("V", i)
-            uf.union(gnd_root, ("V", i))
-    for i, p in enumerate(pads):
-        if p.get("net") == "GND" and p["layer"] == 12:
-            gnd_root = gnd_root or ("P", i)
-            uf.union(gnd_root, ("P", i))
+    pours = geo.get("pours") or []
+    if pours:
+        # 有铺铜数据就按数据判：铺铜是实体铜，落在它里面的同层同网络铜都算连上
+        for k, q in enumerate(pours):
+            uf.add(("U", k))
+            net, layer, pts = q.get("net"), q.get("layer"), q.get("pts") or []
+            if not net or not pts:
+                continue
+            for i, t in enumerate(tracks):
+                if t.get("net") != net or t["layer"] != layer:
+                    continue
+                if any(pt_in_poly(x, y, pts) for x, y in
+                       ((t["x1"], t["y1"]), (t["x2"], t["y2"]),
+                        ((t["x1"] + t["x2"]) / 2, (t["y1"] + t["y2"]) / 2))):
+                    uf.union(("U", k), ("T", i))
+            for i, p in enumerate(pads):
+                if p.get("net") != net or layer not in layers_of_pad(p):
+                    continue
+                if pt_in_poly(p["x"], p["y"], pts):
+                    uf.union(("U", k), ("P", i))
+            for i, v in enumerate(vias):
+                if v.get("net") != net:
+                    continue
+                if pt_in_poly(v["x"], v["y"], pts):
+                    uf.union(("U", k), ("V", i))
+    else:
+        # 旧案例的 geo.json 没有铺铜字段，退回原先的 GND 全域假设
+        gnd_root = None
+        for i, t in enumerate(tracks):
+            if t.get("net") == "GND" and t["layer"] == 2:
+                gnd_root = gnd_root or ("T", i)
+                uf.union(gnd_root, ("T", i))
+        for i, v in enumerate(vias):
+            if v.get("net") == "GND":
+                gnd_root = gnd_root or ("V", i)
+                uf.union(gnd_root, ("V", i))
+        for i, p in enumerate(pads):
+            if p.get("net") == "GND" and p["layer"] == 12:
+                gnd_root = gnd_root or ("P", i)
+                uf.union(gnd_root, ("P", i))
 
     by_net = defaultdict(list)
     for i, p in enumerate(pads):
