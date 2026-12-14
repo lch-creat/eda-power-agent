@@ -48,7 +48,7 @@ def case_currents(geo_path):
 
 def split_args(argv):
     """把 argv 按检查器拆开：各取自己认识的那部分。"""
-    geo = argv[1]
+    geo = resolve_geo(argv[1])
     passthrough = {"--current": [], "--dt": [], "--oz": [], "--inner": [], "--margin": []}
     as_json = False
     i = 2
@@ -77,8 +77,30 @@ def run(script, geo, extra):
     return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
 
 
-def verdict(rc):
-    return {0: "PASS", 1: "FAIL"}.get(rc, "ERROR")
+def verdict(rc, out):
+    """退出码 1 + 零输出 = 检查器自己崩了，不能算「板上不合规」。
+
+    踩过的坑：`report.py cases/case1-555-lipo`（传目录）时三个检查器在
+    open(dir) 处抛异常、退出码同为 1、stdout 为空 —— 汇总表三项齐刷刷
+    FAIL，看上去像"这块板子全错"，其实一个数都没算。把"工具坏了"报成
+    "板子坏了"，是这套工具最不能犯的错。
+    """
+    if rc == 0:
+        return "PASS"
+    if rc == 1 and out:
+        return "FAIL"
+    return "ERROR"
+
+
+def resolve_geo(geo):
+    """允许传案例目录：按 geo.json → geo-live.json 顺序取。"""
+    if not os.path.isdir(geo):
+        return geo
+    for name in ("geo.json", "geo-live.json"):
+        p = os.path.join(geo, name)
+        if os.path.exists(p):
+            return p
+    return geo
 
 
 def main(argv):
@@ -86,8 +108,12 @@ def main(argv):
         print(__doc__)
         return 2
     geo, passthrough, as_json = split_args(argv)
+    geo = resolve_geo(geo)
     if not os.path.exists(geo):
         print(f"no such file: {geo}", file=sys.stderr)
+        return 2
+    if os.path.isdir(geo):
+        print(f"{geo} 是目录，且里面既没有 geo.json 也没有 geo-live.json", file=sys.stderr)
         return 2
 
     results = []
@@ -96,7 +122,7 @@ def main(argv):
         for k in keys:
             extra.extend(passthrough.get(k, []))
         rc, out, err = run(script, geo, extra)
-        results.append({"check": name, "exit": rc, "verdict": verdict(rc),
+        results.append({"check": name, "exit": rc, "verdict": verdict(rc, out),
                         "stdout": out, "stderr": err})
 
     if any(r["exit"] == 2 for r in results):
@@ -123,8 +149,12 @@ def main(argv):
         for r in results:
             print(f"── {r['check']} " + "─" * max(0, 40 - len(r["check"])))
             print(r["stdout"] or "(no output)")
+            if r["verdict"] == "ERROR" and r["stderr"]:
+                print(f"[检查器本身出错，不代表板子不合规] {r['stderr'].splitlines()[-1]}")
             print()
 
+    if any(r["verdict"] == "ERROR" for r in results):
+        return 2
     return 0 if all(r["exit"] == 0 for r in results) else 1
 
 

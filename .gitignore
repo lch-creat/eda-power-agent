@@ -25,3 +25,6 @@ out/
 
 # 采集用的第三方工程原件（体积大，只记 URL + sha256）
 .cache/
+
+# act/ 的生成物：由 act/gen_revert.py 从 undo 清单现生成，含一次性 primitiveId
+act/_*.js

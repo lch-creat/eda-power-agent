@@ -100,3 +100,36 @@ USB-C 0.5 mm 脚距（相邻焊盘间隙 0.198 mm）不报错；但同一封装�
 - PCB 1 单位 = 1 mil；原理图 1 单位 = 10 mil（A4 = 1170 × 825）
 - 图层：1 = 顶层，2 = 底层，3 = 顶层丝印，4 = 底层丝印，11 = 板框，12 = 多层
 - 板框必须用 `pcb_PrimitivePolyline.create`（图层 11），不能用 `pcb_PrimitiveLine.create`
+
+**17. `pcb_Drc.checkDetailed` 的距离单位是 0.254 mm，不是 mm**
+
+违规对象的 `minDistance` / `clearance` 看着像毫米，实际是**除以 0.254 的值**（即 10 mil 为 1）。
+
+| 违规对 | 记录值 | 规则表真值 | 比值 |
+|---|---|---|---|
+| `SMD Pad` ↔ `Slot Region` | 0.6 | 0.1524 mm | 3.937 |
+| `Track` ↔ `Track` | 0.40157 | 0.10199878 mm | 3.937 |
+
+判据来源：`pcb_Drc.getCurrentRuleConfiguration()` 里的 `table[行][列]`，行列名在 `row` / `column`。
+先把 `clearance` 和规则表对上，才知道单位怎么换算 —— 直接把 `minDistance` 当毫米，
+会把 3.66 mil 的真实间距读成 0.37 mm，结论会反过来（以为间距宽松，实际已破 4 mil 规则）。
+
+**18. `pcb_PrimitiveLine.modify` 会分割线段、换掉 `primitiveId`**
+
+走线与既有图元相交处会被原生切分，一次 `modify` 可能让 1 条线变 2 条，原 id 失效。
+之后的 `modify(旧id, ...)` 抛 `Cannot read properties of undefined (reading 'isAsync')` ——
+报错信息完全看不出是 id 失效。批量改板必须存下每段的**几何**，按首尾坐标反查兜底。
+实测：153 段回退成功 152 段，剩 1 段靠 `|startX - 记录值| < 2 mil` 找回来，是 1 段拆成 2 段。
+
+**19. DRC 计数只能用 `checkDetailed().totalCount`**
+
+`check(true, false, true)` 返回的是**分组树**，顶层数组长度是「错误类别数」不是错误总数，
+拿 `.length` 当违规数会少报一个数量级（案例 1 实际 2 处、加宽后 60 处，都只有 2~3 个类别）。
+
+**20. 工程文件是双向同步的：编辑器里的改动会自己落盘**
+
+`open` 的说明里「disk edits reload automatically, editor saves land on disk automatically」
+是真的 —— 改完不调 `save()`，磁盘上的 `.epcb2` 也可能已经变了。
+所以「我没保存，所以板子没变」是错的假设。**动板子之前先复制工程目录**，
+且验证是否还原要看**语义**（线宽分布 / 连通性复跑），不能只看文件哈希 ——
+线段被切分后字节必然不同，但铜是一样的。

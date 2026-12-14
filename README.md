@@ -132,6 +132,35 @@ lceda-pro invoke --session <sessionId> --code-file collect/dump_geo.js > geo.jso
 
 `geo.json` 是**快照**。改了板子必须重新采集，否则测的是旧板。
 
+## 在 EDA 里改板（写路径）
+
+前三条路线都只**读**。`act/` 是**写**：在活着的 EDA 工程里改铜、`save()`、复检、回退。
+
+```bash
+S=<sessionId>
+lceda-pro invoke --session $S --code-file act/drc.js        # 取 DRC 基线（计数 + 明细）
+lceda-pro invoke --session $S --code-file act/widen.js \    # 把欠宽走线加宽到指定值
+  --args '{"targets":{"GND":12,"VBUS":12}}'
+python act/gen_revert.py                                    # 按 undo 清单生成回退脚本
+lceda-pro invoke --session $S --code-file act/_revert_gen.js
+```
+
+`widen.js` 只动「线宽 < 目标」的走线（最小改动），并把每段的 `primitiveId`、原线宽、
+几何一起回传，写成 undo 清单 —— **改板工具不带 undo 就不该存在**。
+
+三条实测结论（完整记录见 `cases/case1-555-lipo/LIVE-EDIT-LOG.md`）：
+
+1. **只按载流加宽的自动修复是危险的**。案例 1 把 153 段从 10 mil 加到 12 mil，
+   载流达标了，但 DRC 从 2 处涨到 60 处 —— 加宽挤掉了走线间距。间距是二阶约束，
+   必须过 DRC 再落盘，否则这块板会以短路的形式从产线回来。
+2. **DRC 违规里的 `minDistance` / `clearance` 单位是 0.254 mm，不是 mm**。
+   实测校准：规则表 `Track↔Track = 0.10199878 mm`，违规记录写 `0.40157`；
+   `SMD Pad↔Slot Region = 0.1524 mm`，违规记录写 `0.6`。两者都正好差 3.937 倍。
+   把 0.3658 当 0.37 mm 读，会得出与事实相反的结论。
+3. **`modify` 会分割线段、换掉 `primitiveId`**。走线与图元相交处 EDA 原生切分，
+   undo 清单里的旧 id 会 `Cannot read properties of undefined`。必须按记录的几何反查兜底。
+
+
 ## 作为 Agent Skill 使用
 
 `SKILL.md` 是这个项目交付给大模型的部分。它不教模型怎么调脚本，而教模型**怎么判断**：
@@ -157,6 +186,9 @@ verify/netlist.py       Protel 2.0 网表解析（引脚↔网络，补 geo.json
 verify/connectivity.py  A4-a 网络连通性（并查集）
 verify/bounds.py        A4-b 几何合规（铜皮越界 / 走线断头）
 verify/geom.py          共用几何工具（焊盘包围盒、点线距、线段到矩形距离）
+act/drc.js              在 EDA 会话内跑 DRC，返回 totalCount + 明细样本（改板前后对比用）
+act/widen.js            在 EDA 会话内按目标线宽改板，回传 undo 清单
+act/gen_revert.py       把 undo 清单生成可执行的回退脚本（绕开命令行长度上限）
 docs/pitfalls.md        嘉立创 EDA CLI 实操踩坑记录（一手，含复现代价）
 cases/<case>/geo.json   该案例的板子几何快照
 cases/<case>/case.json  该案例的电流清单与折算依据（report.py 自动读取）
@@ -190,6 +222,10 @@ cases/<case>/expected.txt  预期输出与逐条解读
 - **焊盘按外接矩形判连接**（圆角/椭圆焊盘的真实形状比矩形小），极端密排场合可能误连相邻网络。实测案例 1 无误连：25 个网络各自连通、互不合并。
 - **未做热仿真**。`ΔT` 为 IPC-2221 解析式估算，不是有限元结果。
 - **判定档位（10°C / 20°C）是本项目自定的工程约定，不是 IPC 原文**，可用 `--dt` 改主档位。
+- **A2 的输出是二档（达标 / 不达标），缺中间档**。案例 1 的 ΔT=13.2 °C 和 ΔT=35 °C 都报 FAIL，
+  等于没区分「差 3 °C」和「差 25 °C」。实测发现这块板受 4 mil 间距规则约束，宽度上限 11.64 mil，
+  比 IPC 需宽 11.83 mil 只差 0.19 mil —— 也就是说 13.2 °C 已经是几何极限，不是设计疏忽。
+  下一步把输出改成 PASS ≤10 / MARGINAL ≤20 / FAIL >20，退出码仍由主门限决定。
 - **不判断拓扑对错**。能报出 VBUS 走线欠宽，不能报出 TP4056 的 TEMP 脚接错。
 - 器件选型依赖立创库既有元件，不做跨库比价或供货周期判断。
 - **`bounds.py` 的断头判定阈值固定 0.6 mil**，不接受配置。窄于该值的真实断口会漏报。
