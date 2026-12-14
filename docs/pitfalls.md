@@ -153,3 +153,18 @@ lceda-pro session close --session <id> --destroy     # 连同窗口一起关
 
 **规矩**：任何脚本里 `open` 之后都要配一次 `close --destroy`；
 写探针/试错脚本时更是每开必关，别等"最后统一清"。
+
+**21-b. 主进程退出后，Electron 子进程会变孤儿继续常驻**
+
+`lceda-pro.exe` 是**常驻服务**：用 `nohup` 式的后台命令启动它，那条命令要等整个服务退出才返回
+（实测 `lceda-pro.exe >/dev/null 2>&1` 跑了 **56 分 36 秒**，退出码 0）——这就是「后台任务一直显示运行中」的来源，
+不是脚本卡住。
+
+主进程退出后还剩下 6 个同路径的 `lceda-pro.exe`（每个 40~75 MB，合计约 320 MB），
+`session list` 已空、`doctor` 已 `connected:false`，它们不会自己回收。清理：
+
+```bash
+taskkill //F //PID <pid>    # Git Bash 必须写 //F，单个 /F 会被转义成路径 F:/
+```
+
+先确认是孤儿再杀：`doctor` 断开 + 会话为空 + 磁盘工程已落盘，三条都成立才动手。
