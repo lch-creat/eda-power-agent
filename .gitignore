@@ -5,9 +5,9 @@ __pycache__/
 venv/
 
 # 采集产物：体积大且可由 collect/*2geo.py 重新生成
-# 小案例（case1/2/3，几十 KB）作为基线提交；两块开源板（1.6M/3.2M）不提交
-cases/case4-mppt/geo.json
-cases/case5-bms/geo.json
+# 现在全部提交 —— 曾经为了省 1.6M/3.2M 忽略 case4/5，代价是评委 clone 下来
+# `report.py cases/case4-mppt/geo.json` 直接报 no such file，可复现性归零。
+# 「clone 即跑」比仓库体积重要，两个文件合计 4.8M 完全可接受。
 
 # 编辑器
 .vscode/
