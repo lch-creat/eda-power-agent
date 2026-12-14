@@ -133,3 +133,23 @@ USB-C 0.5 mm 脚距（相邻焊盘间隙 0.198 mm）不报错；但同一封装�
 所以「我没保存，所以板子没变」是错的假设。**动板子之前先复制工程目录**，
 且验证是否还原要看**语义**（线宽分布 / 连通性复跑），不能只看文件哈希 ——
 线段被切分后字节必然不同，但铜是一样的。
+
+**21. `lceda-pro open` 在一个循环里试错，每次泄漏一个完整窗口**
+
+`session close --help` 原文就警告过：*"any `open` in a loop, MUST pass it, otherwise every call
+leaks a full editor window that keeps holding a renderer"*。我没照做 —— 为找出哪个工程路径
+`getReadyState()` 能返回 `ready`，连开 4 次 `open` 试错，一次都没关。
+
+现场代价（实测）：**13 个 `lceda-pro.exe` / 4.2 GB 内存**，电脑一直在跑五个看不见的编辑器。
+
+更坑的是 `session close` **默认不关窗口**：对 CLI 开的可见窗口，它只结束会话、
+窗口留着继续占渲染进程。必须 `--destroy`：
+
+```bash
+lceda-pro session close --session <id> --destroy     # 连同窗口一起关
+```
+
+清理后：10 个进程 / 1.37 GB（只剩用户自己开的那个窗口）。
+
+**规矩**：任何脚本里 `open` 之后都要配一次 `close --destroy`；
+写探针/试错脚本时更是每开必关，别等"最后统一清"。
