@@ -31,6 +31,48 @@ TIER_STYLE = {
     "NO_CURRENT": ("#9a9a92", "无电流数据（不判载流）"),
 }
 
+# 每一段铜自己带全物理量，鼠标指上去就能查。写成普通字符串而不是 f-string：
+# JS 里的花括号太多，塞进 f-string 每层都要双写，读不成句子。
+TIP_JS = """<script>
+(function(){
+  var tip = document.getElementById('tip');
+  function txt(el){
+    var d = el.dataset;
+    var cur = d.cur === '' ? '—' : (+d.cur).toFixed(2) + ' A';
+    var dt  = d.dt  === '' ? '—' : (+d.dt).toFixed(1) + ' °C';
+    var mg  = d.dtm === '' ? '' : '（余 ' + (+d.dtm).toFixed(1) + '）';
+    var dp  = d.drop === '' ? '—' : (+d.drop).toFixed(2) + ' mV';
+    var ln  = d.len === '' ? '—' : (+d.len).toFixed(0) + ' mil';
+    return d.net + '　' + cur
+      + '\\n' + d.w + ' mil × ' + ln + '　' + dt + mg
+      + '\\n该段压降 ' + dp
+      + '\\n(' + d.x1 + ', ' + d.y1 + ') → (' + d.x2 + ', ' + d.y2 + ')';
+  }
+  document.querySelectorAll('.seg').forEach(function(el){
+    el.addEventListener('mousemove', function(e){
+      tip.textContent = txt(el);
+      tip.style.opacity = 1;
+      var r = tip.getBoundingClientRect();
+      var x = e.clientX + 14, y = e.clientY + 14;
+      if (x + r.width > window.innerWidth - 8) x = e.clientX - r.width - 14;
+      if (y + r.height > window.innerHeight - 8) y = e.clientY - r.height - 14;
+      tip.style.left = x + 'px';
+      tip.style.top = y + 'px';
+    });
+    el.addEventListener('mouseleave', function(){ tip.style.opacity = 0; });
+  });
+  document.querySelectorAll('.witem').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('.seg.hit').forEach(function(s){ s.classList.remove('hit'); });
+      document.querySelectorAll('.witem.on').forEach(function(s){ s.classList.remove('on'); });
+      var el = document.querySelector('.seg[data-idx="' + b.dataset.idx + '"]');
+      if (el) el.classList.add('hit');
+      b.classList.add('on');
+    });
+  });
+})();
+</script>"""
+
 
 def esc(s):
     return (str(s).replace("&", "&amp;").replace("<", "&lt;").
@@ -67,9 +109,12 @@ def main(argv):
     # 段 → 温升档位。按 idx 对齐（entity.py 记了原始走线下标），
     # 不按坐标匹配：浮点相等靠不住，且反向线段会 miss。
     seg_tier = {}
+    netinfo = {}
     if ent:
         for s in ent.get("segments", []):
             seg_tier[s["idx"]] = s
+        for n in ent.get("nets", []):
+            netinfo[n["net"]] = n
 
     W = geo["board"]["w"] or 1
     H = geo["board"]["h"] or 1
@@ -95,7 +140,8 @@ def main(argv):
     for q in geo.get("pours") or []:
         pts = flip(q["pts"])
         col = "#d9534f" if q["net"] in focus else "#c9d8c5"
-        op = "0.30" if q["net"] in focus else "0.28"
+        # 给了 --entity 就把铺铜压到很淡：它不参与载流判定，不该抢视觉
+        op = "0.30" if q["net"] in focus else ("0.10" if ent else "0.28")
         d = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
         parts.append(f'<polygon points="{d}" fill="{col}" fill-opacity="{op}" stroke="{col}" '
                      f'stroke-opacity="0.5" stroke-width="1"/>')
@@ -106,13 +152,40 @@ def main(argv):
             [p for p in indexed if p[1]["net"] in focus]
     for idx, t in order:
         if ent:
-            tier = (seg_tier.get(idx) or {}).get("tier", "NO_CURRENT")
+            s = seg_tier.get(idx) or {}
+            tier = s.get("tier", "NO_CURRENT")
             col = TIER_STYLE[tier][0]
         else:
+            s, tier = {}, None
             col = "#d9534f" if t["net"] in focus else "#8a8a7a"
         w = max(1.5, t["w"] * gain)
-        parts.append(f'<line x1="{t["x1"]:.1f}" y1="{H - t["y1"]:.1f}" x2="{t["x2"]:.1f}" '
-                     f'y2="{H - t["y2"]:.1f}" stroke="{col}" stroke-width="{w:.1f}" '
+        dim = ""
+        if ent:
+            # 有电流的铜要跳出来，没电流的退到背景里去。
+            # 第一版一视同仁着色，结果 25 个网络里 21 个无电流网络比 4 条电源网络还显眼，
+            # 「摆在眼前」的其实是噪声。
+            if tier == "NO_CURRENT":
+                w = max(1.2, t["w"] * gain * 0.45)
+                dim = ' stroke-opacity="0.30"'
+            # 每段自带全部物理量，前端可以直接查 —— 这就是「摆在眼前」的实现方式：
+            # 不用回去翻报告，鼠标指到哪段，那段多宽、多长、多少度、几点几毫伏都在。
+            dt_v = s.get("dt")
+            drop_v = s.get("drop")
+            ln = s.get("len")
+            ni = netinfo.get(t["net"], {})
+            attrs = (f'class="seg" data-idx="{s.get("idx", idx)}" data-net="{esc(t["net"])}" data-sw="{w:.1f}" '
+                     f'data-w="{t["w"]:g}" data-tier="{tier}" '
+                     f'data-cur="{"" if ni.get("current") is None else ni["current"]}" '
+                     f'data-dtm="{"" if ni.get("dt_margin") is None else ni["dt_margin"]}" '
+                     f'data-dt="{"" if dt_v is None else dt_v}" '
+                     f'data-drop="{"" if drop_v is None else drop_v}" '
+                     f'data-len="{"" if ln is None else ln}" '
+                     f'data-x1="{t["x1"]:.1f}" data-y1="{t["y1"]:.1f}" '
+                     f'data-x2="{t["x2"]:.1f}" data-y2="{t["y2"]:.1f}"')
+        else:
+            attrs = ""
+        parts.append(f'<line {attrs} x1="{t["x1"]:.1f}" y1="{H - t["y1"]:.1f}" x2="{t["x2"]:.1f}" '
+                     f'y2="{H - t["y2"]:.1f}" stroke="{col}" stroke-width="{w:.1f}"{dim} '
                      f'stroke-linecap="round"/>')
 
     # 过孔
@@ -250,6 +323,23 @@ def main(argv):
             '</tr></thead><tbody>' + "".join(rows) + '</tbody></table>')
 
     title = "电源实体图" if ent else "几何叠加图"
+
+    worst_html, tip_html = "", ""
+    if ent:
+        segs = [s for s in ent.get("segments", []) if s.get("drop") is not None]
+        top = sorted(segs, key=lambda s: -(s.get("drop") or 0))[:8]
+        items = "".join(
+            f'<button class="witem" data-idx="{s["idx"]}"><b>{esc(s["net"])}</b> '
+            f'{s["w"]:.0f} mil · {(s["dt"] or 0):.1f} °C · {s["drop"]:.1f} mV'
+            f'<span>({s["x1"]:.0f},{s["y1"]:.0f}) → ({s["x2"]:.0f},{s["y2"]:.0f})</span></button>'
+            for s in top)
+        worst_html = (
+            '<h2>吃压降最多的 8 段</h2>'
+            '<p>同一网络每段电流相同、宽度也相同，差别只在长度 —— 但只有逐段看才知道是哪几段吃掉了大头。'
+            '点一下，板上那一段会标出来。<b>这就是「实体」和「网络名」的区别</b>：一个是三个字母，'
+            '一个是具体占了多少铜、吃掉多少毫伏。</p>'
+            f'<div class="worst">{items}</div>')
+        tip_html = '<div id="tip" class="tip"></div>' + TIP_JS
     html = f"""<!DOCTYPE html>
 <html lang="zh"><head><meta charset="utf-8"><title>{title} · {esc(args[0])}</title>
 <style>
@@ -269,13 +359,26 @@ def main(argv):
  .neg{{color:#c1272d;font-weight:600}}
  .tag{{padding:1px 7px;border-radius:4px;font-size:11px;color:#fff}}
  .t-OK{{background:#2f7d4f}} .t-MARGINAL{{background:#e08b2a}} .t-FAIL{{background:#c1272d}}
+ .seg{{transition:stroke-width .1s}}
+ .seg:hover{{stroke:#1d1d1b !important}}
+ .seg.hit{{stroke:#0b3d91 !important;stroke-width:16px !important}}
+ .tip{{position:fixed;left:0;top:0;pointer-events:none;background:#1d1d1b;color:#fff;
+      font-size:12px;line-height:1.65;padding:7px 10px;border-radius:7px;opacity:0;
+      transition:opacity .1s;white-space:pre;z-index:9;box-shadow:0 4px 14px #0003}}
+ .worst{{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}}
+ .witem{{background:#fff;border:1px solid #dcdcd6;border-radius:8px;padding:7px 11px;
+      font-size:12px;line-height:1.5;cursor:pointer;font-family:inherit;color:#333;text-align:left}}
+ .witem span{{display:block;color:#8a8a80;font-size:11px}}
+ .witem.on{{border-color:#0b3d91;box-shadow:0 0 0 2px #0b3d9133;background:#f4f7fc}}
 </style></head><body>
 <h1>{title}</h1>
 <p>坐标：<code>x</code> 向右、<code>y</code> 向上，原点在板框左下角，单位 mil —— 与 <code>geo.json</code> 一致。
 嘉立创 EDA 里 y 多半朝下，换算 <code>y_EDA = 板高 − y_geo</code>（原点不同还要加上板框左下角的偏移）。</p>
 <p>{legend}</p>
 <div class="box">{"".join(parts)}</div>
+{worst_html}
 {table}
+{tip_html}
 </body></html>"""
     with open(out, "w", encoding="utf-8") as f:
         f.write(html)

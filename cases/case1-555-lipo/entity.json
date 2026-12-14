@@ -556,6 +556,8 @@
    "y2": 834.5279,
    "w": 10,
    "layer": 1,
+   "len": 40.2,
+   "drop": 1.99,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -568,6 +570,8 @@
    "y2": 835.8579,
    "w": 10,
    "layer": 1,
+   "len": 38.9,
+   "drop": 1.92,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -580,6 +584,8 @@
    "y2": 827.4179000000001,
    "w": 10,
    "layer": 1,
+   "len": 11.9,
+   "drop": 0.59,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -592,6 +598,8 @@
    "y2": 827.4179000000001,
    "w": 10,
    "layer": 1,
+   "len": 50.7,
+   "drop": 2.51,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -604,6 +612,8 @@
    "y2": 699.9982,
    "w": 10,
    "layer": 1,
+   "len": 180.2,
+   "drop": 8.9,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -616,6 +626,8 @@
    "y2": 976.5075,
    "w": 10,
    "layer": 1,
+   "len": 28.7,
+   "drop": 1.42,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -628,6 +640,8 @@
    "y2": 972.9875,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": 0.25,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -640,6 +654,8 @@
    "y2": 972.9875,
    "w": 10,
    "layer": 1,
+   "len": 85.1,
+   "drop": 4.2,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -652,6 +668,8 @@
    "y2": 950.6276,
    "w": 10,
    "layer": 1,
+   "len": 31.6,
+   "drop": 1.56,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -664,6 +682,8 @@
    "y2": 874.9878,
    "w": 10,
    "layer": 1,
+   "len": 75.6,
+   "drop": 3.74,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -676,6 +696,8 @@
    "y2": 818.6879,
    "w": 10,
    "layer": 1,
+   "len": 79.6,
+   "drop": 3.93,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -688,6 +710,8 @@
    "y2": 818.6879,
    "w": 10,
    "layer": 1,
+   "len": 198.6,
+   "drop": 9.81,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -700,6 +724,8 @@
    "y2": 834.5279,
    "w": 10,
    "layer": 1,
+   "len": 22.4,
+   "drop": 1.11,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -712,6 +738,8 @@
    "y2": 834.5279,
    "w": 10,
    "layer": 1,
+   "len": 24.3,
+   "drop": 1.2,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -724,6 +752,8 @@
    "y2": 835.8579,
    "w": 10,
    "layer": 1,
+   "len": 1.9,
+   "drop": 0.09,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -736,6 +766,8 @@
    "y2": 161.8096,
    "w": 10,
    "layer": 1,
+   "len": 54.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -748,6 +780,8 @@
    "y2": 161.8096,
    "w": 10,
    "layer": 1,
+   "len": 85.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -760,6 +794,8 @@
    "y2": 164.7196,
    "w": 10,
    "layer": 1,
+   "len": 4.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -772,6 +808,8 @@
    "y2": 235.2794,
    "w": 10,
    "layer": 1,
+   "len": 70.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -784,6 +822,8 @@
    "y2": 466.7388,
    "w": 10,
    "layer": 1,
+   "len": 327.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -796,6 +836,8 @@
    "y2": 466.7388,
    "w": 10,
    "layer": 1,
+   "len": 293.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -808,6 +850,8 @@
    "y2": 658.8383,
    "w": 10,
    "layer": 1,
+   "len": 33.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -820,6 +864,8 @@
    "y2": 609.9485,
    "w": 10,
    "layer": 1,
+   "len": 69.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -832,6 +878,8 @@
    "y2": 609.9485,
    "w": 10,
    "layer": 1,
+   "len": 94.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -844,6 +892,8 @@
    "y2": 686.7283,
    "w": 10,
    "layer": 1,
+   "len": 108.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -856,6 +906,8 @@
    "y2": 686.7283,
    "w": 10,
    "layer": 1,
+   "len": 691.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -868,6 +920,8 @@
    "y2": 574.6485,
    "w": 10,
    "layer": 2,
+   "len": 152.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -880,6 +934,8 @@
    "y2": 686.7283,
    "w": 10,
    "layer": 2,
+   "len": 112.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -892,6 +948,8 @@
    "y2": 658.8383,
    "w": 10,
    "layer": 1,
+   "len": 33.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -904,6 +962,8 @@
    "y2": 592.8085,
    "w": 10,
    "layer": 1,
+   "len": 93.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -916,6 +976,8 @@
    "y2": 592.8085,
    "w": 10,
    "layer": 1,
+   "len": 198.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -928,6 +990,8 @@
    "y2": 663.5783000000001,
    "w": 10,
    "layer": 1,
+   "len": 100.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -940,6 +1004,8 @@
    "y2": 663.5783000000001,
    "w": 10,
    "layer": 1,
+   "len": 725.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -952,6 +1018,8 @@
    "y2": 554.9986,
    "w": 10,
    "layer": 2,
+   "len": 153.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -964,6 +1032,8 @@
    "y2": 353.3591,
    "w": 10,
    "layer": 2,
+   "len": 201.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -976,6 +1046,8 @@
    "y2": 245.9194,
    "w": 10,
    "layer": 2,
+   "len": 151.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -988,6 +1060,8 @@
    "y2": 234.7394,
    "w": 10,
    "layer": 1,
+   "len": 34.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1000,6 +1074,8 @@
    "y2": 245.9194,
    "w": 10,
    "layer": 1,
+   "len": 15.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1012,6 +1088,8 @@
    "y2": 245.9194,
    "w": 10,
    "layer": 1,
+   "len": 76.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1024,6 +1102,8 @@
    "y2": 199.9995,
    "w": 10,
    "layer": 1,
+   "len": 34.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1036,6 +1116,8 @@
    "y2": 938.1376,
    "w": 10,
    "layer": 2,
+   "len": 24.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1048,6 +1130,8 @@
    "y2": 734.2281,
    "w": 10,
    "layer": 2,
+   "len": 288.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1060,6 +1144,8 @@
    "y2": 666.4083,
    "w": 10,
    "layer": 2,
+   "len": 67.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1072,6 +1158,8 @@
    "y2": 381.239,
    "w": 10,
    "layer": 2,
+   "len": 403.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1084,6 +1172,8 @@
    "y2": 381.239,
    "w": 10,
    "layer": 2,
+   "len": 36.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1096,6 +1186,8 @@
    "y2": 345.1391,
    "w": 10,
    "layer": 2,
+   "len": 51.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1108,6 +1200,8 @@
    "y2": 305.4692,
    "w": 10,
    "layer": 2,
+   "len": 39.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1120,6 +1214,8 @@
    "y2": 303.1892,
    "w": 10,
    "layer": 2,
+   "len": 3.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1132,6 +1228,8 @@
    "y2": 95.9998,
    "w": 10,
    "layer": 2,
+   "len": 207.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1144,6 +1242,8 @@
    "y2": 86.0698,
    "w": 10,
    "layer": 2,
+   "len": 14.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1156,6 +1256,8 @@
    "y2": 86.0698,
    "w": 10,
    "layer": 2,
+   "len": 25.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1168,6 +1270,8 @@
    "y2": 177.7995,
    "w": 10,
    "layer": 2,
+   "len": 129.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1180,6 +1284,8 @@
    "y2": 199.9995,
    "w": 10,
    "layer": 2,
+   "len": 22.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1192,6 +1298,8 @@
    "y2": 886.0276999999999,
    "w": 10,
    "layer": 1,
+   "len": 28.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1204,6 +1312,8 @@
    "y2": 882.5077999999999,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1216,6 +1326,8 @@
    "y2": 882.5077999999999,
    "w": 10,
    "layer": 1,
+   "len": 124.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1228,6 +1340,8 @@
    "y2": 938.1376,
    "w": 10,
    "layer": 1,
+   "len": 78.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1240,6 +1354,8 @@
    "y2": 938.1376,
    "w": 10,
    "layer": 1,
+   "len": 38.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1252,6 +1368,8 @@
    "y2": 199.9995,
    "w": 10,
    "layer": 1,
+   "len": 93.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1264,6 +1382,8 @@
    "y2": 272.3393,
    "w": 10,
    "layer": 1,
+   "len": 102.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1276,6 +1396,8 @@
    "y2": 272.3393,
    "w": 10,
    "layer": 1,
+   "len": 139.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1288,6 +1410,8 @@
    "y2": 456.8388,
    "w": 10,
    "layer": 1,
+   "len": 70.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1300,6 +1424,8 @@
    "y2": 363.4991,
    "w": 10,
    "layer": 1,
+   "len": 93.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1312,6 +1438,8 @@
    "y2": 506.8387,
    "w": 10,
    "layer": 1,
+   "len": 107.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1324,6 +1452,8 @@
    "y2": 506.8387,
    "w": 10,
    "layer": 1,
+   "len": 69.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1336,6 +1466,8 @@
    "y2": 211.7895,
    "w": 10,
    "layer": 2,
+   "len": 85.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1348,6 +1480,8 @@
    "y2": 211.7895,
    "w": 10,
    "layer": 2,
+   "len": 516.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1360,6 +1494,8 @@
    "y2": 248.4194,
    "w": 10,
    "layer": 2,
+   "len": 51.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1372,6 +1508,8 @@
    "y2": 454.6088,
    "w": 10,
    "layer": 2,
+   "len": 206.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1384,6 +1522,8 @@
    "y2": 506.8387,
    "w": 10,
    "layer": 2,
+   "len": 73.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1396,6 +1536,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 93.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1408,6 +1550,8 @@
    "y2": 517.0587,
    "w": 10,
    "layer": 1,
+   "len": 59.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1420,6 +1564,8 @@
    "y2": 510.2487,
    "w": 10,
    "layer": 1,
+   "len": 9.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1432,6 +1578,8 @@
    "y2": 128.4897,
    "w": 10,
    "layer": 1,
+   "len": 26.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1444,6 +1592,8 @@
    "y2": 128.4897,
    "w": 10,
    "layer": 1,
+   "len": 22.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1456,6 +1606,8 @@
    "y2": 467.0588,
    "w": 10,
    "layer": 1,
+   "len": 61.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1468,6 +1620,8 @@
    "y2": 363.4991,
    "w": 10,
    "layer": 1,
+   "len": 103.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1480,6 +1634,8 @@
    "y2": 215.1995,
    "w": 10,
    "layer": 2,
+   "len": 122.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1492,6 +1648,8 @@
    "y2": 401.749,
    "w": 10,
    "layer": 2,
+   "len": 186.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1504,6 +1662,8 @@
    "y2": 402.299,
    "w": 10,
    "layer": 2,
+   "len": 0.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1516,6 +1676,8 @@
    "y2": 421.4989,
    "w": 10,
    "layer": 2,
+   "len": 19.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1528,6 +1690,8 @@
    "y2": 422.0489,
    "w": 10,
    "layer": 2,
+   "len": 0.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1540,6 +1704,8 @@
    "y2": 738.0881,
    "w": 10,
    "layer": 2,
+   "len": 316.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1552,6 +1718,8 @@
    "y2": 785.688,
    "w": 10,
    "layer": 2,
+   "len": 67.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1564,6 +1732,8 @@
    "y2": 785.688,
    "w": 10,
    "layer": 2,
+   "len": 194.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1576,6 +1746,8 @@
    "y2": 664.0783,
    "w": 10,
    "layer": 2,
+   "len": 172.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1588,6 +1760,8 @@
    "y2": 510.2487,
    "w": 10,
    "layer": 2,
+   "len": 153.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1600,6 +1774,8 @@
    "y2": 199.9995,
    "w": 10,
    "layer": 1,
+   "len": 93.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1612,6 +1788,8 @@
    "y2": 526.6087,
    "w": 10,
    "layer": 1,
+   "len": 49.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1624,6 +1802,8 @@
    "y2": 511.7087,
    "w": 10,
    "layer": 1,
+   "len": 21.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1636,6 +1816,8 @@
    "y2": 511.7087,
    "w": 10,
    "layer": 1,
+   "len": 279.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1648,6 +1830,8 @@
    "y2": 540.1986,
    "w": 10,
    "layer": 1,
+   "len": 40.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1660,6 +1844,8 @@
    "y2": 572.8485,
    "w": 10,
    "layer": 1,
+   "len": 32.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1672,6 +1858,8 @@
    "y2": 640.4084,
    "w": 10,
    "layer": 1,
+   "len": 95.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1684,6 +1872,8 @@
    "y2": 640.4084,
    "w": 10,
    "layer": 1,
+   "len": 742.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1696,6 +1886,8 @@
    "y2": 357.1891,
    "w": 10,
    "layer": 1,
+   "len": 400.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1708,6 +1900,8 @@
    "y2": 199.9995,
    "w": 10,
    "layer": 1,
+   "len": 157.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1720,6 +1914,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 93.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1732,6 +1928,8 @@
    "y2": 75.2598,
    "w": 10,
    "layer": 1,
+   "len": 34.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1744,6 +1942,8 @@
    "y2": 71.7398,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1756,6 +1956,8 @@
    "y2": 71.7398,
    "w": 10,
    "layer": 1,
+   "len": 116.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1768,6 +1970,8 @@
    "y2": 223.70939999999996,
    "w": 10,
    "layer": 2,
+   "len": 214.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1780,6 +1984,8 @@
    "y2": 767.7081,
    "w": 10,
    "layer": 2,
+   "len": 544.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1792,6 +1998,8 @@
    "y2": 771.438,
    "w": 10,
    "layer": 2,
+   "len": 5.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1804,6 +2012,8 @@
    "y2": 771.438,
    "w": 10,
    "layer": 2,
+   "len": 175.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1816,6 +2026,8 @@
    "y2": 684.7083,
    "w": 10,
    "layer": 2,
+   "len": 122.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1828,6 +2040,8 @@
    "y2": 525.6187,
    "w": 10,
    "layer": 2,
+   "len": 159.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1840,6 +2054,8 @@
    "y2": 526.1887,
    "w": 10,
    "layer": 1,
+   "len": 50.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1852,6 +2068,8 @@
    "y2": 525.6187,
    "w": 10,
    "layer": 1,
+   "len": 0.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -1864,6 +2082,8 @@
    "y2": 1141.9471,
    "w": 10,
    "layer": 1,
+   "len": 36.7,
+   "drop": 1.81,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -1876,6 +2096,8 @@
    "y2": 1145.4671,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": 0.25,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -1888,6 +2110,8 @@
    "y2": 1145.4671,
    "w": 10,
    "layer": 1,
+   "len": 22.1,
+   "drop": 1.09,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -1900,6 +2124,8 @@
    "y2": 1145.4671,
    "w": 10,
    "layer": 1,
+   "len": 40.2,
+   "drop": 1.99,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -1912,6 +2138,8 @@
    "y2": 730.7281,
    "w": 10,
    "layer": 1,
+   "len": 34.8,
+   "drop": 1.72,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -1924,6 +2152,8 @@
    "y2": 734.2481,
    "w": 10,
    "layer": 1,
+   "len": 31.2,
+   "drop": 1.54,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -1936,6 +2166,8 @@
    "y2": 730.7281,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": 0.25,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -1948,6 +2180,8 @@
    "y2": 730.7281,
    "w": 10,
    "layer": 1,
+   "len": 96.5,
+   "drop": 4.77,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -1960,6 +2194,8 @@
    "y2": 726.4081999999999,
    "w": 10,
    "layer": 1,
+   "len": 33.8,
+   "drop": 1.67,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -1972,6 +2208,8 @@
    "y2": 790.498,
    "w": 10,
    "layer": 1,
+   "len": 89.5,
+   "drop": 4.42,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -1984,6 +2222,8 @@
    "y2": 765.4981,
    "w": 10,
    "layer": 1,
+   "len": 35.4,
+   "drop": 1.75,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -1996,6 +2236,8 @@
    "y2": 770.6780000000001,
    "w": 10,
    "layer": 1,
+   "len": 7.3,
+   "drop": 0.36,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2008,6 +2250,8 @@
    "y2": 770.6780000000001,
    "w": 10,
    "layer": 1,
+   "len": 419.1,
+   "drop": 20.71,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2020,6 +2264,8 @@
    "y2": 729.9981,
    "w": 10,
    "layer": 1,
+   "len": 57.5,
+   "drop": 2.84,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2032,6 +2278,8 @@
    "y2": 165.2596,
    "w": 10,
    "layer": 1,
+   "len": 15.6,
+   "drop": 0.77,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2044,6 +2292,8 @@
    "y2": 161.7396,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": 0.25,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2056,6 +2306,8 @@
    "y2": 238.2594,
    "w": 10,
    "layer": 1,
+   "len": 54.1,
+   "drop": 2.67,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2068,6 +2320,8 @@
    "y2": 238.2594,
    "w": 10,
    "layer": 1,
+   "len": 133.7,
+   "drop": 6.61,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2080,6 +2334,8 @@
    "y2": 238.2594,
    "w": 10,
    "layer": 1,
+   "len": 38.3,
+   "drop": 1.89,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2092,6 +2348,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 40.6,
+   "drop": 2.01,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2104,6 +2362,8 @@
    "y2": 363.4991,
    "w": 10,
    "layer": 1,
+   "len": 126.8,
+   "drop": 6.27,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2116,6 +2376,8 @@
    "y2": 313.6092,
    "w": 10,
    "layer": 1,
+   "len": 70.6,
+   "drop": 3.49,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2128,6 +2390,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 2,
+   "len": 171.3,
+   "drop": 8.46,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2140,6 +2404,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 39.9,
+   "drop": 1.97,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2152,6 +2418,8 @@
    "y2": 147.6596,
    "w": 10,
    "layer": 1,
+   "len": 53.3,
+   "drop": 2.63,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2164,6 +2432,8 @@
    "y2": 147.6596,
    "w": 10,
    "layer": 1,
+   "len": 134.3,
+   "drop": 6.64,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2176,6 +2446,8 @@
    "y2": 730.7281,
    "w": 10,
    "layer": 1,
+   "len": 114.7,
+   "drop": 5.67,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2188,6 +2460,8 @@
    "y2": 726.4081999999999,
    "w": 10,
    "layer": 1,
+   "len": 6.1,
+   "drop": 0.3,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2200,6 +2474,8 @@
    "y2": 726.4081999999999,
    "w": 10,
    "layer": 1,
+   "len": 33.8,
+   "drop": 1.67,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2212,6 +2488,8 @@
    "y2": 750.7881,
    "w": 10,
    "layer": 1,
+   "len": 34.5,
+   "drop": 1.7,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2224,6 +2502,8 @@
    "y2": 750.7881,
    "w": 10,
    "layer": 1,
+   "len": 211.3,
+   "drop": 10.44,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2236,6 +2516,8 @@
    "y2": 734.5181,
    "w": 10,
    "layer": 1,
+   "len": 23.0,
+   "drop": 1.14,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2248,6 +2530,8 @@
    "y2": 726.4081999999999,
    "w": 10,
    "layer": 1,
+   "len": 8.1,
+   "drop": 0.4,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2260,6 +2544,8 @@
    "y2": 180.8695,
    "w": 10,
    "layer": 1,
+   "len": 19.1,
+   "drop": 0.95,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2272,6 +2558,8 @@
    "y2": 161.8096,
    "w": 10,
    "layer": 1,
+   "len": 27.0,
+   "drop": 1.33,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2284,6 +2572,8 @@
    "y2": 161.8096,
    "w": 10,
    "layer": 1,
+   "len": 101.1,
+   "drop": 5.0,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2296,6 +2586,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 73.3,
+   "drop": 3.62,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2308,6 +2600,8 @@
    "y2": 996.3775,
    "w": 10,
    "layer": 1,
+   "len": 86.1,
+   "drop": 4.26,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2320,6 +2614,8 @@
    "y2": 879.9978,
    "w": 10,
    "layer": 1,
+   "len": 164.6,
+   "drop": 8.13,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2332,6 +2628,8 @@
    "y2": 879.9978,
    "w": 10,
    "layer": 1,
+   "len": 346.9,
+   "drop": 17.14,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2344,6 +2642,8 @@
    "y2": 1107.3172,
    "w": 10,
    "layer": 1,
+   "len": 35.1,
+   "drop": 1.73,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2356,6 +2656,8 @@
    "y2": 1107.3172,
    "w": 10,
    "layer": 1,
+   "len": 460.4,
+   "drop": 22.74,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2368,6 +2670,8 @@
    "y2": 1145.4671,
    "w": 10,
    "layer": 1,
+   "len": 89.0,
+   "drop": 4.4,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2380,6 +2684,8 @@
    "y2": 1145.4671,
    "w": 10,
    "layer": 1,
+   "len": 591.0,
+   "drop": 29.2,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2392,6 +2698,8 @@
    "y2": 261.7593,
    "w": 10,
    "layer": 2,
+   "len": 51.8,
+   "drop": 2.56,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2404,6 +2712,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 2,
+   "len": 214.6,
+   "drop": 10.6,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2416,6 +2726,8 @@
    "y2": 317.1292,
    "w": 10,
    "layer": 1,
+   "len": 46.4,
+   "drop": 2.29,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2428,6 +2740,8 @@
    "y2": 313.6092,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": 0.25,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2440,6 +2754,8 @@
    "y2": 313.6092,
    "w": 10,
    "layer": 1,
+   "len": 189.7,
+   "drop": 9.37,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2452,6 +2768,8 @@
    "y2": 55.329899999999995,
    "w": 10,
    "layer": 1,
+   "len": 77.3,
+   "drop": 3.82,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2464,6 +2782,8 @@
    "y2": 55.329899999999995,
    "w": 10,
    "layer": 1,
+   "len": 368.2,
+   "drop": 18.19,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2476,6 +2796,8 @@
    "y2": 68.8798,
    "w": 10,
    "layer": 1,
+   "len": 19.2,
+   "drop": 0.95,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2488,6 +2810,8 @@
    "y2": 68.8798,
    "w": 10,
    "layer": 1,
+   "len": 38.4,
+   "drop": 1.9,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2500,6 +2824,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 58.2,
+   "drop": 2.87,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2512,6 +2838,8 @@
    "y2": 719.6281999999999,
    "w": 10,
    "layer": 2,
+   "len": 14.7,
+   "drop": 0.72,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2524,6 +2852,8 @@
    "y2": 322.2392,
    "w": 10,
    "layer": 2,
+   "len": 397.4,
+   "drop": 19.63,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2536,6 +2866,8 @@
    "y2": 313.6092,
    "w": 10,
    "layer": 2,
+   "len": 12.2,
+   "drop": 0.6,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2548,6 +2880,8 @@
    "y2": 409.85900000000004,
    "w": 10,
    "layer": 1,
+   "len": 46.4,
+   "drop": 2.29,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2560,6 +2894,8 @@
    "y2": 413.379,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": 0.25,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2572,6 +2908,8 @@
    "y2": 413.379,
    "w": 10,
    "layer": 1,
+   "len": 253.5,
+   "drop": 12.52,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2584,6 +2922,8 @@
    "y2": 286.7393,
    "w": 10,
    "layer": 1,
+   "len": 179.1,
+   "drop": 8.85,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2596,6 +2936,8 @@
    "y2": 238.2594,
    "w": 10,
    "layer": 1,
+   "len": 48.5,
+   "drop": 2.39,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2608,6 +2950,8 @@
    "y2": 70.8798,
    "w": 10,
    "layer": 1,
+   "len": 34.1,
+   "drop": 1.69,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2620,6 +2964,8 @@
    "y2": 70.8798,
    "w": 10,
    "layer": 1,
+   "len": 108.8,
+   "drop": 5.37,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2632,6 +2978,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 55.3,
+   "drop": 2.73,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2644,6 +2992,8 @@
    "y2": 70.8798,
    "w": 10,
    "layer": 1,
+   "len": 55.3,
+   "drop": 2.73,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2656,6 +3006,8 @@
    "y2": 70.8798,
    "w": 10,
    "layer": 1,
+   "len": 108.8,
+   "drop": 5.37,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2668,6 +3020,8 @@
    "y2": 94.9998,
    "w": 10,
    "layer": 1,
+   "len": 34.1,
+   "drop": 1.69,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2680,6 +3034,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 15.0,
+   "drop": 0.74,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2692,6 +3048,8 @@
    "y2": 138.4796,
    "w": 10,
    "layer": 1,
+   "len": 32.9,
+   "drop": 1.62,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2704,6 +3062,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 28.5,
+   "drop": 1.41,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2716,6 +3076,8 @@
    "y2": 184.9995,
    "w": 10,
    "layer": 1,
+   "len": 15.0,
+   "drop": 0.74,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2728,6 +3090,8 @@
    "y2": 161.7396,
    "w": 10,
    "layer": 1,
+   "len": 32.9,
+   "drop": 1.62,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2740,6 +3104,8 @@
    "y2": 199.9995,
    "w": 10,
    "layer": 1,
+   "len": 38.3,
+   "drop": 1.89,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2752,6 +3118,8 @@
    "y2": 161.7396,
    "w": 10,
    "layer": 1,
+   "len": 148.7,
+   "drop": 7.35,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2764,6 +3132,8 @@
    "y2": 161.7396,
    "w": 10,
    "layer": 1,
+   "len": 168.5,
+   "drop": 8.32,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2776,6 +3146,8 @@
    "y2": 1107.3172,
    "w": 10,
    "layer": 1,
+   "len": 64.9,
+   "drop": 3.2,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2788,6 +3160,8 @@
    "y2": 964.9975,
    "w": 10,
    "layer": 1,
+   "len": 201.3,
+   "drop": 9.94,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2800,6 +3174,8 @@
    "y2": 147.6596,
    "w": 10,
    "layer": 1,
+   "len": 52.3,
+   "drop": 2.59,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2812,6 +3188,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 37.7,
+   "drop": 1.86,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -2824,6 +3202,8 @@
    "y2": 720.6282,
    "w": 10,
    "layer": 2,
+   "len": 13.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2836,6 +3216,8 @@
    "y2": 239.2894,
    "w": 10,
    "layer": 2,
+   "len": 481.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2848,6 +3230,8 @@
    "y2": 239.2894,
    "w": 10,
    "layer": 1,
+   "len": 39.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2860,6 +3244,8 @@
    "y2": 240.8994,
    "w": 10,
    "layer": 1,
+   "len": 40.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2872,6 +3258,8 @@
    "y2": 395.269,
    "w": 10,
    "layer": 2,
+   "len": 154.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2884,6 +3272,8 @@
    "y2": 613.3784,
    "w": 10,
    "layer": 2,
+   "len": 308.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2896,6 +3286,8 @@
    "y2": 613.3784,
    "w": 10,
    "layer": 2,
+   "len": 28.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2908,6 +3300,8 @@
    "y2": 646.9784,
    "w": 10,
    "layer": 2,
+   "len": 47.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2920,6 +3314,8 @@
    "y2": 737.2181,
    "w": 10,
    "layer": 2,
+   "len": 90.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2932,6 +3328,8 @@
    "y2": 994.2475,
    "w": 10,
    "layer": 2,
+   "len": 363.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2944,6 +3342,8 @@
    "y2": 994.2475,
    "w": 10,
    "layer": 2,
+   "len": 42.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2956,6 +3356,8 @@
    "y2": 997.7675,
    "w": 10,
    "layer": 1,
+   "len": 32.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2968,6 +3370,8 @@
    "y2": 994.2475,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2980,6 +3384,8 @@
    "y2": 994.2475,
    "w": 10,
    "layer": 1,
+   "len": 36.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -2992,6 +3398,8 @@
    "y2": 1029.2674,
    "w": 10,
    "layer": 1,
+   "len": 34.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3004,6 +3412,8 @@
    "y2": 1067.1473,
    "w": 10,
    "layer": 1,
+   "len": 53.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3016,6 +3426,8 @@
    "y2": 1067.1473,
    "w": 10,
    "layer": 1,
+   "len": 183.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3028,6 +3440,8 @@
    "y2": 1029.9974,
    "w": 10,
    "layer": 1,
+   "len": 52.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3040,6 +3454,8 @@
    "y2": 997.7575,
    "w": 10,
    "layer": 1,
+   "len": 32.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3052,6 +3468,8 @@
    "y2": 992.1675,
    "w": 10,
    "layer": 1,
+   "len": 7.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3064,6 +3482,8 @@
    "y2": 992.1675,
    "w": 10,
    "layer": 1,
+   "len": 3.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3076,6 +3496,8 @@
    "y2": 238.2594,
    "w": 10,
    "layer": 1,
+   "len": 38.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3088,6 +3510,8 @@
    "y2": 238.56940000000003,
    "w": 10,
    "layer": 1,
+   "len": 0.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3100,6 +3524,8 @@
    "y2": 239.1394,
    "w": 10,
    "layer": 1,
+   "len": 0.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3112,6 +3538,8 @@
    "y2": 248.80940000000004,
    "w": 10,
    "layer": 2,
+   "len": 13.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3124,6 +3552,8 @@
    "y2": 899.1877,
    "w": 10,
    "layer": 2,
+   "len": 650.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3136,6 +3566,8 @@
    "y2": 992.1675,
    "w": 10,
    "layer": 2,
+   "len": 131.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3148,6 +3580,8 @@
    "y2": 959.7276,
    "w": 10,
    "layer": 1,
+   "len": 99.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3160,6 +3594,8 @@
    "y2": 959.7276,
    "w": 10,
    "layer": 1,
+   "len": 307.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3172,6 +3608,8 @@
    "y2": 986.6875,
    "w": 10,
    "layer": 1,
+   "len": 38.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3184,6 +3622,8 @@
    "y2": 994.4975,
    "w": 10,
    "layer": 1,
+   "len": 7.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3196,6 +3636,8 @@
    "y2": 1105.2372,
    "w": 10,
    "layer": 1,
+   "len": 230.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3208,6 +3650,8 @@
    "y2": 1068.5173,
    "w": 10,
    "layer": 1,
+   "len": 36.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3220,6 +3664,8 @@
    "y2": 1064.9973,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3232,6 +3678,8 @@
    "y2": 1064.9973,
    "w": 10,
    "layer": 1,
+   "len": 14.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3244,6 +3692,8 @@
    "y2": 1062.1073,
    "w": 10,
    "layer": 2,
+   "len": 255.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3256,6 +3706,8 @@
    "y2": 1064.9973,
    "w": 10,
    "layer": 2,
+   "len": 2.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3268,6 +3720,8 @@
    "y2": 886.0276999999999,
    "w": 10,
    "layer": 1,
+   "len": 28.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3280,6 +3734,8 @@
    "y2": 881.5178000000001,
    "w": 10,
    "layer": 1,
+   "len": 6.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3292,6 +3748,8 @@
    "y2": 881.5178000000001,
    "w": 10,
    "layer": 1,
+   "len": 6.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3304,6 +3762,8 @@
    "y2": 838.0479,
    "w": 10,
    "layer": 1,
+   "len": 36.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3316,6 +3776,8 @@
    "y2": 834.5279,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3328,6 +3790,8 @@
    "y2": 834.5279,
    "w": 10,
    "layer": 1,
+   "len": 180.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3340,6 +3804,8 @@
    "y2": 881.3978,
    "w": 10,
    "layer": 1,
+   "len": 66.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3352,6 +3818,8 @@
    "y2": 944.0276,
    "w": 10,
    "layer": 1,
+   "len": 62.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3364,6 +3832,8 @@
    "y2": 947.0076,
    "w": 10,
    "layer": 1,
+   "len": 4.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3376,6 +3846,8 @@
    "y2": 947.0076,
    "w": 10,
    "layer": 1,
+   "len": 90.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3388,6 +3860,8 @@
    "y2": 943.4875999999999,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3400,6 +3874,8 @@
    "y2": 914.7577,
    "w": 10,
    "layer": 1,
+   "len": 28.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3412,6 +3888,8 @@
    "y2": 389.179,
    "w": 10,
    "layer": 1,
+   "len": 25.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3424,6 +3902,8 @@
    "y2": 411.899,
    "w": 10,
    "layer": 1,
+   "len": 32.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3436,6 +3916,8 @@
    "y2": 360.9791,
    "w": 10,
    "layer": 2,
+   "len": 50.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3448,6 +3930,8 @@
    "y2": 265.5393,
    "w": 10,
    "layer": 2,
+   "len": 135.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3460,6 +3944,8 @@
    "y2": 135.9097,
    "w": 10,
    "layer": 1,
+   "len": 12.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3472,6 +3958,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 36.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3484,6 +3972,8 @@
    "y2": 335.9091,
    "w": 10,
    "layer": 2,
+   "len": 282.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3496,6 +3986,8 @@
    "y2": 335.9091,
    "w": 10,
    "layer": 2,
+   "len": 94.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3508,6 +4000,8 @@
    "y2": 335.9091,
    "w": 10,
    "layer": 1,
+   "len": 99.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3520,6 +4014,8 @@
    "y2": 335.9091,
    "w": 10,
    "layer": 1,
+   "len": 213.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3532,6 +4028,8 @@
    "y2": 238.2594,
    "w": 10,
    "layer": 1,
+   "len": 38.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3544,6 +4042,8 @@
    "y2": 313.6092,
    "w": 10,
    "layer": 1,
+   "len": 106.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3556,6 +4056,8 @@
    "y2": 313.6092,
    "w": 10,
    "layer": 1,
+   "len": 165.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3568,6 +4070,8 @@
    "y2": 317.1292,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3580,6 +4084,8 @@
    "y2": 363.4991,
    "w": 10,
    "layer": 1,
+   "len": 46.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3592,6 +4098,8 @@
    "y2": 332.8892000000001,
    "w": 10,
    "layer": 1,
+   "len": 132.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3604,6 +4112,8 @@
    "y2": 800.268,
    "w": 10,
    "layer": 1,
+   "len": 661.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3616,6 +4126,8 @@
    "y2": 800.268,
    "w": 10,
    "layer": 1,
+   "len": 873.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3628,6 +4140,8 @@
    "y2": 796.748,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3640,6 +4154,8 @@
    "y2": 765.4981,
    "w": 10,
    "layer": 1,
+   "len": 31.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3652,6 +4168,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 93.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3664,6 +4182,8 @@
    "y2": 37.7399,
    "w": 10,
    "layer": 1,
+   "len": 102.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3676,6 +4196,8 @@
    "y2": 37.7399,
    "w": 10,
    "layer": 1,
+   "len": 562.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3688,6 +4210,8 @@
    "y2": 526.6087,
    "w": 10,
    "layer": 1,
+   "len": 49.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3700,6 +4224,8 @@
    "y2": 503.8887,
    "w": 10,
    "layer": 1,
+   "len": 32.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3712,6 +4238,8 @@
    "y2": 290.0393,
    "w": 10,
    "layer": 1,
+   "len": 213.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3724,6 +4252,8 @@
    "y2": 264.3193,
    "w": 10,
    "layer": 1,
+   "len": 36.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3736,6 +4266,8 @@
    "y2": 186.7695,
    "w": 10,
    "layer": 1,
+   "len": 77.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3748,6 +4280,8 @@
    "y2": 22.5699,
    "w": 10,
    "layer": 2,
+   "len": 21.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3760,6 +4294,8 @@
    "y2": 22.5699,
    "w": 10,
    "layer": 2,
+   "len": 283.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3772,6 +4308,8 @@
    "y2": 94.5798,
    "w": 10,
    "layer": 2,
+   "len": 101.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3784,6 +4322,8 @@
    "y2": 167.6996,
    "w": 10,
    "layer": 2,
+   "len": 73.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3796,6 +4336,8 @@
    "y2": 186.7695,
    "w": 10,
    "layer": 2,
+   "len": 27.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -3808,6 +4350,8 @@
    "y2": 559.9986,
    "w": 10,
    "layer": 2,
+   "len": 50.6,
+   "drop": 2.5,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3820,6 +4364,8 @@
    "y2": 699.9982,
    "w": 10,
    "layer": 2,
+   "len": 198.0,
+   "drop": 9.78,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3832,6 +4378,8 @@
    "y2": 161.7396,
    "w": 10,
    "layer": 1,
+   "len": 73.2,
+   "drop": 3.61,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3844,6 +4392,8 @@
    "y2": 161.7396,
    "w": 10,
    "layer": 1,
+   "len": 149.8,
+   "drop": 7.4,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3856,6 +4406,8 @@
    "y2": 192.0595,
    "w": 10,
    "layer": 1,
+   "len": 42.9,
+   "drop": 2.12,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3868,6 +4420,8 @@
    "y2": 231.7294,
    "w": 10,
    "layer": 1,
+   "len": 39.7,
+   "drop": 1.96,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3880,6 +4434,8 @@
    "y2": 238.2594,
    "w": 10,
    "layer": 1,
+   "len": 9.2,
+   "drop": 0.46,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3892,6 +4448,8 @@
    "y2": 238.2594,
    "w": 10,
    "layer": 1,
+   "len": 105.6,
+   "drop": 5.22,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3904,6 +4462,8 @@
    "y2": 238.2594,
    "w": 10,
    "layer": 1,
+   "len": 38.3,
+   "drop": 1.89,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3916,6 +4476,8 @@
    "y2": 1029.2674,
    "w": 10,
    "layer": 1,
+   "len": 34.8,
+   "drop": 1.72,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3928,6 +4490,8 @@
    "y2": 1082.5173,
    "w": 10,
    "layer": 1,
+   "len": 75.3,
+   "drop": 3.72,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3940,6 +4504,8 @@
    "y2": 1082.5173,
    "w": 10,
    "layer": 1,
+   "len": 452.3,
+   "drop": 22.34,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3952,6 +4518,8 @@
    "y2": 602.5585,
    "w": 10,
    "layer": 2,
+   "len": 5.2,
+   "drop": 0.26,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3964,6 +4532,8 @@
    "y2": 602.5585,
    "w": 10,
    "layer": 2,
+   "len": 91.3,
+   "drop": 4.51,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3976,6 +4546,8 @@
    "y2": 559.9986,
    "w": 10,
    "layer": 2,
+   "len": 60.2,
+   "drop": 2.97,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -3988,6 +4560,8 @@
    "y2": 1082.5173,
    "w": 10,
    "layer": 2,
+   "len": 8.2,
+   "drop": 0.41,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4000,6 +4574,8 @@
    "y2": 598.8585,
    "w": 10,
    "layer": 2,
+   "len": 684.0,
+   "drop": 33.79,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4012,6 +4588,8 @@
    "y2": 530.9887,
    "w": 10,
    "layer": 2,
+   "len": 96.0,
+   "drop": 4.74,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4024,6 +4602,8 @@
    "y2": 362.0891,
    "w": 10,
    "layer": 2,
+   "len": 168.9,
+   "drop": 8.34,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4036,6 +4616,8 @@
    "y2": 362.0891,
    "w": 10,
    "layer": 1,
+   "len": 175.1,
+   "drop": 8.65,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4048,6 +4630,8 @@
    "y2": 362.0891,
    "w": 10,
    "layer": 1,
+   "len": 49.3,
+   "drop": 2.44,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4060,6 +4644,8 @@
    "y2": 165.2596,
    "w": 10,
    "layer": 1,
+   "len": 34.7,
+   "drop": 1.72,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4072,6 +4658,8 @@
    "y2": 161.7396,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": 0.25,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4084,6 +4672,8 @@
    "y2": 161.7396,
    "w": 10,
    "layer": 1,
+   "len": 145.2,
+   "drop": 7.17,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4096,6 +4686,8 @@
    "y2": 722.8882,
    "w": 10,
    "layer": 1,
+   "len": 30.3,
+   "drop": 1.49,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4108,6 +4700,8 @@
    "y2": 726.4081999999999,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": 0.25,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4120,6 +4714,8 @@
    "y2": 726.4081999999999,
    "w": 10,
    "layer": 1,
+   "len": 185.5,
+   "drop": 9.16,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4132,6 +4728,8 @@
    "y2": 726.4081999999999,
    "w": 10,
    "layer": 1,
+   "len": 33.8,
+   "drop": 1.67,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4144,6 +4742,8 @@
    "y2": 1025.7474,
    "w": 10,
    "layer": 1,
+   "len": 31.2,
+   "drop": 1.54,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4156,6 +4756,8 @@
    "y2": 1029.2674,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": 0.25,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4168,6 +4770,8 @@
    "y2": 1029.2674,
    "w": 10,
    "layer": 1,
+   "len": 68.8,
+   "drop": 3.4,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4180,6 +4784,8 @@
    "y2": 1028.7074,
    "w": 10,
    "layer": 1,
+   "len": 0.8,
+   "drop": 0.04,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4192,6 +4798,8 @@
    "y2": 968.3275000000001,
    "w": 10,
    "layer": 1,
+   "len": 60.4,
+   "drop": 2.98,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4204,6 +4812,8 @@
    "y2": 949.9176,
    "w": 10,
    "layer": 1,
+   "len": 26.0,
+   "drop": 1.29,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4216,6 +4826,8 @@
    "y2": 949.9176,
    "w": 10,
    "layer": 1,
+   "len": 44.8,
+   "drop": 2.21,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4228,6 +4840,8 @@
    "y2": 933.0376,
    "w": 10,
    "layer": 1,
+   "len": 23.9,
+   "drop": 1.18,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4240,6 +4854,8 @@
    "y2": 803.238,
    "w": 10,
    "layer": 1,
+   "len": 129.8,
+   "drop": 6.41,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4252,6 +4868,8 @@
    "y2": 800.268,
    "w": 10,
    "layer": 1,
+   "len": 4.2,
+   "drop": 0.21,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4264,6 +4882,8 @@
    "y2": 71.7398,
    "w": 10,
    "layer": 1,
+   "len": 54.1,
+   "drop": 2.67,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4276,6 +4896,8 @@
    "y2": 71.7398,
    "w": 10,
    "layer": 1,
+   "len": 267.5,
+   "drop": 13.21,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4288,6 +4910,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 54.1,
+   "drop": 2.67,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4300,6 +4924,8 @@
    "y2": 727.6282000000001,
    "w": 10,
    "layer": 1,
+   "len": 4.4,
+   "drop": 0.22,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4312,6 +4938,8 @@
    "y2": 726.4081999999999,
    "w": 10,
    "layer": 1,
+   "len": 1.7,
+   "drop": 0.09,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4324,6 +4952,8 @@
    "y2": 234.7394,
    "w": 10,
    "layer": 1,
+   "len": 34.7,
+   "drop": 1.72,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4336,6 +4966,8 @@
    "y2": 239.3594,
    "w": 10,
    "layer": 1,
+   "len": 6.5,
+   "drop": 0.32,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4348,6 +4980,8 @@
    "y2": 239.3594,
    "w": 10,
    "layer": 1,
+   "len": 21.9,
+   "drop": 1.08,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4360,6 +4994,8 @@
    "y2": 730.5281,
    "w": 10,
    "layer": 2,
+   "len": 4.1,
+   "drop": 0.2,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4372,6 +5008,8 @@
    "y2": 730.5281,
    "w": 10,
    "layer": 2,
+   "len": 67.7,
+   "drop": 3.35,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4384,6 +5022,8 @@
    "y2": 800.268,
    "w": 10,
    "layer": 1,
+   "len": 34.8,
+   "drop": 1.72,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4396,6 +5036,8 @@
    "y2": 800.268,
    "w": 10,
    "layer": 1,
+   "len": 5.8,
+   "drop": 0.29,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4408,6 +5050,8 @@
    "y2": 781.798,
    "w": 10,
    "layer": 1,
+   "len": 26.1,
+   "drop": 1.29,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4420,6 +5064,8 @@
    "y2": 781.798,
    "w": 10,
    "layer": 2,
+   "len": 51.3,
+   "drop": 2.53,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4432,6 +5078,8 @@
    "y2": 730.5281,
    "w": 10,
    "layer": 2,
+   "len": 21.5,
+   "drop": 1.06,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4444,6 +5092,8 @@
    "y2": 513.9487,
    "w": 10,
    "layer": 2,
+   "len": 306.3,
+   "drop": 15.13,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4456,6 +5106,8 @@
    "y2": 239.3594,
    "w": 10,
    "layer": 2,
+   "len": 274.6,
+   "drop": 13.56,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4468,6 +5120,8 @@
    "y2": 138.4796,
    "w": 10,
    "layer": 1,
+   "len": 32.9,
+   "drop": 1.62,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4480,6 +5134,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 28.5,
+   "drop": 1.41,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4492,6 +5148,8 @@
    "y2": 184.9995,
    "w": 10,
    "layer": 1,
+   "len": 15.0,
+   "drop": 0.74,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4504,6 +5162,8 @@
    "y2": 161.7396,
    "w": 10,
    "layer": 1,
+   "len": 32.9,
+   "drop": 1.62,
    "dt": 13.18,
    "tier": "MARGINAL"
   },
@@ -4516,6 +5176,8 @@
    "y2": 199.9995,
    "w": 10,
    "layer": 1,
+   "len": 90.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4528,6 +5190,8 @@
    "y2": 415.4689000000001,
    "w": 10,
    "layer": 1,
+   "len": 52.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4540,6 +5204,8 @@
    "y2": 154.7396,
    "w": 10,
    "layer": 1,
+   "len": 63.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4552,6 +5218,8 @@
    "y2": 154.7396,
    "w": 10,
    "layer": 1,
+   "len": 86.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4564,6 +5232,8 @@
    "y2": 195.1295,
    "w": 10,
    "layer": 1,
+   "len": 57.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4576,6 +5246,8 @@
    "y2": 199.9995,
    "w": 10,
    "layer": 1,
+   "len": 8.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4588,6 +5260,8 @@
    "y2": 389.07899999999995,
    "w": 10,
    "layer": 1,
+   "len": 267.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4600,6 +5274,8 @@
    "y2": 626.3784,
    "w": 10,
    "layer": 1,
+   "len": 49.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4612,6 +5288,8 @@
    "y2": 626.3784,
    "w": 10,
    "layer": 1,
+   "len": 93.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4624,6 +5302,8 @@
    "y2": 626.3784,
    "w": 10,
    "layer": 1,
+   "len": 158.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4636,6 +5316,8 @@
    "y2": 626.3784,
    "w": 10,
    "layer": 1,
+   "len": 370.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4648,6 +5330,8 @@
    "y2": 626.3784,
    "w": 10,
    "layer": 1,
+   "len": 49.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4660,6 +5344,8 @@
    "y2": 530.1287,
    "w": 10,
    "layer": 1,
+   "len": 46.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4672,6 +5358,8 @@
    "y2": 415.4689000000001,
    "w": 10,
    "layer": 1,
+   "len": 162.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4684,6 +5372,8 @@
    "y2": 415.4689000000001,
    "w": 10,
    "layer": 1,
+   "len": 105.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4696,6 +5386,8 @@
    "y2": 364.7791,
    "w": 10,
    "layer": 1,
+   "len": 1.3,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4708,6 +5400,8 @@
    "y2": 389.07899999999995,
    "w": 10,
    "layer": 1,
+   "len": 34.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4720,6 +5414,8 @@
    "y2": 613.2784,
    "w": 10,
    "layer": 1,
+   "len": 224.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4732,6 +5428,8 @@
    "y2": 626.3784,
    "w": 10,
    "layer": 1,
+   "len": 18.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4744,6 +5442,8 @@
    "y2": 626.3784,
    "w": 10,
    "layer": 1,
+   "len": 161.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4756,6 +5456,8 @@
    "y2": 529.1087,
    "w": 10,
    "layer": 2,
+   "len": 43.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4768,6 +5470,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 2,
+   "len": 419.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4780,6 +5484,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 34.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4792,6 +5498,8 @@
    "y2": 160.63960000000003,
    "w": 10,
    "layer": 1,
+   "len": 39.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4804,6 +5512,8 @@
    "y2": 37.1199,
    "w": 10,
    "layer": 1,
+   "len": 12.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4816,6 +5526,8 @@
    "y2": 37.1199,
    "w": 10,
    "layer": 1,
+   "len": 801.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4828,6 +5540,8 @@
    "y2": 109.99970000000002,
    "w": 10,
    "layer": 1,
+   "len": 103.1,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4840,6 +5554,8 @@
    "y2": 115.6897,
    "w": 10,
    "layer": 2,
+   "len": 44.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4852,6 +5568,8 @@
    "y2": 45.7299,
    "w": 10,
    "layer": 2,
+   "len": 98.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4864,6 +5582,8 @@
    "y2": 1033.9674,
    "w": 10,
    "layer": 1,
+   "len": 28.7,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4876,6 +5596,8 @@
    "y2": 1037.4874,
    "w": 10,
    "layer": 1,
+   "len": 5.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4888,6 +5610,8 @@
    "y2": 1037.4874,
    "w": 10,
    "layer": 1,
+   "len": 54.6,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4900,6 +5624,8 @@
    "y2": 837.0279,
    "w": 10,
    "layer": 1,
+   "len": 283.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4912,6 +5638,8 @@
    "y2": 827.1079,
    "w": 10,
    "layer": 1,
+   "len": 9.9,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4924,6 +5652,8 @@
    "y2": 542.3386,
    "w": 10,
    "layer": 2,
+   "len": 284.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4936,6 +5666,8 @@
    "y2": 427.4389,
    "w": 10,
    "layer": 2,
+   "len": 162.5,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4948,6 +5680,8 @@
    "y2": 76.2098,
    "w": 10,
    "layer": 2,
+   "len": 351.2,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4960,6 +5694,8 @@
    "y2": 46.4999,
    "w": 10,
    "layer": 2,
+   "len": 42.0,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4972,6 +5708,8 @@
    "y2": 46.4999,
    "w": 10,
    "layer": 2,
+   "len": 29.8,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   },
@@ -4984,6 +5722,8 @@
    "y2": 160.63960000000003,
    "w": 10,
    "layer": 2,
+   "len": 161.4,
+   "drop": null,
    "dt": null,
    "tier": "NO_CURRENT"
   }

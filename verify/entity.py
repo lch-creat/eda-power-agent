@@ -80,6 +80,11 @@ def build(geo, currents, dt_ok, oz, inner):
                 "idx": idx,
                 "net": name, "x1": s["x1"], "y1": s["y1"], "x2": s["x2"], "y2": s["y2"],
                 "w": s["w"], "layer": s.get("layer"),
+                "len": round(L, 1),
+                # 该段自己的压降：段与段之间可以直接比（同一网络同一电流），
+                # 「这 80 段里哪几段吃掉了大部分压降」只能逐段看才看得出来。
+                "drop": (round(i * dc_resistance(L, s["w"], oz), 2)
+                         if (has and s["w"] > 0) else None),
                 "dt": round(d, 2) if has else None,
                 "tier": tier_of(d, dt_ok, has),
             })
