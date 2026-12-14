@@ -36,6 +36,22 @@ def rise_c(current, width_mil, oz=1.0, k=K_OUTER):
     return (current / (k * area ** 0.725)) ** (1.0 / 0.44)
 
 
+# 1 oz 铜的方块电阻：rho=1.72e-8 ohm*m / t=34.8e-6 m = 4.94e-4 ohm/sq
+SHEET_MOHM_PER_SQ = 0.494
+
+
+def dc_resistance(length_mil, width_mil, oz=1.0):
+    """一段铜的直流电阻 (mOhm)。
+
+    载流够不够（温升）和压降够不够（电阻）是两件事。10 mil 跑 1 A
+    温升只有 13 degC，看起来没问题，但 1.9 英寸长的同一条线是 96 mOhm，
+    1 A 下压降 96 mV、损耗 96 mW。这两个数工程师都得看到。
+    """
+    if width_mil <= 0:
+        return float("inf")
+    return SHEET_MOHM_PER_SQ / oz * (length_mil / width_mil)
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__)

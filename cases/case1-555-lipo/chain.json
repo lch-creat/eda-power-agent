@@ -1,0 +1,17 @@
+{
+  "note": "电流按分支给，不按整网络给。同一条 GND 上，8205A 的 S2 脚到 Type-C 的 GND 脚跑 1 A，TP4056 的地脚只跑静态电流，后者的 10 mil 够宽，前者的不够。整网络给 1 A 会把两者一起判死，报出来的欠宽段数是虚高的。",
+  "current_basis": {
+    "charge": "TP4056 充电电流由 PROG 脚电阻设定：I = 1200 / Rprog(Ω)。本板 R1 = 1.2 kΩ（BOM 与网表 PARTTYPE RMC08051.2K1%N 一致），故 I_chg = 1.0 A。",
+    "quiescent": "TP4056 的 GND（pin3）只在内部基准与驱动上耗流，主通路是 VCC 经调整管到 BAT，不走 GND。按 2 mA 量级估算。",
+    "vcc555": "555 供电自电池经 J3 跳线取来。负载为 R6=100Ω 串 LED1（红，Vf≈1.9 V），(4.2-1.9)/100 ≈ 23 mA；再加两颗 TLC555 静态电流约 0.2 mA/颗。合计按 25 mA 估。此项为估算，非手册标定值。"
+  },
+  "stages": [
+    {"name": "Type-C 取电 → TP4056 VCC", "net": "VBUS", "from": "J1.A4B9", "to": "U3.4", "current": 1.0},
+    {"name": "TP4056 BAT → 电池正", "net": "VBAT", "from": "U3.5", "to": "J2.2", "current": 1.0},
+    {"name": "电池负 → 保护 MOS S1", "net": "B_NEG", "from": "J2.1", "to": "U5.2", "current": 1.0},
+    {"name": "保护 MOS S2 → Type-C GND", "net": "GND", "from": "U5.6", "to": "J1.A1B12", "current": 1.0},
+    {"name": "保护 MOS S2 → Type-C GND（第二路）", "net": "GND", "from": "U5.7", "to": "J1.B1A12", "current": 1.0},
+    {"name": "TP4056 静态地", "net": "GND", "from": "U3.3", "to": "J1.A1B12", "current": 0.002},
+    {"name": "555 供电", "net": "VCC_555", "from": "J3.2", "to": "U1.8", "current": 0.025}
+  ]
+}

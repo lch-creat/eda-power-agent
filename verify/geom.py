@@ -56,6 +56,44 @@ def seg_hits_box(t, box):
     return seg_pt_dist(t["x1"], t["y1"], t["x2"], t["y2"], cx, cy) <= max(bx1 - bx0, by1 - by0) / 2 + m
 
 
+def _seg_seg_dist(a, b):
+    """两条线段之间的最短距离。"""
+    (x1, y1), (x2, y2) = a
+    (x3, y3), (x4, y4) = b
+
+    def cross(ox, oy, ax, ay, bx, by):
+        return (ax - ox) * (by - oy) - (ay - oy) * (bx - ox)
+
+    d1 = cross(x3, y3, x4, y4, x1, y1)
+    d2 = cross(x3, y3, x4, y4, x2, y2)
+    d3 = cross(x1, y1, x2, y2, x3, y3)
+    d4 = cross(x1, y1, x2, y2, x4, y4)
+    if ((d1 > 0) != (d2 > 0)) and ((d3 > 0) != (d4 > 0)):
+        return 0.0
+    return min(
+        seg_pt_dist(x1, y1, x2, y2, x3, y3), seg_pt_dist(x1, y1, x2, y2, x4, y4),
+        seg_pt_dist(x3, y3, x4, y4, x1, y1), seg_pt_dist(x3, y3, x4, y4, x2, y2),
+    )
+
+
+def seg_rect_dist(t, box):
+    """走线到矩形焊盘的真实最短距离。
+
+    早期版本把焊盘当外接圆（半径取长边一半），对 47x24 这类
+    长条焊盘会把 x 向的够不着算成够得着，误连相邻网络。
+    这里改成矩形到线段的精确距离。
+    """
+    bx0, bx1, by0, by1 = box
+    x1, y1, x2, y2 = t["x1"], t["y1"], t["x2"], t["y2"]
+    if bx0 <= x1 <= bx1 and by0 <= y1 <= by1:
+        return 0.0
+    if bx0 <= x2 <= bx1 and by0 <= y2 <= by1:
+        return 0.0
+    edges = [((bx0, by0), (bx1, by0)), ((bx1, by0), (bx1, by1)),
+             ((bx1, by1), (bx0, by1)), ((bx0, by1), (bx0, by0))]
+    return min(_seg_seg_dist(((x1, y1), (x2, y2)), e) for e in edges)
+
+
 def layers_of_pad(p):
     return {1, 2} if p["layer"] == 12 else {p["layer"]}
 
