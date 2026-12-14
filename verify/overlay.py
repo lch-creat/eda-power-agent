@@ -305,21 +305,25 @@ def main(argv):
         rows = []
         nets = [n for n in ent.get("nets", []) if n.get("tier") != "NO_CURRENT"]
         for n in sorted(nets, key=lambda x: (x.get("dt_margin") if x.get("dt_margin") is not None else 0)):
+            nr = n.get("narrowest") or {}
             rows.append(
                 f'<tr><td><b>{esc(n["net"])}</b></td><td>{n["current"]:.2f}</td><td>{n["segs"]}</td>'
-                f'<td>{n["len_mil"]:.0f}</td><td>{n["min_w"]:.0f}</td><td>{n["need"]:.1f}</td>'
+                f'<td>{n["min_w"]:.0f}</td><td>{n["need"]:.1f}</td>'
                 f'<td class="{"neg" if (n["width_margin"] or 0) < 0 else ""}">{(n["width_margin"] or 0):+.2f}</td>'
                 f'<td>{(n["max_dt"] or 0):.1f}</td>'
                 f'<td class="{"neg" if (n["dt_margin"] or 0) < 0 else ""}">{(n["dt_margin"] or 0):+.1f}</td>'
-                f'<td>{(n["drop_mv"] or 0):.0f}</td>'
+                f'<td>{n.get("longest_seg_mil", 0):.0f}</td>'
+                f'<td>({nr.get("x1", 0):.0f},{nr.get("y1", 0):.0f})</td>'
                 f'<td><span class="tag t-{n["tier"]}">{n["tier"]}</span></td></tr>')
         table = (
             '<h2>网络实体表</h2>'
-            '<p>每一行就是一条网络变成实体之后的全部物理量：多长、多宽、过多少电流、温升多少、还剩多少余量。'
-            '「压降上界」是按该网络全部铜段串联求和的最坏情况，GND 这类网状汇聚网络实际并联，'
-            '真实压降要按路径算（<code>verify/chain.py</code>）。</p>'
-            '<table><thead><tr><th>网络</th><th>电流 A</th><th>段</th><th>长 mil</th><th>最小宽</th>'
-            '<th>需宽</th><th>宽余 mil</th><th>温升 °C</th><th>温余 °C</th><th>压降上界 mV</th><th>档</th>'
+            '<p><b>电流走的是「段」，不是「网络」。</b>每行给的是该网络里<b>最窄的那一段</b>'
+            '（宽度与温升都是这一段实测），不是全网平均 —— 平均会把瓶颈抹平。'
+            '「最长段」是单段长度，不是全网络相加：同网络各段并联或分支，长度之和没有物理意义，'
+            '所以本表不列。「这条回路压降多少」必须按路径算（<code>verify/chain.py</code>）：'
+            '案例 1 的 GND 全网相加是 370 mV，真实路径只有 95 mV/路。</p>'
+            '<table><thead><tr><th>网络</th><th>电流 A</th><th>段</th><th>最窄 mil</th><th>需宽</th>'
+            '<th>宽余 mil</th><th>温升 °C</th><th>温余 °C</th><th>最长段 mil</th><th>最窄段位置</th><th>档</th>'
             '</tr></thead><tbody>' + "".join(rows) + '</tbody></table>')
 
     title = "电源实体图" if ent else "几何叠加图"

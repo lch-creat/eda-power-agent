@@ -90,16 +90,31 @@ def build(geo, currents, dt_ok, oz, inner):
             })
         max_dt = max(dts) if (has and dts) else None
         need = required_width_mil(i, dt_ok, oz, k) if has else None
+        # 最窄的那一段：网络级结论必须落在「一段具体的铜」上，
+        # 不能落在「整个网络」上 —— 电流走导线，不走网络名。
+        narrow = None
+        if segs:
+            iw, st = min(segs, key=lambda p: (p[1]["w"], -((p[1]["x2"] - p[1]["x1"]) ** 2
+                                                           + (p[1]["y2"] - p[1]["y1"]) ** 2)))
+            L = ((st["x2"] - st["x1"]) ** 2 + (st["y2"] - st["y1"]) ** 2) ** 0.5
+            narrow = {"x1": st["x1"], "y1": st["y1"], "x2": st["x2"], "y2": st["y2"],
+                      "w": st["w"], "len": round(L, 1),
+                      "idx": iw}
+        longest = max((((s["x2"] - s["x1"]) ** 2 + (s["y2"] - s["y1"]) ** 2) ** 0.5
+                       for _, s in segs), default=0.0)
         nets.append({
             "net": name,
             "current": i,
             "segs": len(segs),
-            "len_mil": round(length, 1),
+            # 下面三个是「把该网络所有段加起来」的合成量，**没有物理意义**：
+            # 没有电流流经全部 7480 mil。留着只为核对，一律不许当结论用。
+            "sum_len_mil": round(length, 1),
+            "sum_r_mohm": round(res, 2) if res != float("inf") else None,
+            "sum_drop_mv": round(i * res, 2) if (has and i is not None and res != float("inf")) else None,
+            "narrowest": narrow,
+            "longest_seg_mil": round(longest, 1),
             "min_w": min(widths),
             "max_w": max(widths),
-            "r_mohm": round(res, 2) if res != float("inf") else None,
-            "drop_mv": round(i * res, 2) if (has and i is not None and res != float("inf")) else None,
-            "p_mw": round(i * i * res, 1) if (has and i is not None and res != float("inf")) else None,
             "max_dt": round(max_dt, 2) if max_dt is not None else None,
             "need": round(need, 2) if need else None,
             "width_margin": round(min(widths) - need, 2) if need else None,
@@ -120,16 +135,22 @@ def report(ent, geo):
     print("板 %.0f × %.0f mil，%d 网络、%d 段铜"
           % (geo["board"]["w"], geo["board"]["h"], len(nets), len(geo.get("tracks") or [])))
     print()
-    hdr = f"{'网络':<10}{'电流':>6}{'段':>4}{'长mil':>8}{'最小宽':>8}{'需宽':>7}{'宽余':>7}{'温升':>7}{'温余':>7}{'压降mV':>8}{'档':>6}"
+    print("电流走的是「段」，不是「网络」：下表每行给的是该网络里**最窄的那一段**，")
+    print("不是全网平均 —— 平均会把瓶颈抹平。全网络的长度之和没有物理意义，一律不进表。")
+    print()
+    hdr = (f"{'网络':<10}{'电流':>6}{'段':>4}{'最窄':>6}{'需宽':>7}{'宽余':>7}"
+           f"{'温升':>7}{'温余':>7}{'最长段':>8}{'档':>9}   最窄段位置")
     print(hdr)
-    print("-" * len(hdr))
+    print("-" * (len(hdr) + 14))
     for n in sorted(cur, key=lambda x: (x["dt_margin"] if x["dt_margin"] is not None else 0)):
-        print(f"{n['net']:<10}{n['current']:>6.2f}{n['segs']:>4}{n['len_mil']:>8.0f}"
-              f"{n['min_w']:>8.1f}{(n['need'] or 0):>7.1f}{(n['width_margin'] or 0):>7.2f}"
+        nr = n["narrowest"] or {}
+        pos = f"({nr.get('x1', 0):.0f},{nr.get('y1', 0):.0f}) 长 {nr.get('len', 0):.0f} mil" if nr else "-"
+        print(f"{n['net']:<10}{n['current']:>6.2f}{n['segs']:>4}{n['min_w']:>6.1f}"
+              f"{(n['need'] or 0):>7.1f}{(n['width_margin'] or 0):>7.2f}"
               f"{(n['max_dt'] or 0):>7.1f}{(n['dt_margin'] or 0):>7.1f}"
-              f"{(n['drop_mv'] or 0):>8.1f}{n['tier']:>6}")
-    print("\n压降 = 该网络全部铜段按串联求和的上界。GND 这类网状汇聚网络实际是并联，"
-          "\n真实压降要按路径算（verify/chain.py），这里的数只能当「最坏情况」看。")
+              f"{n['longest_seg_mil']:>8.0f}{n['tier']:>9}   {pos}")
+    print("\n要「这条回路压降多少」，用 verify/chain.py 按引脚走真实路径 —— 串联相加的才是压降。")
+    print("把整个网络的段加起来（本表不列）会高估：案例 1 的 GND 上界 370 mV，真实路径 95 mV/路。")
     rest = [n for n in nets if n["tier"] == "NO_CURRENT" and n["segs"]]
     if rest:
         print(f"\n未给电流的网络 {len(rest)} 个（不判载流）："
