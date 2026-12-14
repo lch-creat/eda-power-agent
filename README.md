@@ -148,6 +148,14 @@ lceda-pro invoke --session $S --code-file act/_revert_gen.js
 `widen.js` 只动「线宽 < 目标」的走线（最小改动），并把每段的 `primitiveId`、原线宽、
 几何一起回传，写成 undo 清单 —— **改板工具不带 undo 就不该存在**。
 
+**会话用完必须 `close --destroy`**：对 CLI 打开的可见窗口，`session close` 默认只结束会话、
+**不关窗口**，窗口会继续占一个渲染进程。实测为找可用的 `open` 路径连试 4 次没关，
+留下 13 个进程 / 4.2 GB 内存：
+
+```bash
+lceda-pro session close --session $S --destroy
+```
+
 三条实测结论（完整记录见 `cases/case1-555-lipo/LIVE-EDIT-LOG.md`）：
 
 1. **只按载流加宽的自动修复是危险的**。案例 1 把 153 段从 10 mil 加到 12 mil，
