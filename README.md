@@ -169,6 +169,46 @@ lceda-pro session close --session $S --destroy
    undo 清单里的旧 id 会 `Cannot read properties of undefined`。必须按记录的几何反查兜底。
 
 
+## 把网络变成实体（尺寸 / 电流 / 余量，摆在眼前）
+
+`ampacity.py` 的回答是 `FAIL 153 段`。但工程师要的不是这个字，而是一个具体的东西：
+**GND 这条铜，多长、多宽、上面流多少电流、温升多少、还剩多少余量。**
+`GND` 三个字母本身没有物理量 —— 这一步把它变成实体。
+
+```bash
+# 1. 每个网络一条实体档案（表 + JSON）
+python verify/entity.py cases/case1-555-lipo/geo-live.json \
+    --json cases/case1-555-lipo/entity.json
+
+# 2. 按段的温升给铜上色，把实体标签直接贴在板上
+python verify/overlay.py cases/case1-555-lipo/geo-live.json \
+    -o cases/case1-555-lipo/entity.html --entity cases/case1-555-lipo/entity.json
+```
+
+`entity.py` 输出每个网络一行：电流 / 段数 / 总长 / 最小宽 / 需宽 / **宽余** / 温升 / **温余** / 压降 / 档位，
+档位分 `OK`（≤10 °C）/ `MARGINAL`（≤20 °C）/ `FAIL`（>20 °C）/ `NO_CURRENT`，
+四档配色同步到 `overlay.py --entity` 的图上。case1 跑出来是这样：
+
+```
+网络        电流   段   长mil  最小宽  需宽   宽余   温升   温余  压降mV    档
+GND        1.00   80   7480   10.0  11.8  -1.83   13.2   -3.2   369.5  MARGINAL
+VBAT       1.00   21   2608   10.0  11.8  -1.83   13.2   -3.2   128.8  MARGINAL
+VBUS       1.00   38   2181   10.0  11.8  -1.83   13.2   -3.2   107.7  MARGINAL
+B_NEG      1.00   15    875   10.0  11.8  -1.83   13.2   -3.2    43.2  MARGINAL
+```
+
+**压降列是上界，不能直接用。** 它把该网络全部铜段按串联求和 —— 对 GND 这种网状汇聚网络
+严重高估。同一块板实测对比：
+
+| 口径 | GND 压降 | 怎么算的 |
+|---|---|---|
+| `entity.py` | 370 mV | 80 段全部串联（上界） |
+| `chain.py` 单路 1 A | 95 mV | 按引脚走真实路径，1933 mil / 95.5 mΩ |
+| 两路并联后 | **≈48 mV** | 两路各承担 0.5 A |
+
+差 7.7 倍。所以规矩是：**温升与宽度可以直接用（逐段独立），压降要以 `chain.py` 为准，实体表只当快速筛查。**
+这条差异本身也是产物之一 —— 它说明「网络」和「路径」不是一回事，而电源设计要的是路径。
+
 ## 作为 Agent Skill 使用
 
 `SKILL.md` 是这个项目交付给大模型的部分。它不教模型怎么调脚本，而教模型**怎么判断**：
