@@ -1,4 +1,4 @@
-# VoltReach Buck 电源计算与核验（V0.2.1）
+# VoltReach Buck 电源计算与核验（V0.2.2）
 
 本目录放**芯片参数库与设计输入示例**；计算程序在 `verify/buck.py`（命令行入口 + 可复用 Python 函数）。
 设计原则：**计算代码与芯片参数库分离**——`verify/buck.py` 不含任何具体芯片的数值常数或型号，
@@ -85,7 +85,8 @@ UNDETERMINED（含模型不适用 NOT_APPLICABLE）、或 FAIL 与未定项混�
     "input_capacitors": [
       { "capacitance_f": 2.2e-5, "voltage_rating_v": 35.0, "count": 1,
         "effective_capacitance_f": 1.5e-5, // 可选：工作电压下有效容量（含直流偏压等折减）
-        "dielectric": "ceramic" }          // 可选：介质；ceramic/X7R/X5R/C0G… 归为陶瓷，electrolytic/tantalum/film… 归为其他
+        "dielectric": "ceramic" }          // 可选：介质；ceramic/X7R/X5R/C0G… 归为陶瓷，electrolytic/tantalum/film… 归为其他；
+                                           // 否定(non-ceramic/not ceramic)、unknown、冲突标注不算陶瓷（未定/非陶瓷）
     ],
     "output_capacitors": [
       { "capacitance_f": 4.7e-5, "voltage_rating_v": 25.0, "count": 2,
@@ -107,11 +108,13 @@ UNDETERMINED（含模型不适用 NOT_APPLICABLE）、或 FAIL 与未定项混�
   峰值**另列**，不参与稳态 CCM 公式，也不替代持续电流的额定连续输出电流核对。
 - `cases[].vin_v` / `cases[].fsw_hz` 可选：把该工况的输入电压 / 开关频率固定到单点（须分别落在
   `spec.input` 范围与芯片手册 fSW 范围内，否则输入错误 B10）；不写则扫描全范围。
-- `spec.input.delta_vin_pp_v`（≥0）与 `spec.input.vin_peak_v`（≥ `v_max`）用于输入电容耐压：
+- `spec.input.delta_vin_pp_v`（≥0）与 `spec.input.vin_peak_v`（≥ `v_max`）同时用于输入电容耐压与芯片输入峰值核对：
   给定 ΔVIN 时按手册 p.15 取 `VINmax + ΔVIN/2`；给定实际峰值时直接采用、**不再重复叠加** ΔVIN/2；
   两者都未给时只做直流 `VINmax` 初筛，结果标 UNDETERMINED（完整含纹波峰值未验证）。二者同时给时以 `vin_peak_v` 为准。
-- 电容 `dielectric` 为可选字符串：未声明或无法识别时“陶瓷去耦建议”不能判达标；
-  已声明陶瓷才计入陶瓷去耦；电解/钽/薄膜等其他介质不计入陶瓷去耦，也不会被直接当作陶瓷。
+  **V0.2.2**：同一峰值在源端工况中独立核对芯片绝对最大额定输入（30 V），超过即硬性失败（即使未请求电容检查）。
+- 电容 `dielectric` 为可选字符串：按规范化词表分类（不是子串命中）。未声明、`unknown`/`unspecified`、
+  陶瓷/非陶瓷冲突标注（如 `X7R/electrolytic`）或无法识别 → 未确认；`non-ceramic`/`not ceramic`/`ceramic-free`
+  等否定描述归为非陶瓷，**不得当作陶瓷正例**；只有已确认陶瓷才计入陶瓷去耦。
 - 只请求某一项（如 `"checks": ["feedback"]`）时**按请求范围判定**，其它项缺资料不影响结论；
   默认三项全查时，整机缺资料只给 UNDETERMINED，不给达标结论。未给 `spec.trace.drop_v` 时，
   走线预算项 `participates_in_verdict=false`，只是提示，不参与整体判定。
@@ -130,10 +133,10 @@ UNDETERMINED（含模型不适用 NOT_APPLICABLE）、或 FAIL 与未定项混�
 | 参数 | 符号 | 数值 / MIN–TYP–MAX | 测试条件 / 适用说明 | 手册位置 | 用途 |
 |---|---|---|---|---|---|
 | 推荐输入范围 | VIN | 4.5 / – / 28 V | 全温度范围 | 5.3 p.4；5.5 p.5 | 源端工况核对 |
-| 绝对最大输入 | VIN | −0.3 / – / 30 V | 超出可能永久损坏（脚注 1） | 5.1 p.4 | 仅用于超限时的严重性说明 |
+| 绝对最大输入 | VIN | −0.3 / – / 30 V | 超出可能永久损坏（脚注 1） | 5.1 p.4 | **输入节点峰值**超过 30 V → 硬性失败（源端工况核对，所有检查组合都查）；直流推荐范围另列 |
 | 反馈电压 | VFB | 0.581 / 0.596 / 0.611 V | **VIN = 12 V** | 5.5 p.5（6.3.7 p.11） | 反馈分压极限；**只在 12 V 条件有效** |
 | 开关频率 | fSW | 290 / 400 / 510 kHz | 5.5 表头条件（TJ −40~125 °C，VIN 4.5–28 V） | 5.5 p.5 | 电感纹波包络（下限 290 k、上限 510 k） |
-| 额定连续输出电流 | IOUT | **3 A** | 持续输出能力；按工况持续电流之和核对，**严格小于 3 A** | 6.1 Overview p.8；1 Features p.1；Table 7-1 p.14 | 独立于高/低侧保护限流阈值；缺资料未定，不默认合格 |
+| 额定连续输出电流 | IOUT | **3 A** | 持续输出能力；按工况持续电流之和核对，**不超过（≤）3 A**；3.00 A 为零余量边界（PASS，提示热设计待验证） | 6.1 Overview p.8；1 Features p.1；Table 7-1 p.14 | 独立于高/低侧保护限流阈值；缺资料未定，不默认合格 |
 | 高侧峰值限流 | I(LIM_HS) | 4 / 5 / 6 A | 最大电感峰值电流 | 5.5 p.5 | 峰值最大 vs **4.0 A**（min） |
 | 低侧谷值限流 | I(LIM_LS) | 3.1 / 4 / 5.5 A | 最大电感谷值电流 | 5.5 p.5；6.3.11.2 p.12 | 谷值最高 vs **3.1 A**（min） |
 | 脉冲跳跃阈值 | I(SKIP) | – / 0.5 / – A | VIN=12V, VOUT=5V, L=10µH，脚注 Not production tested | 5.5 p.5；6.3.2 p.9-10 | 仅轻载提示，不作保证判定 |
@@ -198,12 +201,19 @@ UNDETERMINED（含模型不适用 NOT_APPLICABLE）、或 FAIL 与未定项混�
   - 输入范围覆盖 VFB 测试条件（如 12–12 V）且分压数据完整：采用可证实的**源端最高电压上界**
     `VFB_max × (1 + R_top(1+tol)/(R_bottom(1−tol)))`（例如 5.135330 V）；输出电容位于本地输出端，
     **不扣除负载走线压降**；耐压 ≤ 该上界 → FAIL（例：5.1 V 耐压 vs 5.135330 V → FAIL）。
-  - 否则（VFB 条件未覆盖/缺分压数据）：只按标称 `v_nominal` 做初筛；耐压 ≤ 标称 → 保留已知欠压额定 FAIL；
-    耐压 > 标称 → UNDETERMINED（不得把负载允许上限当作器件实际最高电压，也不判 PASS）。
+  - **部分覆盖（V0.2.2）**：输入范围包含 VFB 测试条件点（12 V）但未完全覆盖（如 9–16 V）：按 12 V 点最坏组合
+    源端上界核对；耐压 ≤ 该上界 → `output_voltage_rating` FAIL（标明是 12 V 条件点的最坏组合风险，
+    不代表实物必然出现该电压），另加 `output_voltage_rating_coverage` UNDETERMINED（其余范围未定）→ 模块/整体
+    混合（rc2、mixed=true、known_failures 含 output_voltage_rating）；耐压 > 该上界 → 只标 UNDETERMINED
+    （不得把局部条件点通过当作全范围保证）。
+  - 完全不含 12 V（如 15–16 V）或缺分压数据：只按标称 `v_nominal` 做初筛；耐压 ≤ 标称 → 保留已知欠压额定 FAIL；
+    耐压 > 标称 → UNDETERMINED（不得把负载允许上限当作器件实际最高电压，也不判 PASS）；完全不含 12 V 时
+    注明 12 V 点限值仅作参考外推。
 - **输入陶瓷去耦建议（原厂参考建议，`limit_kind=reference_recommendation`）**：
   7.2.3.1 p.15 原文 “TI recommends a ceramic capacitor over 10uF” → **严格大于 10 µF**（等于 10 µF 不满足）。
-  只统计已确认陶瓷介质（`dielectric` 可识别 ceramic/X7R/X5R/X6S/X7T/X8R/C0G/NP0/Y5V 等）的去耦电容有效容量；
-  其他介质（电解/钽/薄膜等）不计入；介质未确认或无法识别时不判达标（UNDETERMINED）；
+  只统计已确认陶瓷介质（`dielectric` 按规范化词表识别 ceramic/X7R/X5R/X6S/X7T/X8R/C0G/NP0/Y5V/MLCC 等）的去耦电容有效容量；
+  其他介质（电解/钽/薄膜等）不计入；**V0.2.2**：否定（non-ceramic/not ceramic/ceramic-free/without ceramic）
+  归为非陶瓷、不算陶瓷正例；unknown/unspecified/冲突（如 X7R/electrolytic）/无法识别 → 未确认，不判达标（UNDETERMINED）；
   已确认陶瓷且有效容量满足才 PASS；标称已不可能超过 10 µF、或已确认陶瓷有效容量不足 → FAIL，
   note 明确写“参考建议不满足，不等同于器件额定超限或电路失效”。缺 `effective_capacitance_f` 时按标称判断能否确定失败，
   否则未定；**不虚构降额比例**。
@@ -220,13 +230,20 @@ UNDETERMINED（含模型不适用 NOT_APPLICABLE）、或 FAIL 与未定项混�
 ### 4.4 源端工况（`operating_conditions`，始终核对）
 
 - 输入范围须在芯片推荐工作条件（4.5–28 V）内，否则 FAIL（超出绝对最大 30 V 时提示可能永久损坏）。
+- **输入节点峰值（V0.2.2 新增，所有检查组合均核对）**：复用峰值来源（显式 `vin_peak_v` 优先，其次
+  `VINmax + ΔVIN/2`），在源端工况独立与芯片绝对最大额定输入（30 V，5.1 p.4）比较；超过绝对最大值 →
+  子项 `input_voltage_peak` FAIL（`severity=hard_failure`，记录峰值、来源、限值，写入 known_failures，
+  不能被其他未定项掩盖）；峰值在推荐上限 28 V 与绝对最大 30 V 之间 → FAIL（`severity=recommended_exceeded`，
+  未超绝对最大但不保证正常工作）；未给峰值/纹波 → 仅说明直流筛查范围，`participates_in_verdict=false`，
+  不凭空制造瞬态值。直流推荐区间（`input_voltage_range`）与绝对最大额定分开记录。
 - 有输出标称时核对降压拓扑余量：输入下限 > 输出标称，否则 FAIL（压差/100% 占空比区未建模）。
 - **额定连续输出电流**：从芯片库 `parameters.iout_continuous_a.value` 读取（TPS54302 为 3 A）。
-  - 按**每个工况**对负载持续电流求和，与额定值比较，**严格小于**才 PASS（等于 3 A 也不作为达标）；
-    达到或超过 → 该工况子项 FAIL，记录 `case_id`、`value_a`、`limit_a`、`margin_a`。
+  - 按**每个工况**对负载持续电流求和，与额定值比较，**不超过（≤）额定值**即 PASS（2.99 A 余 0.01 A；
+    3.00 A 余 0 → PASS，提示“已达额定上限，零余量，热设计待验证”，不标为超出芯片能力；3.01 A 超限 → FAIL），
+    记录 `case_id`、`value_a`、`limit_a`、`margin_a`。如需工程降额应另列独立策略，不改变手册规格。
   - 不同工况中互斥的负载不相加（只按工况内实际同时工作的负载求和）。
   - 芯片库缺少该参数或数值无效 → 子项 UNDETERMINED，记入 `missing_data`，**不默认合格**。
-  - 低于额定值只说明未超额定电流，**不代表通过温升、散热或热设计核查**（手册未给降额曲线）。
+  - 低于或等于额定值只说明未超额定电流，**不代表通过温升、散热或热设计核查**（手册未给降额曲线）。
   - 高侧峰值限流 I(LIM_HS) 与低侧谷值限流 I(LIM_LS) 是另外两类保护限流约束，在电感检查中核对，
     不能替代连续输出电流额定。
 
@@ -268,7 +285,7 @@ UNDETERMINED（含模型不适用 NOT_APPLICABLE）、或 FAIL 与未定项混�
 |---|---|---|---|
 | `design/examples/tps54302_5v_feedback_12v.json` | feedback | PASS，退出 0 | 12 V 条件点 ±0.1%：5.000440 V，4.866011~5.135330 V，下限余量 +16.011 mV |
 | `design/examples/tps54302_5v_feedback_tol1pct.json` | feedback | FAIL，退出 1 | ±1%：4.789568~5.217508 V，两侧余量均负，12 V 条件覆盖 → 确定 FAIL 并标“不能靠加宽走线解决” |
-| `design/examples/tps54302_5v_reference.json` | 全部三项 | UNDETERMINED（混合），退出 2 | 反馈：数值在窗口内，但 9–16 V 未覆盖 12 V 条件 → 未定；走线 10 mV 后剩 +6.011 mV。电感：A 单开 0.5 A 最大纹波角谷值 < 0 → NOT_APPLICABLE；B 单开、同时 2 A PASS。电容：输入 ΔVIN=0.4 Vpp → 上界 16.2 V < 35 V PASS；输入 10 µF 不满足陶瓷去耦 >10 µF → 参考建议 FAIL；输出耐压因未覆盖 VFB 条件只做标称初筛 → 未定；输出有效容量缺数据 → 未定。整体混合（已知 FAIL 保留） |
+| `design/examples/tps54302_5v_reference.json` | 全部三项 | UNDETERMINED（混合），退出 2 | 反馈：数值在窗口内，但 9–16 V 未覆盖 12 V 条件 → 未定；走线 10 mV 后剩 +6.011 mV。电感：A 单开 0.5 A 最大纹波角谷值 < 0 → NOT_APPLICABLE；B 单开、同时 2 A PASS。电容：输入 ΔVIN=0.4 Vpp → 上界 16.2 V < 35 V PASS；输入 10 µF 不满足陶瓷去耦 >10 µF → 参考建议 FAIL；输出耐压因输入范围仅部分覆盖 VFB 条件（12 V 点可证上界 5.135 V < 25 V、其余未覆盖）→ 未定；输出有效容量缺数据 → 未定。整体混合（已知 FAIL 保留） |
 | `design/examples/tps54302_5v_ccm_point.json` | inductor | PASS，退出 0 | 固定 VIN 16 V、fSW 290 kHz、L 8 µH（容差 0）、Iout 2 A：ΔIL 1.481681 A，峰值 2.740841 A，谷值 1.259159 A，RMS 2.045226 A |
 
 ## 8. 未覆盖 / 不承诺
@@ -300,3 +317,12 @@ DCM 模型（仅明确“不适用”）；实测/EDA 数据。
 | Table 7-2 输出容量 | 未区分建议与额定 | 仍按有效容量对照，但标为项目筛查策略/参考建议，不声称电路失效；与器件额定超限分开 | 16 号单 C |
 | 同模块 FAIL+未定 | `_combine` 折叠成 FAIL，整体 mixed=false 退出 1 | 保留混合：模块/整体 UNDETERMINED、退出 2、mixed=true、已知 FAIL 保留；纯 FAIL 仍退出 1 | 16 号单 D |
 | 外推负余量 | 完全不含 12 V 范围也按 FAIL 写入 known_failures | 完全不相交时负余量仅风险提示、未定、不写入 known_failures；范围含 12 V 时保留该点证据，其余未覆盖仍单列 | 16 号单 E |
+
+## 11. V0.2.2 定向补修摘要（相对 V0.2.1，依据 18 号单）
+
+| 项目 | V0.2.1 旧行为 | V0.2.2 新行为 | 依据 |
+|---|---|---|---|
+| 输入峰值 vs 芯片绝对最大 | 仅电容核对输入电压；31 V 峰值输入配 35 V 电容时综合 PASS | 源端工况独立核对同一节点峰值（显式优先/纹波推算；所有检查组合），> 30 V 硬性失败并写明来源限值；未给峰值不凭空制造 | 手册 p.4 5.1；18 号单 A |
+| 3.00 A 额定边界 | 持续电流必须严格小于 3 A，3.00 A 标 FAIL | 按 ≤ 额定值：3.00 A PASS、余量 0，提示“已达额定上限，零余量，热设计待验证”；3.01 A FAIL；保护限流判据不变 | 手册 p.8/p.14；18 号单 B |
+| 部分覆盖输出耐压 | 9–16 V + 5.10 V 电容只有未定、无已知失败 | 包含 12 V 条件点时保留该点最坏组合风险 FAIL（不称实物必然），其余范围未定 → 整体 rc2 mixed=true，known_failures 含 output_voltage_rating；15–16 V 仍仅参考外推 | 手册 p.5；18 号单 C |
+| 电容介质分类 | 子串匹配：non-ceramic / not ceramic 误判为陶瓷 PASS | 规范化词表：否定归非陶瓷不算陶瓷；unknown/冲突/无法识别 → 未定；保留 X7R 正例、电解负例 | 18 号单 D；手册 p.15 |
