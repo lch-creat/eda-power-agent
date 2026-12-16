@@ -62,7 +62,7 @@ import ampacity
 import geom
 import netlist as nlmod
 from verr import (
-    InputError, print_input_errors, finite_number, positive, net_names,
+    InputError, print_input_errors, finite_number, positive, net_names, load_json_file,
     E_ARG, E_ARG_VALUE, E_DT, E_NEG_CURRENT, E_NETLIST, E_NUMBER, E_OZ, E_UNKNOWN_NET,
 )
 
@@ -224,15 +224,23 @@ def audit(geo, comps, stage, dt_target, oz, bands):
             if has_pour else
             "该网络没有铺铜，两端在铜上确实断开了（真实断网）"))
         return res
+    if not segs:
+        same = stage["from"] == stage["to"]
+        res.update(ok=False, err=(
+            f"起点与终点相同（{stage['from']}），路径长度为 0，没有可核算的铜段"
+            if same else
+            "起终点之间没有经过任何走线铜段（路径长度为 0），无法核算载流/压降"))
+        return res
 
     limit_mode = stage.get("limit") or stage.get("current") is None
     cur = max_current_mil_width(min(s["w"] for s in segs), dt_target, oz) if limit_mode \
         else float(stage["current"])
+    zero_load = (not limit_mode) and cur == 0
     need = ampacity.required_width_mil(cur, dt_target, oz) if not limit_mode else min(s["w"] for s in segs)
     ws = [s["w"] for s in segs]
     minw = min(ws) if ws else 0.0
     worst = ampacity.rise_c(cur, minw, oz) if minw else float("inf")
-    under = [] if limit_mode else [s for s in segs if s["w"] < need - 1e-9]
+    under = [] if (limit_mode or zero_load) else [s for s in segs if s["w"] < need - 1e-9]
     under_len = sum(s["len"] for s in under)
     narrowest = min(segs, key=lambda s: s["w"]) if segs else None
     r_mohm = sum(ampacity.dc_resistance(s["len"], s["w"], oz) for s in segs)
@@ -242,9 +250,13 @@ def audit(geo, comps, stage, dt_target, oz, bands):
     if limit_mode:
         worst = dt_target
         verdict = "上限 %0.2f A" % cur
+    elif zero_load:
+        worst = 0.0
+        verdict = "NO_LOAD"
     else:
         verdict = "PASS" if worst <= lo else ("MARGINAL" if worst <= hi else "FAIL")
     res.update(length=length, minw=minw, need=need, worst=worst, verdict=verdict, limit_mode=limit_mode,
+               zero_load=zero_load,
                nvia=nvia, layers=layers, under_n=len(under), under_len=under_len,
                narrowest=narrowest, r_mohm=r_mohm, i=cur, path=path, segs=segs)
     return res
@@ -261,23 +273,34 @@ def fmt(r, dt_target):
     head = f'{st.get("name") or (st["from"] + " -> " + st["to"])}'
     if not r["ok"]:
         return f'[{r["net"]}] {head}\n  未通过: {r["err"]}'
-    cur_txt = "载流上限反查" if r.get("limit_mode") else ("%g A" % st["current"])
+    if r.get("zero_load"):
+        cur_txt = "0 A（无负载）"
+    elif r.get("limit_mode"):
+        cur_txt = "载流上限反查"
+    else:
+        cur_txt = "%g A" % st["current"]
     lines = [
         f'[{r["net"]}] {head}   {st["from"]} -> {st["to"]}   {cur_txt}',
         f'  路径长 {r["length"]:.0f} mil   层 {"+".join("T" if l == 1 else "B" for l in r["layers"])}   过孔 {r["nvia"]}',
-        (f'  最窄 {r["minw"]:.1f} mil / 要求 {r["need"]:.2f} mil (dT<={dt_target:g}C)   最坏温升 {r["worst"]:.1f} C'
-         if not r.get("limit_mode") else
-         f'  最窄 {r["minw"]:.1f} mil -> 该铜最多过 {r["i"]:.2f} A (dT<= {dt_target:g}C)'),
-        f'  直流电阻 {r["r_mohm"]:.1f} mOhm   压降 {r["r_mohm"] * r["i"]:.0f} mV   损耗 {r["r_mohm"] * r["i"] ** 2:.0f} mW',
     ]
-    if r.get("limit_mode"):
-        pass                       # 上限反查没有「给定电流」可判宽窄
+    if r.get("zero_load"):
+        lines.append(f'  最窄 {r["minw"]:.1f} mil   给定电流 0 A（无负载）：仅列几何，未进行载流核算')
+    elif r.get("limit_mode"):
+        lines.append(f'  最窄 {r["minw"]:.1f} mil -> 该铜最多过 {r["i"]:.2f} A (dT<= {dt_target:g}C)')
+    else:
+        lines.append(f'  最窄 {r["minw"]:.1f} mil / 要求 {r["need"]:.2f} mil (dT<={dt_target:g}C)   最坏温升 {r["worst"]:.1f} C')
+    lines.append(f'  直流电阻 {r["r_mohm"]:.1f} mOhm   压降 {r["r_mohm"] * r["i"]:.0f} mV   损耗 {r["r_mohm"] * r["i"] ** 2:.0f} mW')
+    if r.get("zero_load") or r.get("limit_mode"):
+        pass                       # 无负载 / 上限反查没有「给定正电流」可判宽窄
     elif r["under_n"]:
         lines.append(f'  欠宽 {r["under_n"]} 段，累计 {r["under_len"]:.0f} mil'
                      f'（占路径 {100 * r["under_len"] / r["length"]:.0f}%）')
     else:
         lines.append("  全程满足要求")
-    lines.append(f'  判定 {r["verdict"]}')
+    if r.get("zero_load"):
+        lines.append("  判定 无负载（NO_LOAD）：未进行带载核算，不判载流是否合格")
+    else:
+        lines.append(f'  判定 {r["verdict"]}')
     return "\n".join(lines)
 
 
@@ -391,7 +414,7 @@ def main(argv):
             raise InputError(E_ARG_VALUE, "--stage", "没有给任何 stage（也没有 --chain）",
                              "用 --stage 或 --chain 指定至少一条路径。")
 
-        geo = geom.load(geo_path)
+        geo = load_json_file(geo_path, "geo")
         names = net_names(geo)
         for k, s in enumerate(stages):
             if s["net"] not in names:
@@ -446,6 +469,10 @@ def main(argv):
     marg = [r for r in over if r["verdict"] == "MARGINAL"]
     fail = [r for r in over if r["verdict"] == "FAIL"]
     limit_only = [r for r in results if r["ok"] and r.get("limit_mode")]
+    zero = [r for r in results if r["ok"] and r.get("verdict") == "NO_LOAD"]
+    if zero:
+        print(f"说明: {len(zero)} 条链路给定电流为 0 A（无负载），仅列几何，"
+              f"未进行带载核算（不判载流是否合格）")
     if bad:
         if over:
             print(f"已知超目标 {len(over)} 条（MARGINAL {len(marg)} / FAIL {len(fail)}），仍存在未能判定的链路 {len(bad)} 条")
@@ -463,8 +490,14 @@ def main(argv):
               f"（MARGINAL {len(marg)} / FAIL {len(fail)}）；"
               f"以上为给定路径试载结果，不代表真实 GND 分流")
         return 1
-    print(f"PASS: {len(stages)} 条给定路径试载均在目标 ΔT={dt_target:g}°C 内"
-          f"（电流为调用者假设，不代表真实分流）")
+    if zero and len(zero) == len(stages):
+        print(f"无负载: {len(zero)} 条链路给定电流均为 0 A，仅列几何，"
+              f"未进行带载核算（不判载流是否合格）")
+        return 0
+    ran = len(stages) - len(zero)
+    print(f"PASS: {ran} 条给定路径试载均在目标 ΔT={dt_target:g}°C 内"
+          f"（电流为调用者假设，不代表真实分流）"
+          + (f"；另有 {len(zero)} 条 0 A 无负载链路未进行带载核算" if zero else ""))
     return 0
 
 
