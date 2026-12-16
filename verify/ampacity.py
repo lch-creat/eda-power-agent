@@ -107,15 +107,15 @@ def main(argv):
         if not currents:
             raise InputError(E_NO_CURRENT, "--current", "没有给任何电流",
                              "示例：--current VBUS=1.0，或在案例目录放 case.json 由 report.py 注入。")
-        # 网络存在但没有任何走线（仅铺铜 / 仅焊盘过孔 / 空网）→ 证据不足，不按 0 段放过
-        unds = []
+        # 先分类：有走线的网络可评估；只有铺铜/焊盘/过孔的网络证据不足。
+        # 未定项不能让我们提前退出而丢掉可评估网络里已经发现的超限结果。
+        eval_nets, unds = [], []
         for net in sorted(currents):
             u = check_net_has_tracks(geo, net, f"--current {net}")
             if u:
                 unds.append(u)
-        if unds:
-            print_undetermined(unds)
-            return 2
+            else:
+                eval_nets.append(net)
     except InputError as e:
         print_input_errors(e)
         return 2
@@ -131,7 +131,8 @@ def main(argv):
     total_fail = 0
     zero_load = []
     details = []
-    for net, cur in sorted(currents.items()):
+    for net in eval_nets:
+        cur = currents[net]
         segs = [t for t in tracks if t.get("net") == net]
         if cur == 0:
             zero_load.append(net)
@@ -150,14 +151,22 @@ def main(argv):
     print()
     if zero_load:
         print(f"无负载网络（0 A，仅列几何，不判载流）：{'、'.join(zero_load)}")
-    if total_fail:
+    over = total_fail > 0
+    if over:
         print(f"FAIL: {total_fail} segment(s) narrower than required")
         for d in details:
             print(d)
         if total_fail > len(details):
             print(f"  ... {total_fail - len(details)} more")
+    if unds:
+        print_undetermined(unds)
+        if over:
+            print(f"注：上列 {total_fail} 段超限来自 {len(eval_nets)} 个可评估网络；"
+                  f"另有 {len(unds)} 个网络未定，整体退出 2（已知超限不因未定项而消失）。")
+        return 2
+    if over:
         return 1
-    if len(zero_load) == len(currents):
+    if len(zero_load) == len(eval_nets):
         print("无负载: 给定网络电流均为 0 A，仅列几何，未判载流是否达标（0 A 表示无负载）")
         return 0
     print("PASS: all checked nets within target")

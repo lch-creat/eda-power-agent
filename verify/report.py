@@ -107,11 +107,18 @@ def run(script, geo, extra):
     return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
 
 
+def has_known_fail(out):
+    """输出里是否已明确列出超限结论（如「FAIL: N segment(s)…」）。"""
+    return any(line.startswith("FAIL:") for line in (out or "").splitlines())
+
+
 def verdict(rc, out, err=""):
     """把子检查器的退出码 + 输出映射成四态。
 
     退出码 1 且零输出 = 检查器自己崩了，不能算「板上不合规」；
     退出码 2 且输出里带 UNDETERMINED = 数据不足，不是输入写错也不是板子坏。
+    混合情况（既有已知 FAIL 又有未定项）整体仍是 UNDETERMINED 且退出 2，
+    但 stdout 中保留已知 FAIL 明细，known_fail 字段同步标记，不丢失。
     """
     if rc == 0:
         return "PASS"
@@ -184,11 +191,13 @@ def main(argv):
         extra = extra_for(passthrough, keys)
         rc, out, err = run(script, geo, extra)
         results.append({"check": name, "exit": rc, "verdict": verdict(rc, out, err),
+                        "known_fail": has_known_fail(out),
                         "stdout": out, "stderr": err})
 
     if as_json:
         print(json.dumps({"geo": geo, "statuses": STATUSES,
                           "summary": {r["check"]: r["verdict"] for r in results},
+                          "known_failures": [r["check"] for r in results if r["known_fail"]],
                           "results": results}, ensure_ascii=False, indent=2))
     else:
         print(f"geo: {geo}")
@@ -200,6 +209,8 @@ def main(argv):
         for r in results:
             print(f"── {r['check']} " + "─" * max(0, 40 - len(r["check"])))
             print(r["stdout"] or "(no output)")
+            if r["verdict"] == "UNDETERMINED" and r["known_fail"]:
+                print("[混合结果：已保留已知 FAIL/超限明细，同时存在 UNDETERMINED；整体退出 2]")
             if r["verdict"] in ("ERROR", "UNDETERMINED") and r["stderr"]:
                 tail = r["stderr"].splitlines()[-1] if r["stderr"].splitlines() else ""
                 tag = "检查器本身出错，不代表板子不合规" if r["verdict"] == "ERROR" else "数据不足，未能判定"
