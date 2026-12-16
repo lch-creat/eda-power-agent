@@ -159,3 +159,17 @@ python act/gen_revert.py && lceda-pro invoke --session $S --code-file act/_rever
 lceda-pro invoke --session $S --code-file collect/dump_geo_live.js > geo.json
 python verify/report.py cases/case1-555-lipo/geo-live.json --json
 ```
+
+## 10. 勘误（V0.1，2026-12-16 追加；以上原始记录不改）
+
+- 第 7 节「现状 10 mil：几何上已到极限」「单向最多 11.64 mil」「`--oz 2` 是唯一不动几何的解」
+  等结论已撤销：11.64 mil 只是统一双向加宽试验的观测，不是几何极限；2 oz 也未被证明是唯一解。
+  见 `docs/ERRATA-V0.1.md` 第 3 条。
+- 第 8 节第 5 条「下一步把 ampacity.py 改成三档」：V0.1 实际把四档做在 `entity.py`，
+  `ampacity.py` 仍是二档（退出码 0/1/2 已统一）。
+- 第 9 节命令输出属历史记录：V0.1 起 `report.py` 在 `geo-live.json` 上为
+  connectivity PASS / ampacity FAIL（154 段）/ bounds FAIL，退出 1；其中 154 段是
+  case.json 四个网络各按 1 A 逐段试载的筛查数，不是真实过载数（153 段对应 `geo.json`）。
+- V0.1 的 `act/widen.js` 改为整批预检、失败零写入；第 9 节的旧调用参数
+  （未给 maxWidth，默认 40，目标 12 合法）仍适用，但新增 `maxWidth`、多板 `pcbUuid` 等约束，
+  完整说明见 `HANDOFF.md` 与 `tests/test_widen.js`。

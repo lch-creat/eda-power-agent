@@ -321,7 +321,8 @@ def main(argv):
             '（宽度与温升都是这一段实测），不是全网平均 —— 平均会把瓶颈抹平。'
             '「最长段」是单段长度，不是全网络相加：同网络各段并联或分支，长度之和没有物理意义，'
             '所以本表不列。「这条回路压降多少」必须按路径算（<code>verify/chain.py</code>）：'
-            '案例 1 的 GND 全网相加是 370 mV，真实路径只有 95 mV/路。</p>'
+            '给定路径按 1 A 试载的估算值（案例 1 两条 GND 路径约 81 / 95 mV）只是试载口径；'
+            '两条路径共享铜段，不能据此推算真实分流或总压降（见 docs/ERRATA-V0.1.md）。</p>'
             '<table><thead><tr><th>网络</th><th>电流 A</th><th>段</th><th>最窄 mil</th><th>需宽</th>'
             '<th>宽余 mil</th><th>温升 °C</th><th>温余 °C</th><th>最长段 mil</th><th>最窄段位置</th><th>档</th>'
             '</tr></thead><tbody>' + "".join(rows) + '</tbody></table>')

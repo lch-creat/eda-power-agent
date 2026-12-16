@@ -17,9 +17,12 @@
     python verify/entity.py geo.json --current GND=1.0 --current VBUS=1.0
     python verify/entity.py geo.json            # 同目录有 case.json 时自动取电流
     python verify/entity.py geo.json --json entity.json --dt 10 --oz 1
+    # 0 A 明示为无负载（NO_LOAD），仅列几何、不判载流
 
-判定：OK ≤ dt 主门限；MARGINAL 超主门限但 ≤ 20 °C；FAIL > 20 °C；NO_CURRENT 未给电流。
+判定：OK ≤ dt 主门限；MARGINAL 超主门限但 ≤ 20 °C；FAIL > 20 °C；
+      NO_CURRENT 未给电流；NO_LOAD 给定 0 A（无负载，不判载流）。
       **MARGINAL 也是超过设计目标**，汇总同样按「存在超限」处理。
+      表中电流由调用者给定，属试载假设，不代表真实分流。
 
 退出码: 0 请求范围内全部达标, 1 存在超目标（MARGINAL/FAIL）, 2 输入错误 / 证据不足
 """
