@@ -129,16 +129,20 @@ class TestContinuousOutputCurrent(unittest.TestCase):
         self.assertEqual(r["status"], "PASS")
         self.assertEqual(r["exit_code"], 0)
 
-    def test_boundary_3p00_not_pass(self):
+    def test_boundary_3p00_pass_zero_margin(self):
+        # V0.2.2（18 单 B）：3.00 A 等于额定上限，按 ≤ 判为 PASS（零余量边界），
+        # 不标为超出芯片能力；提示已达额定上限、热设计待验证。
         r = self._single(3.0)
         it = find_item(r["checks"]["operating_conditions"]["items"], "continuous_output_current")
-        self.assertEqual(it["status"], "FAIL")
+        self.assertEqual(it["status"], "PASS")
         self.assertAlmostEqual(it["value_a"], 3.0, delta=1e-12)
         self.assertAlmostEqual(it["limit_a"], 3.0, delta=1e-12)
         self.assertAlmostEqual(it["margin_a"], 0.0, delta=1e-12)
-        self.assertIn("严格小于", it["note"])
-        self.assertEqual(r["status"], "FAIL")
-        self.assertEqual(r["exit_code"], 1)
+        self.assertIn("已达额定上限", it["note"])
+        self.assertIn("零余量", it["note"])
+        self.assertIn("热设计待验证", it["note"])
+        self.assertEqual(r["status"], "PASS")
+        self.assertEqual(r["exit_code"], 0)
 
     def test_boundary_3p01_fail(self):
         r = self._single(3.01)
@@ -268,30 +272,59 @@ class TestCapacitorVoltageNodes(unittest.TestCase):
         self.assertEqual(r2["status"], "PASS")
 
     def test_output_rating_only_nominal_is_initial_screening(self):
-        # 输入 9–16 V 未覆盖 VFB=12 V 条件：只按标称 5 V 初筛
-        # 5.05 V 耐压高于标称 5 V、但低于负载允许上限 5.15 V：不得把允许上限当实际最高电压
+        # V0.2.2（18 单 C）：9–16 V 包含 VFB=12 V 条件点但未完全覆盖。
+        # 5.05 V 耐压低于 12 V 点最坏组合源端上界 5.135330 V → 保留已知 FAIL 风险；
+        # 其余范围未定（独立 coverage 项）→ 电容模块/整体混合 UNDETERMINED rc2。
         r = self._caps(vin=(9.0, 16.0), out_caps=good_out_caps(rating=5.05))
         it = find_item(r["checks"]["capacitors"]["items"], "output_voltage_rating")
-        self.assertEqual(it["status"], "UNDETERMINED")
-        self.assertEqual(it["value_v"]["basis"], "nominal_screening")
-        self.assertIn("初筛", it["note"])
-        self.assertIn("不能把负载允许上限", it["note"])
-        self.assertIn("未覆盖", it["note"])
-        # 4.9 V / 5.0 V 不高于标称 → 保留已知欠压额定 FAIL
+        self.assertEqual(it["status"], "FAIL")
+        self.assertEqual(it["value_v"]["basis"], "vfb_test_condition_point")
+        self.assertAlmostEqual(it["value_v"]["working_upper_at_guarantee_point_v"],
+                               5.135329619619619, delta=1e-12)
+        self.assertIn("最坏组合", it["note"])
+        self.assertIn("不代表实物必然出现此电压", it["note"])
+        self.assertIn("其余部分未覆盖", it["note"])
+        cov = find_item(r["checks"]["capacitors"]["items"], "output_voltage_rating_coverage")
+        self.assertEqual(cov["status"], "UNDETERMINED")
+        self.assertEqual(r["status"], "UNDETERMINED")
+        self.assertEqual(r["exit_code"], 2)
+        self.assertTrue(r["mixed"])
+        self.assertTrue(any("output_voltage_rating" in x for x in r["known_failures"]))
+        # 高于 12 V 点最坏组合上界但范围仍未全覆盖 → 只能未定，不得判全范围 PASS
+        r_ok = self._caps(vin=(9.0, 16.0), out_caps=good_out_caps(rating=5.2))
+        it_ok = find_item(r_ok["checks"]["capacitors"]["items"], "output_voltage_rating")
+        self.assertEqual(it_ok["status"], "UNDETERMINED")
+        self.assertEqual(it_ok["value_v"]["basis"], "partial_vfb_condition_coverage")
+        self.assertIn("不能把局部条件点通过当作全范围保证", it_ok["note"])
+        self.assertEqual(r_ok["status"], "UNDETERMINED")
+        self.assertEqual(r_ok["exit_code"], 2)
+        self.assertFalse(r_ok["known_fail"])
+        # 15–16 V 完全不含 12 V：只作参考外推，不记作已知失败
+        r_ext = self._caps(vin=(15.0, 16.0), out_caps=good_out_caps(rating=5.10))
+        it_ext = find_item(r_ext["checks"]["capacitors"]["items"], "output_voltage_rating")
+        self.assertEqual(it_ext["status"], "UNDETERMINED")
+        self.assertEqual(it_ext["value_v"]["basis"], "extrapolation_reference")
+        self.assertIn("参考外推", it_ext["note"])
+        self.assertFalse(r_ext["known_fail"])
+        self.assertEqual(r_ext["exit_code"], 2)
+        # 4.9 V / 5.0 V 明显低于 12 V 点上界 → 在条件点即确定不足（最坏组合风险 FAIL）
         for rating in (4.9, 5.0):
             r2 = self._caps(vin=(9.0, 16.0), out_caps=good_out_caps(rating=rating))
             it2 = find_item(r2["checks"]["capacitors"]["items"], "output_voltage_rating")
             self.assertEqual(it2["status"], "FAIL")
-            self.assertEqual(it2["value_v"]["basis"], "nominal_screening")
-            self.assertIn("已知耐压不足", it2["note"])
-        # 缺分压电阻数据（输入 12–12 但无法计算源端最高电压）→ 同样只初筛
+            self.assertEqual(it2["value_v"]["basis"], "vfb_test_condition_point")
+            self.assertIn("确定不足", it2["note"])
+        # 缺分压电阻数据（输入 12–12 但无法计算源端最高电压）→ 只能标称初筛
         r3 = self._caps(resistors=False, out_caps=good_out_caps(rating=5.05))
         it3 = find_item(r3["checks"]["capacitors"]["items"], "output_voltage_rating")
         self.assertEqual(it3["status"], "UNDETERMINED")
+        self.assertEqual(it3["value_v"]["basis"], "nominal_screening")
         self.assertIn("缺少反馈分压电阻数据", it3["note"])
         r4 = self._caps(resistors=False, out_caps=good_out_caps(rating=4.9))
-        self.assertEqual(find_item(r4["checks"]["capacitors"]["items"], "output_voltage_rating")["status"],
-                         "FAIL")
+        it4 = find_item(r4["checks"]["capacitors"]["items"], "output_voltage_rating")
+        self.assertEqual(it4["status"], "FAIL")
+        self.assertEqual(it4["value_v"]["basis"], "nominal_screening")
+        self.assertIn("已知耐压不足", it4["note"])
 
     def test_input_dc_limit_vs_peak_with_ripple(self):
         # 12 V 直流 + 0.4 Vpp → 峰值上界 12.2 V；12.1 V 耐压 FAIL
@@ -699,7 +732,10 @@ class TestChipLibraryAndParametric(unittest.TestCase):
         self.assertIn("p.8", p["section"])
         self.assertIn("continuous output currents up to 3A", p["test_conditions"]["text"])
         self.assertTrue(p["notes"] and all(isinstance(x, str) and x for x in p["notes"]))
-        self.assertTrue(any("严格小于" in x for x in p["notes"]))
+        # V0.2.2（18 单 B）：额定边界为 ≤（3.00 A 为零余量 PASS 边界），不再要求严格小于
+        self.assertTrue(any("不超过" in x and "3.00 A" in x for x in p["notes"]))
+        self.assertTrue(any("零余量" in x for x in p["notes"]))
+        self.assertFalse(any("严格小于" in x for x in p["notes"]))
         self.assertTrue(any("温升" in x for x in p["notes"]))
         dec = lib["application_recommendations"]["input_decoupling"]
         self.assertEqual(dec["comparator"], "gt")
@@ -746,13 +782,14 @@ class TestChipLibraryAndParametric(unittest.TestCase):
                 r = analyze(design(loads=loads, cases=cases, checks=["feedback"],
                                    chip_library=str(lib_path)))
                 op = r["checks"]["operating_conditions"]
+                # V0.2.2（18 单 B）：判定口径为持续总电流 ≤ 额定值（等于为 PASS 零余量边界）
                 for cid, want in (("A_only", a), ("B_only", b), ("AB", a + b)):
                     it = find_item(op["items"], "continuous_output_current", cid)
                     self.assertAlmostEqual(it["limit_a"], rated, delta=1e-12)
                     self.assertAlmostEqual(it["value_a"], want, delta=1e-12)
-                    self.assertEqual(it["status"], "PASS" if want < rated else "FAIL",
+                    self.assertEqual(it["status"], "PASS" if want <= rated + 1e-12 else "FAIL",
                                      f"i={i} rated={rated} cid={cid} want={want}")
-                expect_fail = (a >= rated) or (b >= rated) or (a + b >= rated)
+                expect_fail = (a > rated + 1e-12) or (b > rated + 1e-12) or (a + b > rated + 1e-12)
                 self.assertEqual(op["status"], "FAIL" if expect_fail else "PASS")
 
     def test_output_voltage_rating_variants_against_feedback_bound(self):
@@ -790,6 +827,117 @@ class TestChipLibraryAndParametric(unittest.TestCase):
                 it = find_item(r["checks"]["capacitors"]["items"], "input_voltage_rating")
                 self.assertEqual(it["status"], want, f"i={i} vin={vin} delta={delta} rating={rating}")
                 self.assertAlmostEqual(it["value_v"]["working_upper_v"], limit_v, delta=1e-12)
+
+
+# ---------------------------------------------------------------------------
+# G V0.2.2 定向补修：输入峰值绝对最大、介质否定/冲突、部分覆盖耐压
+# ---------------------------------------------------------------------------
+class TestInputPeakVsAbsoluteMax(unittest.TestCase):
+    def test_explicit_peak_above_absolute_max_is_hard_failure(self):
+        # 仅请求反馈（未请求电容）：源端工况仍必须核对芯片绝对最大输入电压 30 V
+        r = analyze(design(vin=(12.0, 12.0), peak=31.0, checks=("feedback",)))
+        op = r["checks"]["operating_conditions"]
+        self.assertEqual(op["status"], "FAIL")
+        it = find_item(op["items"], "input_voltage_peak")
+        self.assertEqual(it["status"], "FAIL")
+        self.assertEqual(it["severity"], "hard_failure")
+        self.assertAlmostEqual(it["value_v"]["peak_v"], 31.0, delta=1e-12)
+        self.assertAlmostEqual(it["limit"]["max"], 30.0, delta=1e-12)
+        self.assertEqual(it["value_v"]["basis"], "user_peak")
+        self.assertEqual(it["source"]["page"], 4)
+        self.assertIn("绝对最大", it["note"])
+        self.assertIn("永久损坏", it["note"])
+        self.assertEqual(r["status"], "FAIL")
+        self.assertEqual(r["exit_code"], 1)
+        self.assertTrue(any("input_voltage_peak" in f for f in r["known_failures"]))
+
+    def test_ripple_derived_peak_above_absolute_max_without_capacitors(self):
+        # 直流 28 V + 4.4 Vpp → 峰值 30.2 V > 30 V；未请求电容检查也核对
+        r = analyze(design(vin=(28.0, 28.0), delta=4.4, checks=("feedback",)))
+        op = r["checks"]["operating_conditions"]
+        it = find_item(op["items"], "input_voltage_peak")
+        self.assertEqual(it["status"], "FAIL")
+        self.assertEqual(it["severity"], "hard_failure")
+        self.assertEqual(it["value_v"]["basis"], "vin_max_plus_half_delta")
+        self.assertAlmostEqual(it["value_v"]["peak_v"], 30.2, delta=1e-12)
+        self.assertEqual(it["value_v"]["delta_vin_pp_v"], 4.4)
+        self.assertEqual(op["status"], "FAIL")
+        self.assertTrue(r["mixed"])
+        self.assertEqual(r["exit_code"], 2)
+        self.assertTrue(any("input_voltage_peak" in f for f in r["known_failures"]))
+
+    def test_explicit_peak_priority_over_ripple(self):
+        r = analyze(design(vin=(12.0, 12.0), peak=12.15, delta=0.4,
+                           checks=("capacitors",),
+                           in_caps=good_in_caps(rating=12.18), out_caps=good_out_caps()))
+        op = r["checks"]["operating_conditions"]
+        it = find_item(op["items"], "input_voltage_peak")
+        self.assertEqual(it["status"], "PASS")
+        self.assertEqual(it["value_v"]["basis"], "user_peak")
+        self.assertAlmostEqual(it["value_v"]["peak_v"], 12.15, delta=1e-12)
+        self.assertEqual(
+            find_item(r["checks"]["capacitors"]["items"], "input_voltage_rating")["status"], "PASS")
+
+    def test_peak_between_recommended_and_absolute_max_not_passed(self):
+        r = analyze(design(vin=(12.0, 12.0), peak=29.0, checks=("feedback",)))
+        it = find_item(r["checks"]["operating_conditions"]["items"], "input_voltage_peak")
+        self.assertEqual(it["status"], "FAIL")
+        self.assertEqual(it["severity"], "recommended_exceeded")
+        self.assertIn("未超过绝对最大", it["note"])
+        self.assertEqual(r["status"], "FAIL")
+        self.assertEqual(r["exit_code"], 1)
+
+    def test_peak_unknown_not_invented_and_not_verdict_item(self):
+        # 未给峰值/纹波：只说明直流筛查范围，不凭空制造瞬态值；不影响判定
+        r = analyze(design(vin=(12.0, 12.0), checks=("feedback",)))
+        op = r["checks"]["operating_conditions"]
+        it = find_item(op["items"], "input_voltage_peak")
+        self.assertEqual(it["status"], "UNDETERMINED")
+        self.assertIs(it.get("participates_in_verdict"), False)
+        self.assertEqual(it["value_v"]["basis"], "dc_screening_only")
+        self.assertIsNone(it["value_v"]["vin_peak_v"])
+        self.assertIn("不凭空制造", it["note"])
+        self.assertEqual(op["status"], "PASS")
+        self.assertEqual(r["status"], "PASS")
+        self.assertEqual(r["exit_code"], 0)
+        self.assertNotIn("input_peak_v", op)
+
+
+class TestDielectricClassification(unittest.TestCase):
+    def test_classifier_positive_negative_unknown_conflict(self):
+        for s in ("X7R", "x7r", "MLCC", "ceramic", "C0G", "X5R", "ceramic X7R"):
+            self.assertEqual(buck._classify_dielectric(s), "ceramic", s)
+        for s in ("electrolytic", "Aluminum electrolytic", "tantalum", "film", "polymer"):
+            self.assertEqual(buck._classify_dielectric(s), "other", s)
+        # 明确否定陶瓷 → 非陶瓷（其余），不算陶瓷正例
+        for s in ("non-ceramic", "nonceramic", "not ceramic", "non ceramic",
+                  "ceramic-free", "ceramic free", "without ceramic", "non-ceramic electrolytic"):
+            self.assertEqual(buck._classify_dielectric(s), "other", s)
+        # unknown / 冲突 / 无法识别 / 否定非陶瓷 → None（未定）
+        for s in ("unknown", "unspecified", "unconfirmed", "", "?", "n/a",
+                  "X7R/electrolytic", "ceramic or electrolytic", "not electrolytic",
+                  "X7R (non-ceramic)", "not specified"):
+            self.assertIsNone(buck._classify_dielectric(s), s)
+
+    def test_integration_negation_and_conflict_never_pass(self):
+        def status_with(dielectric):
+            in_caps = [{"capacitance_f": 22e-6, "voltage_rating_v": 35.0,
+                        "effective_capacitance_f": 15e-6, "dielectric": dielectric}]
+            r = analyze(design(vin=(12.0, 12.0), checks=("capacitors",),
+                               delta=0.4, in_caps=in_caps, out_caps=good_out_caps()))
+            it = find_item(r["checks"]["capacitors"]["items"], "input_effective_capacitance")
+            return it["status"], it, r
+        s, _, _ = status_with("X7R")
+        self.assertEqual(s, "PASS")
+        for med in ("electrolytic", "non-ceramic", "not ceramic"):
+            s, it, _ = status_with(med)
+            self.assertEqual(s, "FAIL", med)
+            self.assertIn("参考建议不满足", it["note"])
+        for med in ("unknown", "unspecified", "X7R/electrolytic"):
+            s, it, r = status_with(med)
+            self.assertEqual(s, "UNDETERMINED", med)
+            self.assertIn("介质", it["note"])
+            self.assertIn("不能确认", it["note"])
 
 
 if __name__ == "__main__":
