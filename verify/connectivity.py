@@ -37,6 +37,10 @@ from verr import InputError, print_input_errors, load_json_file, E_FILE, E_ARG_V
 
 TOL = 0.6
 EPS = 1e-6
+# 候选搜索可以带容差，但「实际导通证据」必须按几何间隙判定：
+# gap <= EPS 才算接触；EPS < gap <= PRECISION 属于数值精度边界，只能判未定。
+PRECISION = 1e-3
+SUPPORTED_SHAPES = ("RECT", "OVAL", "ELLIPSE")
 
 
 class UF:
@@ -68,8 +72,51 @@ def seg_pt_dist(x1, y1, x2, y2, px, py):
 
 
 def pad_box(p):
+    """焊盘外接框 (x0, y0, x1, y1)，仅作候选初筛；不作为接触/导通证据。"""
     w, h = p["shape"][1], p["shape"][2]
-    return p["x"] - w / 2, p["x"] + w / 2, p["y"] - h / 2, p["y"] + h / 2
+    return p["x"] - w / 2, p["y"] - h / 2, p["x"] + w / 2, p["y"] + h / 2
+
+
+def pad_shape_ok(p):
+    """焊盘形状/旋转能否被本程序精确处理。返回 (bool, 原因)。"""
+    sh = p.get("shape")
+    if not isinstance(sh, (list, tuple)) or len(sh) < 3:
+        return False, "shape 缺失或字段不足"
+    kind = str(sh[0]).upper()
+    if kind not in SUPPORTED_SHAPES:
+        return False, f"不支持的形状 {sh[0]!r}"
+    if len(sh) > 3 and isinstance(sh[3], (int, float)) and abs(sh[3]) > 1e-9:
+        return False, f"带旋转角 {sh[3]}"
+    try:
+        w, h = float(sh[1]), float(sh[2])
+    except (TypeError, ValueError):
+        return False, "尺寸非数值"
+    if not (math.isfinite(w) and math.isfinite(h)) or w <= 0 or h <= 0:
+        return False, "尺寸非正或非有限"
+    try:
+        if not (math.isfinite(float(p["x"])) and math.isfinite(float(p["y"]))):
+            return False, "坐标非有限"
+    except (KeyError, TypeError, ValueError):
+        return False, "坐标缺失或非数值"
+    return True, ""
+
+
+def _boxes_near(b1, b2, margin=0.0):
+    """两个 bbox 的距离是否不超过 margin（只作初筛，不作为导通证据）。"""
+    return not (b1[2] + margin < b2[0] or b2[2] + margin < b1[0]
+                or b1[3] + margin < b2[1] or b2[3] + margin < b1[1])
+
+
+def track_bbox(t):
+    return (min(t["x1"], t["x2"]), min(t["y1"], t["y2"]),
+            max(t["x1"], t["x2"]), max(t["y1"], t["y2"]))
+
+
+def _track_bbox_w(t, extra=0.0):
+    """走线（含半宽）的外接框，仅用于候选初筛。"""
+    r = t["w"] / 2 + extra
+    return (min(t["x1"], t["x2"]) - r, min(t["y1"], t["y2"]) - r,
+            max(t["x1"], t["x2"]) + r, max(t["y1"], t["y2"]) + r)
 
 
 def seg_hits_box(t, box):
@@ -88,7 +135,7 @@ VIA_LAYERS = {1, 2}
 
 def layers_of_pad(p):
     """通孔焊盘（layer=12）贯穿所有铜层。"""
-    return set(VIA_LAYERS) if p["layer"] == 12 else {p["layer"]}
+    return set(VIA_LAYERS) if p.get("layer") == 12 else {p.get("layer")}
 
 
 def _seg_seg_dist(a, b):
@@ -304,6 +351,38 @@ def pad_point_gap(p, x, y):
     return (ddx * ddx + ddy * ddy) ** 0.5
 
 
+def track_pad_gap(t, p):
+    """走线中心线到焊盘实体的最短距离（未扣走线半宽）。"""
+    x1, y1, x2, y2 = t["x1"], t["y1"], t["x2"], t["y2"]
+
+    def gap(u):
+        return pad_point_gap(p, x1 + u * (x2 - x1), y1 + u * (y2 - y1))
+
+    if gap(0.0) == 0.0 or gap(1.0) == 0.0:
+        return 0.0
+    # 点到凸集距离沿线段是凸函数，三分法足够
+    lo, hi = 0.0, 1.0
+    for _ in range(60):
+        m1 = lo + (hi - lo) / 3
+        m2 = hi - (hi - lo) / 3
+        if gap(m1) < gap(m2):
+            hi = m2
+        else:
+            lo = m1
+    return gap((lo + hi) / 2)
+
+
+def _gap_state(g):
+    """把间隙转成接触状态：contact / near（精度边界）/ open / unknown。"""
+    if g is None:
+        return "unknown"
+    if g <= EPS:
+        return "contact"
+    if g <= PRECISION:
+        return "near"
+    return "open"
+
+
 def _pad_boundary(p, n=240):
     """焊盘边界采样点（RECT 取四角，OVAL/ELLIPSE 取闭合轮廓采样）。"""
     kind, cx, cy, a, b = _pad_parts(p)
@@ -367,6 +446,9 @@ def _elem_bbox(e):
 
 def _touch(a, b):
     """两种铜元素是否物理接触（同层已在外部判断）。"""
+    for e in (a, b):
+        if e["kind"] == "pad" and not pad_shape_ok(e["ref"])[0]:
+            return False
     if a["kind"] == "track" and b["kind"] == "track":
         t1, t2 = a["ref"], b["ref"]
         d = _seg_seg_dist((t1["x1"], t1["y1"], t1["x2"], t1["y2"]),
@@ -374,23 +456,7 @@ def _touch(a, b):
         return d <= t1["w"] / 2 + t2["w"] / 2 + EPS
     if a["kind"] == "track" and b["kind"] == "pad":
         t, p = a["ref"], b["ref"]
-        x1, y1, x2, y2 = t["x1"], t["y1"], t["x2"], t["y2"]
-
-        def gap(u):
-            return pad_point_gap(p, x1 + u * (x2 - x1), y1 + u * (y2 - y1))
-
-        if gap(0.0) <= t["w"] / 2 + EPS or gap(1.0) <= t["w"] / 2 + EPS:
-            return True
-        # 点到凸集距离沿线段是凸函数，三分法足够
-        lo, hi = 0.0, 1.0
-        for _ in range(60):
-            m1 = lo + (hi - lo) / 3
-            m2 = hi - (hi - lo) / 3
-            if gap(m1) < gap(m2):
-                hi = m2
-            else:
-                lo = m1
-        return gap((lo + hi) / 2) <= t["w"] / 2 + EPS
+        return track_pad_gap(t, p) <= t["w"] / 2 + EPS
     if a["kind"] == "pad" and b["kind"] == "track":
         return _touch(b, a)
     if a["kind"] == "track" and b["kind"] == "via":
@@ -433,7 +499,7 @@ def find_short_contacts(geo):
         if t.get("net"):
             elems.append({"kind": "track", "ref": t, "net": t["net"], "layers": {t["layer"]}})
     for p in geo.get("pads") or []:
-        if p.get("net"):
+        if p.get("net") and pad_shape_ok(p)[0]:
             elems.append({"kind": "pad", "ref": p, "net": p["net"], "layers": layers_of_pad(p)})
     for v in geo.get("vias") or []:
         if v.get("net"):
@@ -505,62 +571,104 @@ def main(argv):
     for i in range(len(vias)):
         uf.add(("V", i))
 
-    # 1) 同网络、同层走线-走线（同网才可并组；异网接触另列疑似短路）
+    # 0) 焊盘几何可判定性：不支持的形状/旋转不参与并组，其网络必须判未定而非 PASS
+    pad_bad = {}
+    for j, p in enumerate(pads):
+        ok, why = pad_shape_ok(p)
+        if not ok:
+            pad_bad[j] = why
+    unverifiable = defaultdict(set)
+    for j, why in pad_bad.items():
+        net = pads[j].get("net")
+        if net:
+            unverifiable[net].add(f"焊盘 {pads[j].get('d') or '?'}.{pads[j].get('n')} {why}")
+
+    near = defaultdict(set)
+
+    def note_near(net, what):
+        if net:
+            near[net].add(what)
+
+    # 1) 同网络、同层走线-走线：bbox+TOL 只作候选初筛，是否导通按真实间隙判定
     for i, a in enumerate(tracks):
         for j in range(i + 1, len(tracks)):
             b = tracks[j]
             if a["layer"] != b["layer"] or a.get("net") != b.get("net"):
                 continue
-            lim = a["w"] / 2 + b["w"] / 2 + TOL
-            hit = any(
-                seg_pt_dist(a["x1"], a["y1"], a["x2"], a["y2"], x, y) <= lim
-                for x, y in ((b["x1"], b["y1"]), (b["x2"], b["y2"]))
-            ) or any(
-                seg_pt_dist(b["x1"], b["y1"], b["x2"], b["y2"], x, y) <= lim
-                for x, y in ((a["x1"], a["y1"]), (a["x2"], a["y2"]))
-            )
-            if hit:
+            if not _boxes_near(_track_bbox_w(a), _track_bbox_w(b), TOL):
+                continue
+            d = _seg_seg_dist((a["x1"], a["y1"], a["x2"], a["y2"]),
+                              (b["x1"], b["y1"], b["x2"], b["y2"]))
+            g = d - a["w"] / 2 - b["w"] / 2
+            st = _gap_state(g)
+            if st == "contact":
                 uf.union(("T", i), ("T", j))
+            elif st == "near":
+                note_near(a.get("net"), f"同层走线间隙 {g:.4g} mil 处于数值精度边界")
 
-    # 2) 走线-焊盘 / 走线-过孔 / 焊盘-过孔（同网络）
+    # 2) 走线-焊盘 / 走线-过孔 / 焊盘-过孔（同网络）：先初筛，再按真实形状/间隙判定
     for i, t in enumerate(tracks):
+        tbb = _track_bbox_w(t)
         for j, p in enumerate(pads):
             if t.get("net") != p.get("net"):
                 continue
-            if t["layer"] in layers_of_pad(p) and seg_hits_box(t, pad_box(p)):
+            if t["layer"] not in layers_of_pad(p):
+                continue
+            if j in pad_bad or not _boxes_near(tbb, pad_box(p), TOL):
+                continue
+            g = track_pad_gap(t, p) - t["w"] / 2
+            st = _gap_state(g)
+            if st == "contact":
                 uf.union(("T", i), ("P", j))
+            elif st == "near":
+                note_near(t.get("net"), f"走线与焊盘 {p.get('d') or '?'}.{p.get('n')} 间隙 {g:.4g} mil 处于数值精度边界")
         for j, v in enumerate(vias):
             if t.get("net") != v.get("net"):
                 continue
-            if seg_pt_dist(t["x1"], t["y1"], t["x2"], t["y2"], v["x"], v["y"]) <= t["w"] / 2 + v["od"] / 2 + TOL:
+            if not _boxes_near(tbb, (v["x"], v["y"], v["x"], v["y"]), TOL):
+                continue
+            d = seg_pt_dist(t["x1"], t["y1"], t["x2"], t["y2"], v["x"], v["y"])
+            g = d - t["w"] / 2 - v.get("od", 0) / 2
+            st = _gap_state(g)
+            if st == "contact":
                 uf.union(("T", i), ("V", j))
+            elif st == "near":
+                note_near(t.get("net"), f"走线与过孔间隙 {g:.4g} mil 处于数值精度边界")
 
     for i, p in enumerate(pads):
-        bx0, bx1, by0, by1 = pad_box(p)
+        if i in pad_bad:
+            continue
         for j, v in enumerate(vias):
             if p.get("net") != v.get("net"):
                 continue
-            if bx0 - TOL <= v["x"] <= bx1 + TOL and by0 - TOL <= v["y"] <= by1 + TOL:
+            if not _boxes_near(pad_box(p), (v["x"], v["y"], v["x"], v["y"]), TOL):
+                continue
+            g = pad_point_gap(p, v["x"], v["y"]) - v.get("od", 0) / 2
+            st = _gap_state(g)
+            if st == "contact":
                 uf.union(("P", i), ("V", j))
+            elif st == "near":
+                note_near(p.get("net"), f"焊盘 {p.get('d') or '?'}.{p.get('n')} 与过孔间隙 {g:.4g} mil 处于数值精度边界")
 
-    # 3) 铺铜：只有 kind=fill 且几何可用的才当铜面；边框 / 异常一律不作为证据
+    # 3) 铺铜：先检查采集完整性，再只对「完整且几何可用」的 kind=fill 并组；
+    #    边框 / 异常 / 完整性未知的铺铜一律不作为导通证据
+    pd = geo.get("pourData")
+    complete = isinstance(pd, dict) and pd.get("complete") is True
     bounds = board_bounds(geo)
     pour_states = []
     for k, q in enumerate(pours):
         usable, why = pour_usable(geo, q, bounds)
         pour_states.append((k, q, usable, why))
-        if usable:
-            uf.add(("U", k))
 
-    for idx, (k, q, usable, why) in enumerate(pour_states):
-        if not usable:
-            continue
+    active_pours = [(k, q) for k, q, usable, _ in pour_states if usable and complete]
+    for k, q in active_pours:
+        uf.add(("U", k))
+
+    for idx, (k, q) in enumerate(active_pours):
         net, layer, pts = q.get("net"), q.get("layer"), q.get("pts") or []
         if not net or not pts:
             continue
-        for k2, q2, usable2, _ in pour_states[idx + 1:]:
-            if not usable2:
-                continue
+        for k2, q2 in active_pours[idx + 1:]:
             if q2.get("net") == net and q2.get("layer") == layer and polys_touch(pts, q2.get("pts") or []):
                 uf.union(("U", k), ("U", k2))
         for i, t in enumerate(tracks):
@@ -571,7 +679,7 @@ def main(argv):
                     ((t["x1"] + t["x2"]) / 2, (t["y1"] + t["y2"]) / 2))):
                 uf.union(("U", k), ("T", i))
         for i, p in enumerate(pads):
-            if p.get("net") != net or layer not in layers_of_pad(p):
+            if i in pad_bad or p.get("net") != net or layer not in layers_of_pad(p):
                 continue
             if pt_in_poly(p["x"], p["y"], pts):
                 uf.union(("U", k), ("P", i))
@@ -581,10 +689,7 @@ def main(argv):
             if pt_in_poly(v["x"], v["y"], pts):
                 uf.union(("U", k), ("V", i))
 
-    # 4) 数据完整性 + 逐网络判定
-    pd = geo.get("pourData")
-    complete = isinstance(pd, dict) and pd.get("complete") is True
-
+    # 4) 逐网络判定：显式同网铜已证明连通即 CONNECTED（不受无关铺铜缺失影响）
     by_net = defaultdict(list)
     for i, p in enumerate(pads):
         if p.get("net"):
@@ -598,6 +703,12 @@ def main(argv):
         groups = defaultdict(list)
         for i in idxs:
             groups[uf.find(("P", i))].append(i)
+        if unverifiable.get(net):
+            reasons = ["存在无法精确判定的焊盘几何：" + "；".join(sorted(unverifiable[net]))]
+            if len(groups) > 1 and not complete:
+                reasons.append("铺铜数据未采集或完整性未知（pourData.complete 不为 true）")
+            statuses.append((net, "UNDETERMINED", list(groups.values()), reasons))
+            continue
         if len(groups) == 1:
             statuses.append((net, "CONNECTED", list(groups.values()), []))
             continue
@@ -608,7 +719,9 @@ def main(argv):
         if unusable:
             whys = sorted({st[3] for st in unusable})
             reasons.append("不可用铺铜记录：" + "；".join(whys))
-        status = "UNDETERMINED" if (not complete or unusable) else "DISCONNECTED"
+        if near.get(net):
+            reasons.append("间距处于数值精度边界，无法确认是否接触：" + "；".join(sorted(near[net])))
+        status = "UNDETERMINED" if reasons else "DISCONNECTED"
         statuses.append((net, status, list(groups.values()), reasons))
 
     shorts = find_short_contacts(geo)
