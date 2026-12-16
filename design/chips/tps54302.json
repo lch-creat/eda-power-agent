@@ -1,0 +1,205 @@
+{
+  "schema": "voltreach.buck.chip.v1",
+  "model": "TPS54302",
+  "manufacturer": "Texas Instruments",
+  "description": "4.5V to 28V Input, 3A Output, EMI-Friendly Synchronous Step-Down Converter (SOT-23-THIN 6-pin DDC)",
+  "document": {
+    "title": "TPS54302 4.5V to 28V Input, 3A Output, EMI-Friendly Synchronous Step-Down Converter",
+    "doc_number": "SLVSDG6C",
+    "revision": "MAY 2016 – REVISED MARCH 2026",
+    "url": "https://www.ti.com/lit/ds/symlink/tps54302.pdf",
+    "retrieved": "2026-12-16",
+    "page_numbering": "页码为 PDF 页面页脚印刷页码（第 1 页为封面）"
+  },
+  "parameters": {
+    "vin_recommended": {
+      "symbol": "VIN",
+      "name": "Recommended input voltage range",
+      "unit": "V",
+      "min": 4.5,
+      "typ": null,
+      "max": 28.0,
+      "section": "5.3 Recommended Operating Conditions (p.4); 5.5 Electrical Characteristics (p.5)",
+      "page": 4,
+      "test_conditions": {
+        "text": "over operating free-air temperature range",
+        "applies_over_vin_range_v": [4.5, 28.0]
+      },
+      "notes": [
+        "Absolute Maximum Ratings (5.1, p.4) VIN: -0.3 V to 30 V；不用于正常工作判定。",
+        "Recommended Operating Conditions TJ: -40 C to 125 C。"
+      ]
+    },
+    "vin_abs_max": {
+      "symbol": "VIN",
+      "name": "Absolute maximum input voltage rating",
+      "unit": "V",
+      "min": -0.3,
+      "typ": null,
+      "max": 30.0,
+      "section": "5.1 Absolute Maximum Ratings (p.4)",
+      "page": 4,
+      "test_conditions": {
+        "text": "Absolute maximum ratings; operation outside these ratings may cause permanent damage (footnote 1, p.4)"
+      },
+      "notes": [
+        "只用于说明超出推荐范围后的严重性，不用于正常工作判定；正常工作判定用 vin_recommended。"
+      ]
+    },
+    "vfb": {
+      "symbol": "VFB",
+      "name": "Feedback voltage",
+      "unit": "V",
+      "min": 0.581,
+      "typ": 0.596,
+      "max": 0.611,
+      "section": "5.5 Electrical Characteristics (p.5); 6.3.7 Voltage Reference (p.11)",
+      "page": 5,
+      "test_conditions": {
+        "text": "VIN = 12V",
+        "vin_v": 12.0,
+        "applies_over_vin_range_v": [12.0, 12.0]
+      },
+      "notes": [
+        "该行测试条件为 VIN = 12V；手册未给出 9~16V 全范围内的 VFB 保证限值。",
+        "不得把 0.581/0.596/0.611 V 当作 9~16V 全范围的保证值；超出 VIN=12V 条件时本库只能提供参考外推并标未定。",
+        "6.3.7 (p.11) 说明内部基准典型值 0.596V、温度范围内约 ±2.5%；设计目标输出由外部电阻分压设定（6.3.8, p.11）。"
+      ]
+    },
+    "fsw_hz": {
+      "symbol": "fSW",
+      "name": "Centre switching frequency",
+      "unit": "Hz",
+      "min": 290000.0,
+      "typ": 400000.0,
+      "max": 510000.0,
+      "section": "5.5 Electrical Characteristics (p.5)",
+      "page": 5,
+      "test_conditions": {
+        "text": "5.5 header: TJ = -40 C to +125 C, VIN = 4.5V to 28V unless otherwise noted; row has no additional test condition",
+        "applies_over_vin_range_v": [4.5, 28.0]
+      },
+      "notes": [
+        "器件带 frequency spread spectrum（特性页 p.1）；手册未给出展频调制幅度/频率参数，纹波计算不覆盖展频调制。"
+      ]
+    },
+    "ilimit_high_peak_a": {
+      "symbol": "I(LIM_HS)",
+      "name": "High-side current limit (maximum inductor peak current)",
+      "unit": "A",
+      "min": 4.0,
+      "typ": 5.0,
+      "max": 6.0,
+      "section": "5.5 Electrical Characteristics (p.5)",
+      "page": 5,
+      "test_conditions": {
+        "text": "Maximum inductor peak current; 5.5 header conditions",
+        "applies_over_vin_range_v": [4.5, 28.0]
+      },
+      "notes": [
+        "逐周期高侧限流；判定用保证最小限值 4.0 A，不能用典型值 5 A 或最大值冒充保证。"
+      ]
+    },
+    "ilimit_low_valley_a": {
+      "symbol": "I(LIM_LS)",
+      "name": "Low-side source current limit (maximum inductor valley current)",
+      "unit": "A",
+      "min": 3.1,
+      "typ": 4.0,
+      "max": 5.5,
+      "section": "5.5 Electrical Characteristics (p.5); 6.3.11.2 (p.12)",
+      "page": 5,
+      "test_conditions": {
+        "text": "Maximum inductor valley current; 5.5 header conditions",
+        "applies_over_vin_range_v": [4.5, 28.0]
+      },
+      "notes": [
+        "谷值电流超过低侧源出限流时高侧不导通（6.3.11.2, p.12）；判定用保证最小限值 3.1 A。"
+      ]
+    },
+    "pulse_skip_peak_threshold_a": {
+      "symbol": "I(SKIP)",
+      "name": "Pulse skip mode peak inductor current threshold",
+      "unit": "A",
+      "min": null,
+      "typ": 0.5,
+      "max": null,
+      "section": "5.5 Electrical Characteristics (p.5); 6.3.2 Pulse Skip Mode (p.9-10)",
+      "page": 5,
+      "test_conditions": {
+        "text": "VIN = 12V, VOUT = 5V, L = 10uH; footnote (1) Not production tested",
+        "vin_v": 12.0,
+        "vout_v": 5.0,
+        "inductance_h": 1.0e-5
+      },
+      "notes": [
+        "手册只给典型值 500 mA（表中仅一列数值，脚注 (1) Not production tested），MIN/MAX 列未给，不是保证限值，不能用于达标/超限判定。",
+        "6.3.2 (p.9-10)：峰值电感电流低于 500 mA (typ) 时进入脉冲跳跃，开关节点呈 DCM 特性，CCM 模型不适用。",
+        "本库只用该典型值作轻载提示。"
+      ]
+    }
+  },
+  "application_recommendations": {
+    "input_decoupling": {
+      "section": "7.2.3.1 Input Capacitor Selection (p.15)",
+      "page": 15,
+      "ceramic_min_farad": 1.0e-5,
+      "statement": "TI recommends a ceramic capacitor over 10uF for the decoupling capacitor.",
+      "notes": [
+        "电容电压额定值必须大于最大输入电压（p.15 原文 must be greater than the maximum input voltage）。",
+        "实际最大电压为 VINmax + ΔVIN/2（p.15）；本计算器未自动算 ΔVIN，按 VINmax 核对耐压并提示该纹波余量。",
+        "附加 0.1uF 高频滤波电容为可选项（p.15）。",
+        "手册参考设计 (Figure 7-1) 使用 C1 10uF + C2 0.1uF，旁路电容额定 35V（p.14-15）。"
+      ]
+    },
+    "bootstrap": {
+      "section": "7.2.3.2 Bootstrap Capacitor Selection (p.15)",
+      "page": 15,
+      "capacitance_farad": 1.0e-7,
+      "statement": "A 0.1uF ceramic capacitor must be connected between the BOOT to SW pin for proper operation.",
+      "notes": ["本计算器只做输入/输出电容核对，不检查 BOOT 电容。"]
+    },
+    "inductor_selection": {
+      "section": "7.2.3.5.1 Inductor Selection (p.16)",
+      "page": 16,
+      "notes": [
+        "L_MIN = VOUT x (VIN(MAX) - VOUT) / (VIN(MAX) x KIND x IOUT x fSW)（Equation 8）；参考设计 KIND=0.35、L=10uH（p.16）。",
+        "要求电感 RMS 电流与饱和电流额定值均不被超过（p.16，Equation 9/10）。"
+      ]
+    },
+    "output_capacitor": {
+      "section": "7.2.3.5.2 Output Capacitor Selection (p.16-17)",
+      "page": 17,
+      "notes": [
+        "瞬态：CO > 2 x ΔIOUT / (fSW x ΔVOUT)（Equation 11, p.17）。",
+        "纹波：CO > Iripple / (8 x fSW x VOUTripple)（Equation 12, p.17）；ESR < VOUTripple / Iripple（Equation 13）。",
+        "必须考虑 aging、temperature、DC bias 的额外降额，这会提高最小电容（p.17）。",
+        "参考设计输出电容为 2 x 22uF 25V X7R ceramic（p.17）。"
+      ]
+    },
+    "output_table": {
+      "section": "7.2.3.5.3 Table 7-2 Recommended Component Values (p.18)",
+      "page": 18,
+      "conditions": "手册 7.2 典型应用（8V to 28V Input, 5V Output）/ Table 7-2 表头；为推荐起点，不是器件规格保证。",
+      "unit": {"vout": "V", "inductance_h": "H", "cout_f": "F", "r_top_ohm": "ohm", "r_bottom_ohm": "ohm", "c_feedforward_f": "F"},
+      "rows": [
+        {"vout_v": 1.8, "inductance_h": 4.7e-6, "cout_f": 66e-6, "r_top_ohm": 100000.0, "r_bottom_ohm": 49900.0, "c_feedforward_f": 33e-12},
+        {"vout_v": 2.5, "inductance_h": 5.6e-6, "cout_f": 66e-6, "r_top_ohm": 100000.0, "r_bottom_ohm": 31600.0, "c_feedforward_f": 47e-12},
+        {"vout_v": 3.3, "inductance_h": 6.8e-6, "cout_f": 44e-6, "r_top_ohm": 100000.0, "r_bottom_ohm": 22100.0, "c_feedforward_f": 47e-12},
+        {"vout_v": 5.0, "inductance_h": 10e-6, "cout_f": 44e-6, "r_top_ohm": 100000.0, "r_bottom_ohm": 13300.0, "c_feedforward_f": 75e-12},
+        {"vout_v": 12.0, "inductance_h": 15e-6, "cout_f": 44e-6, "r_top_ohm": 100000.0, "r_bottom_ohm": 5230.0, "c_feedforward_f": 100e-12}
+      ],
+      "notes": [
+        "Table 7-2 在提取文本中最后一列表头印刷为 C8 (pF)，正文与对应公式使用 C6（前馈电容）；本库字段名按功能记为 c_feedforward_f。",
+        "Table 7-2 只覆盖 1.8/2.5/3.3/5/12 V；其他输出电压无原厂表列值，不推定。"
+      ]
+    }
+  },
+  "not_covered_by_datasheet": [
+    "frequency spread spectrum 的调制频率/幅度未给具体数值，纹波与 EMI 不覆盖展频调制。",
+    "无 VFB 在 9~16V 全输入范围内的保证限值；只有 VIN=12V 条件行。",
+    "无电感饱和/温升随温度降额曲线；需由电感厂家数据手册提供。",
+    "无电容直流偏压降额曲线；需由电容厂家数据手册提供。",
+    "无环路稳定性、瞬态响应、EMI 的解析保证。"
+  ]
+}
