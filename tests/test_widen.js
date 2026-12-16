@@ -287,6 +287,133 @@ test('就绪状态首次读取抛错：重试后继续，不误改板', async ()
   assert.strictEqual(r.ret.ok, true);
 });
 
+test('V0.1.1 回读 ID 消失（lost）：不伪报成功，undo 为空，记未验证', async () => {
+  let n = 0;
+  const r = await runCase({
+    lines: [line('1', 'A', 10)],
+    args: { targets: { A: 12 }, maxWidth: 40 },
+    getAll: (st) => { n++; return n === 1 ? Object.values(st).map(x => ({ ...x })) : []; },
+    modify: (id, o, st) => { st[id].lineWidth = o.lineWidth; return true; },
+  });
+  assert.strictEqual(r.thrown, null);
+  assert.strictEqual(r.ret.ok, false);
+  assert.strictEqual(r.ret.completed, false);
+  assert.strictEqual(r.ret.written, 1);      // modify 被接受过
+  assert.strictEqual(r.ret.confirmed, 0);
+  assert.strictEqual(r.ret.unverified, 1);
+  assert.strictEqual(r.ret.undo.length, 0);  // 找不到对象，不进回滚清单
+  assert.ok(r.ret.notCompleted.some(x => x.id === '1' && /ID/.test(x.err)));
+});
+
+test('V0.1.1 回读网络变成 B（wrongNet）：身份冲突，不确认完成', async () => {
+  const r = await runCase({
+    lines: [line('1', 'A', 10)],
+    args: { targets: { A: 12 }, maxWidth: 40 },
+    modify: (id, o, st) => { st[id].lineWidth = o.lineWidth; st[id].net = 'B'; return true; },
+  });
+  assert.strictEqual(r.ret.ok, false);
+  assert.strictEqual(r.ret.completed, false);
+  assert.strictEqual(r.ret.confirmed, 0);
+  assert.strictEqual(r.ret.undo.length, 0);
+  assert.ok(r.ret.notCompleted.some(x => x.task === 'identity' && /网络不一致/.test(x.err)));
+});
+
+test('V0.1.1 回读层不一致（identity）：身份冲突，不确认完成且不撤销', async () => {
+  const r = await runCase({
+    lines: [line('1', 'A', 10)],
+    args: { targets: { A: 12 }, maxWidth: 40 },
+    modify: (id, o, st) => { st[id].lineWidth = o.lineWidth; st[id].layer = 2; return true; },
+  });
+  assert.strictEqual(r.ret.ok, false);
+  assert.strictEqual(r.ret.undo.length, 0);
+  assert.ok(r.ret.notCompleted.some(x => x.task === 'identity' && /层不一致/.test(x.err)));
+});
+
+test('V0.1.1 回读缺 lineWidth（noWidth）：字段不完整，拒绝判成功', async () => {
+  const r = await runCase({
+    lines: [line('1', 'A', 10)],
+    args: { targets: { A: 12 }, maxWidth: 40 },
+    modify: (id, o, st) => { st[id].lineWidth = o.lineWidth; delete st[id].lineWidth; return true; },
+  });
+  assert.strictEqual(r.ret.ok, false);
+  assert.strictEqual(r.ret.completed, false);
+  assert.strictEqual(r.ret.confirmed, 0);
+  assert.strictEqual(r.ret.undo.length, 0);
+  assert.ok(r.ret.notCompleted.some(x => /lineWidth/.test(x.err)));
+});
+
+test('V0.1.1 回读出现多个同 ID（拆分）：无法唯一确认，安全停止不猜几何', async () => {
+  let n = 0;
+  const r = await runCase({
+    lines: [line('1', 'A', 10)],
+    args: { targets: { A: 12 }, maxWidth: 40 },
+    getAll: (st) => {
+      n++;
+      if (n === 1) return Object.values(st).map(x => ({ ...x }));
+      const o = st['1'];
+      return [{ ...o, lineWidth: 12 }, { ...o, lineWidth: 12 }];
+    },
+    modify: (id, o, st) => { st[id].lineWidth = o.lineWidth; return true; },
+  });
+  assert.strictEqual(r.ret.ok, false);
+  assert.strictEqual(r.ret.undo.length, 0);
+  assert.ok(r.ret.notCompleted.some(x => /同 ID|拆分/.test(x.err)));
+});
+
+test('V0.1.1 部分写入（回读 11 < 目标 12）：保留实际变更、原值 10 与回读值 11', async () => {
+  const r = await runCase({
+    lines: [line('1', 'A', 10)],
+    args: { targets: { A: 12 }, maxWidth: 40 },
+    modify: (id, o, st) => { st[id].lineWidth = 11; return true; },  // 只改到 11
+  });
+  assert.strictEqual(r.ret.ok, false);
+  assert.strictEqual(r.ret.completed, false);
+  assert.strictEqual(r.ret.attempted, 1);
+  assert.strictEqual(r.ret.written, 1);      // 不能算成零写入
+  assert.strictEqual(r.ret.changed, 1);
+  assert.strictEqual(r.ret.confirmed, 0);
+  assert.strictEqual(r.ret.unverified, 1);
+  assert.strictEqual(r.ret.undo.length, 1);
+  assert.strictEqual(r.ret.undo[0].was, 10);
+  assert.strictEqual(r.ret.undo[0].now, 12);
+  assert.strictEqual(r.ret.undo[0].readBack, 11);
+  assert.strictEqual(r.ret.undo[0].verified, false);
+  assert.strictEqual(r.ret.stillNarrow, 1);
+  assert.ok(r.ret.notCompleted.some(x => x.id === '1' && x.task === 'verify' && /部分写入/.test(x.err)));
+});
+
+test('V0.1.1 返回对象被原地修改：冻结原值后仍准确判定与生成 undo', async () => {
+  const r = await runCase({
+    lines: [line('1', 'A', 10)],
+    args: { targets: { A: 12 }, maxWidth: 40 },
+    // 初始 getAll 与回读返回同一批对象引用；modify 直接原地改写对象字段
+    getAll: (st) => Object.values(st),
+    modify: (id, o, st) => { Object.assign(st[id], { lineWidth: o.lineWidth }); return true; },
+  });
+  assert.strictEqual(r.thrown, null);
+  assert.strictEqual(r.ret.ok, true);
+  assert.strictEqual(r.ret.completed, true);
+  assert.strictEqual(r.ret.written, 1);
+  assert.strictEqual(r.ret.undo.length, 1);
+  assert.strictEqual(r.ret.undo[0].was, 10);   // 冻结的原值，不受原地改写影响
+  assert.strictEqual(r.ret.undo[0].now, 12);
+  assert.strictEqual(r.ret.undo[0].readBack, 12);
+  assert.strictEqual(r.ret.records[0].was, 10);
+});
+
+test('V0.1.1 原地修改且回读未达标：原值仍保留为冻结值', async () => {
+  const r = await runCase({
+    lines: [line('1', 'A', 10)],
+    args: { targets: { A: 12 }, maxWidth: 40 },
+    getAll: (st) => Object.values(st),
+    modify: (id, o, st) => { Object.assign(st[id], { lineWidth: 11 }); return true; },
+  });
+  assert.strictEqual(r.ret.ok, false);
+  assert.strictEqual(r.ret.undo.length, 1);
+  assert.strictEqual(r.ret.undo[0].was, 10);
+  assert.strictEqual(r.ret.undo[0].readBack, 11);
+});
+
 (async () => {
   let pass = 0, fail = 0;
   for (const [name, fn] of cases) {

@@ -432,6 +432,199 @@ class TestDHistoricalCaliber(unittest.TestCase):
         self.assertIn("压降 95 mV", out)
 
 
+class TestV011Connectivity(unittest.TestCase):
+    """11 号单 B 组：真实间隙 / 铺铜完整性时序 / 同层交叉 / 真实形状。"""
+
+    def _run(self, geo):
+        with TmpGeo() as t:
+            p = t.write("geo.json", geo)
+            return proc("connectivity.py", p)
+
+    def _base(self):
+        return {
+            "board": {"w": 200, "h": 150}, "nLayers": 2, "comps": [],
+            "pads": [
+                {"d": "J1", "n": "1", "x": 10, "y": 20, "net": "A", "layer": 1, "shape": ["RECT", 4, 4]},
+                {"d": "J1", "n": "2", "x": 110, "y": 20, "net": "A", "layer": 1, "shape": ["RECT", 4, 4]},
+            ],
+            "tracks": [], "vias": [], "pours": [],
+            "pourData": {"complete": True},
+        }
+
+    def test_fill_requires_complete_true(self):
+        for flag, expect_rc in ((True, 0), (False, 2), (None, 2)):
+            with self.subTest(complete=flag):
+                g = self._base()
+                g["pours"] = [{"net": "A", "layer": 1, "kind": "fill",
+                               "pts": [[5, 5], [120, 5], [120, 40], [5, 40]]}]
+                if flag is None:
+                    del g["pourData"]
+                else:
+                    g["pourData"]["complete"] = flag
+                rc, out, err = self._run(g)
+                self.assertEqual(rc, expect_rc, out + err)
+                if expect_rc:
+                    self.assertIn("UNDETERMINED", out)
+                    self.assertNotIn("PASS:", out)
+                else:
+                    self.assertIn("PASS:", out)
+
+    def test_explicit_copper_not_denied_by_missing_pour_metadata(self):
+        g = self._base()
+        g["tracks"] = [{"net": "A", "layer": 1, "x1": 10, "y1": 20, "x2": 110, "y2": 20, "w": 2}]
+        del g["pourData"]
+        rc, out, err = self._run(g)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("CONNECTED: 1 个网络", out)
+
+    def test_real_gap_04_not_connected(self):
+        g = self._base()
+        g["tracks"] = [{"net": "A", "layer": 1, "x1": 10, "y1": 20, "x2": 50, "y2": 20, "w": 2},
+                       {"net": "A", "layer": 1, "x1": 52.4, "y1": 20, "x2": 110, "y2": 20, "w": 2}]
+        rc, out, err = self._run(g)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("FAIL", out)
+
+    def test_precision_boundary_gap_is_undetermined(self):
+        # 间隙 0.0005 mil：落在 EPS 与 PRECISION 之间，不能判开也不能判接
+        g = self._base()
+        g["tracks"] = [{"net": "A", "layer": 1, "x1": 10, "y1": 20, "x2": 50, "y2": 20, "w": 2},
+                       {"net": "A", "layer": 1, "x1": 52.0005, "y1": 20, "x2": 110, "y2": 20, "w": 2}]
+        rc, out, err = self._run(g)
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("UNDETERMINED", out)
+        self.assertIn("精度", out)
+
+    def test_same_layer_x_crossing_connects(self):
+        g = self._base()
+        g["pads"][1] = {"d": "J1", "n": "2", "x": 60, "y": 70, "net": "A", "layer": 1, "shape": ["RECT", 4, 4]}
+        g["tracks"] = [{"net": "A", "layer": 1, "x1": 10, "y1": 20, "x2": 110, "y2": 20, "w": 2},
+                       {"net": "A", "layer": 1, "x1": 60, "y1": 5, "x2": 60, "y2": 70, "w": 2}]
+        rc, out, err = self._run(g)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("PASS:", out)
+
+    def test_different_layer_crossing_without_via_is_open(self):
+        g = self._base()
+        g["pads"][1] = {"d": "J1", "n": "2", "x": 60, "y": 70, "net": "A", "layer": 1, "shape": ["RECT", 4, 4]}
+        g["tracks"] = [{"net": "A", "layer": 1, "x1": 10, "y1": 20, "x2": 110, "y2": 20, "w": 2},
+                       {"net": "A", "layer": 2, "x1": 60, "y1": 5, "x2": 60, "y2": 70, "w": 2}]
+        rc, out, err = self._run(g)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("FAIL", out)
+
+    def test_circle_corner_outside_radius_not_joined(self):
+        g = self._base()
+        g["pads"][0] = {"d": "J1", "n": "1", "x": 10, "y": 20, "net": "A", "layer": 1, "shape": ["ELLIPSE", 20, 20]}
+        g["pads"][1] = {"d": "J1", "n": "2", "x": 110, "y": 29, "net": "A", "layer": 1, "shape": ["RECT", 4, 4]}
+        g["tracks"] = [{"net": "A", "layer": 1, "x1": 19, "y1": 29, "x2": 110, "y2": 29, "w": 2}]
+        rc, out, err = self._run(g)
+        self.assertEqual(rc, 1, out + err)
+
+    def test_unsupported_or_rotated_pad_shape_is_undetermined(self):
+        for shape in (["POLYGON", 10, 10, 0], ["RECT", 10, 10, 45], ["RECT", 10]):
+            with self.subTest(shape=shape):
+                g = self._base()
+                g["pads"][0] = dict(g["pads"][0], shape=shape)
+                g["tracks"] = [{"net": "A", "layer": 1, "x1": 10, "y1": 20, "x2": 110, "y2": 20, "w": 2}]
+                rc, out, err = self._run(g)
+                self.assertEqual(rc, 2, out + err)
+                self.assertIn("UNDETERMINED", out)
+                self.assertNotIn("PASS:", out)
+                self.assertIn("无法精确判定", out)
+
+
+class TestV011MixedResult(unittest.TestCase):
+    """11 号单 C 组：ampacity 混合判定保留已知超限；report 的 JSON 与文本同步保留。"""
+
+    def _geo(self):
+        return {
+            "board": {"w": 150, "h": 150}, "nLayers": 2, "comps": [],
+            "pads": [
+                {"d": "J1", "n": "1", "x": 10, "y": 20, "net": "A", "layer": 1, "shape": ["RECT", 4, 4]},
+                {"d": "J1", "n": "2", "x": 110, "y": 20, "net": "A", "layer": 1, "shape": ["RECT", 4, 4]},
+                {"d": "J2", "n": "1", "x": 100, "y": 90, "net": "B", "layer": 1, "shape": ["RECT", 4, 4]},
+            ],
+            "tracks": [{"net": "A", "layer": 1, "x1": 10, "y1": 20, "x2": 110, "y2": 20, "w": 2}],
+            "vias": [], "pours": [], "pourData": {"complete": True},
+        }
+
+    def test_ampacity_mixed_keeps_over_limit_and_undetermined(self):
+        with TmpGeo() as t:
+            p = t.write("geo.json", self._geo())
+            rc, out, err = proc("ampacity.py", p, "--current", "A=1", "--current", "B=1")
+        msg = out + err
+        self.assertEqual(rc, 2, msg)
+        self.assertIn("FAIL:", out)
+        self.assertIn("A w=2mil", out)
+        self.assertIn("UNDETERMINED [U02]", out)
+        self.assertIn("未定", out)
+        self.assertNotIn("PASS:", out)
+
+    def test_report_mixed_json_and_text_preserve_known_fail(self):
+        with TmpGeo() as t:
+            p = t.write("geo.json", self._geo())
+            rc, out, err = proc("report.py", p, "--current", "A=1", "--current", "B=1", "--json")
+            self.assertEqual(rc, 2, out + err)
+            data = json.loads(out)
+            amp = [r for r in data["results"] if r["check"] == "ampacity"][0]
+            self.assertEqual(amp["exit"], 2)
+            self.assertEqual(amp["verdict"], "UNDETERMINED")
+            self.assertTrue(amp["known_fail"])
+            self.assertIn("FAIL:", amp["stdout"])
+            self.assertIn("UNDETERMINED", amp["stdout"])
+            self.assertIn("ampacity", data["known_failures"])
+            rc2, out2, err2 = proc("report.py", p, "--current", "A=1", "--current", "B=1")
+            self.assertEqual(rc2, 2, out2 + err2)
+            self.assertIn("FAIL: 1 segment", out2)
+            self.assertIn("混合结果", out2)
+
+
+class TestV011ChainValidation(unittest.TestCase):
+    """11 号单 D 组：损坏 JSON / 同起终点 / 0 A 无负载。"""
+
+    def test_malformed_geo_json_exit2_without_traceback(self):
+        with TmpGeo() as t:
+            p = os.path.join(t.dir, "geo.json")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("{")
+            rc, out, err = proc("chain.py", p, "--stage", "A:J1.1>J2.1:1")
+        msg = out + err
+        self.assertEqual(rc, 2, msg)
+        self.assertNotIn("Traceback", msg)
+        self.assertIn("ERROR [V01]", msg)
+        self.assertIn("geo", msg)
+
+    def test_same_start_and_end_exit2_without_traceback(self):
+        rc, out, err = proc("chain.py", GEO, "--stage", "VBUS:J1.A4B9>J1.A4B9")
+        msg = out + err
+        self.assertEqual(rc, 2, msg)
+        self.assertNotIn("Traceback", msg)
+        self.assertIn("起点与终点相同", out)
+        self.assertIn("UNDETERMINED", out)
+        self.assertNotIn("PASS:", out)
+
+    def test_zero_current_is_no_load_not_pass(self):
+        rc, out, err = proc("chain.py", GEO, "--stage", "VBUS:J1.A4B9>U3.4:0")
+        msg = out + err
+        self.assertEqual(rc, 0, msg)
+        self.assertNotIn("Traceback", msg)
+        self.assertIn("无负载", out)
+        self.assertIn("NO_LOAD", out)
+        self.assertIn("未进行带载核算", out)
+        self.assertNotIn("PASS:", out)
+        self.assertNotIn("全程满足要求", out)
+
+    def test_zero_current_mixed_with_positive_keeps_note(self):
+        rc, out, err = proc("chain.py", GEO, "--stage", "VBUS:J1.A4B9>U3.4:0",
+                            "--stage", "VBUS:J1.A4B9>U3.4:1")
+        msg = out + err
+        self.assertEqual(rc, 1, msg)
+        self.assertIn("无负载", out)
+        self.assertIn("未进行带载核算", out)
+        self.assertIn("OVER:", out)
+
+
 class TestWidenNode(unittest.TestCase):
     def test_node_memory_mock(self):
         if not shutil.which("node"):
