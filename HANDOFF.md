@@ -1,7 +1,7 @@
 # HANDOFF —— 给接手的 AI / 评审
 
 > 这份文件不依赖任何聊天记录。只看它 + 仓库就能知道项目到哪一步、诺言兑现了什么、哪里还没兑现。
-> 最后更新：2026-12-16（V0.2.1 补修与自测完成，等待技术负责人独立复核；基线 `ee6e42c`；本地提交见 §0.8，未 push）。
+> 最后更新：2026-12-16（V0.2.2 定向补修与自测完成，等待技术负责人独立复核；基线 `97d1cbb`；本地提交见 §0.9，未 push）。
 
 ## 0. 一句话定位（已冻结，不要再改方向）
 
@@ -211,6 +211,37 @@ KiCad 焊盘形状/方向采集丢失（`collect/kicad2geo.py` 的 `add_pad` 把
 
 仍单列待办；本轮未改 `collect/kicad2geo.py`、未动旧快照。
 
+## 0.9 V0.2.2 定向补修与自测（2026-12-16，等待技术负责人独立复核）
+
+范围：只按桌面 `18-V0.2.1独立验收与补修单.md` 修 A–D 四组问题；未扩大算法/芯片型号，未改外部脚本、未写真实板、未推远端、未进入 V0.3、未处理 K01。基线 `97d1cbb`。
+
+| 项 | 结果 |
+|---|---|
+| 本轮提交 | `df35a4e`（引擎 + 芯片库 + 测试）、`352fe41`（design/README）、本文件收尾提交 |
+| 外部 18 验收 | `18-check.py .` → **Review: 0**（原 Review: 5） |
+| 外部 16 回归 | `16-buck-checks.py .` → **Review: 0**；100 组分压 / 100 组 CCM 仍 OK |
+| 外部 V0.1 回归 | `audit_checks.py .` **11/11**；`11-extra_checks.py .` **15/15，Issues: 0** |
+| 仓库回归 | `unittest discover -s tests` → **135 项 OK**（原 128 + 新 7；`-W error::ResourceWarning` 无告警）；`node tests/test_widen.js` → **27/27** |
+| 四示例 rc | ccm_point 0 / feedback_12v 0 / feedback_tol1pct 1 / reference 2 |
+
+### 修了什么（对应 18 单 A–D）
+
+- **A 输入峰值 vs 芯片绝对最大（31 V 漏判，阻断）**：`_check_operating` 新增独立子项 `input_voltage_peak`，复用 `_input_max_voltage` 峰值来源（显式 `vin_peak_v` 优先，其次 `VINmax + ΔVIN/2`），适用于所有检查组合（含未请求电容）。超过绝对最大额定 30 V（5.1 p.4）→ FAIL，`severity:"hard_failure"`，写明峰值/来源/限值与“可能永久损坏”，写入 `known_failures`（不被未定项抹去）；峰值在推荐上限 28 V 与绝对最大 30 V 之间 → FAIL（`severity:"recommended_exceeded"`，未超绝对最大但不保证正常工作）；未给峰值/纹波 → 子项 UNDETERMINED 且 `participates_in_verdict:false`，仅说明直流筛查范围，不凭空制造瞬态值。直流推荐范围 `input_voltage_range` 与绝对最大额定分开记录。
+- **B 3.00 A 是额定边界（纠正 V0.2.1 解释）**：额定连续输出电流改按 **≤ 额定值** 判定：2.99 A 余 0.01 A PASS；3.00 A 余 0 PASS 并提示“已达额定上限，零余量，热设计待验证”（不标为超出芯片能力）；3.01 A FAIL。`continuous_output_current_limit.comparator` 改为 `less_or_equal`；芯片库 `iout_continuous_a.notes`、`design/README.md`、边界测试与随机比较规则同步更新；高侧峰值/低侧谷值限流判据未改。
+- **C 部分覆盖保留已知输出耐压风险**：`_feedback_output_bounds` 增加 `intersects_guarantee_range` 与 `point_max_v`。输入范围包含 12 V 但未完全覆盖（如 9–16 V）：按 12 V 点最坏组合源端上界 5.135330 V 核对；耐压 ≤ 该上界 → `output_voltage_rating` FAIL（注明“最坏组合风险，不代表实物必然出现此电压”，不扣走线压降），另加 `output_voltage_rating_coverage` UNDETERMINED 表示其余范围未定 → 模块/整体混合 UNDETERMINED、rc2、mixed=true、`known_failures` 含 `output_voltage_rating`；耐压 > 该上界 → 只标 UNDETERMINED（局部点通过不等于全范围保证）。完全不含 12 V（15–16 V）仍仅参考外推、无已知失败；缺分压数据仍标称初筛。
+- **D 介质识别否定/冲突**：`_classify_dielectric` 改规范化词元匹配（不再子串命中）：`non-ceramic` / `nonceramic` / `not ceramic` / `non ceramic` / `ceramic-free` / `ceramic free` / `without ceramic` 归为非陶瓷且不作为陶瓷正例；`unknown`/`unspecified`/`unconfirmed`/`n/a`、陶瓷与非陶瓷冲突（`X7R/electrolytic`、`ceramic or electrolytic`、`X7R (non-ceramic)`）、否定非陶瓷（`not electrolytic`）→ None（未定）；保留 X7R/MLCC/陶瓷正例与电解/钽/薄膜负例；陶瓷去耦 >10 µF 仍属参考建议，不混同额定超限。
+
+### 测试变更
+
+- `tests/test_v02_1.py` 由 31 项增至 38 项：新增 `TestInputPeakVsAbsoluteMax`（5 项：显式 31 V 硬性失败且仅查反馈、纹波推算 30.2 V、显式峰值优先、29 V 推荐超限、未给峰值不制造且不参与判定）与 `TestDielectricClassification`（2 项：词表正/负/否定/冲突/unknown + 集成语义）；更新 3 处旧预期：3.00 A 由 FAIL 改 PASS 零余量边界（`test_boundary_3p00_pass_zero_margin`）、9–16 V 5.05 V 输出耐压由纯未定改“12 V 点风险 FAIL + coverage 未定 → 混合 rc2”、芯片库 notes 断言由“严格小于”改“不超过/零余量”；随机连续电流比较改 `≤`。
+- `tests/test_v02.py` 52 项未改。
+
+> 逐项旧/新预期、依据页与四组验证详见桌面 `19-V0.2.2补修与自测报告.md`。
+
+### K01（未处理）
+
+仍单列待办；本轮未改 `collect/kicad2geo.py`、未动旧快照。
+
 ## 1. 在哪里
 
 | 项 | 值 |
@@ -218,7 +249,7 @@ KiCad 焊盘形状/方向采集丢失（`collect/kicad2geo.py` 的 `add_pad` 把
 | 项目根 | `../eda-power-agent` |
 | 赛事目录 | `../contest\报名立项文案.md`（v3，**内容已落后于实现**，见 §6） |
 | GitHub | https://github.com/lch-creat/eda-power-agent （MIT） |
-| 本地 / 远程 | **41 个提交，31 个未推**（`origin/main` 停在 `7a1969a`；含 V0.1.1 全部提交、V0.2 的 `ba232e8`/`948bef3`/`7543300`/`01be6d2`/`ee6e42c`、V0.2.1 的 `6504347`/`382f982` 与本文件收尾提交） |
+| 本地 / 远程 | **44 个提交，34 个未推**（`origin/main` 停在 `7a1969a`；含 V0.1.1 全部提交、V0.2 的 `ba232e8`/`948bef3`/`7543300`/`01be6d2`/`ee6e42c`、V0.2.1 的 `6504347`/`382f982`/`97d1cbb`、V0.2.2 的 `df35a4e`/`352fe41` 与本文件收尾提交） |
 | 比赛 | 嘉立创 EDA AI 生态热身赛 · AI Agent 赛道 |
 | 周期 | 2026-12-03 ~ 2027-02-12 |
 | 依赖 | Python 3.8+ 无第三方库；改板路径需 嘉立创EDA 专业版 ≥ 4.1.123 + `lceda-pro` CLI |
@@ -234,7 +265,7 @@ KiCad 焊盘形状/方向采集丢失（`collect/kicad2geo.py` 的 `add_pad` 把
 | **实体化**：每个网络 → 段级实体表 + 板上按档位着色 + 每段可悬停查 + 吃压降最多的 8 段可点定位 | `verify/entity.py`、`verify/overlay.py --entity`、`cases/case1-555-lipo/entity.html` |
 | **写路径**：在 EDA 里真实改板 → DRC 复检 → 可完整回退 | `act/`，`cases/case1-555-lipo/LIVE-EDIT-LOG.md` |
 | 五块板跑通 | case1/2 自有、case3 盲跑陌生板、case4/5 两块开源板换格式换工具链 |
-| Buck 计算与核验（V0.2 + V0.2.1 补修） | `verify/buck.py` + `design/chips/tps54302.json`：反馈分压/走线预算/CCM 包络/电容核对；额定持续电流、工作电压节点、推荐值与额定分离、混合状态、外推证据等级（见 §0.7/§0.8） |
+| Buck 计算与核验（V0.2 + V0.2.1/0.2.2 补修） | `verify/buck.py` + `design/chips/tps54302.json`：反馈分压/走线预算/CCM 包络/电容核对；额定持续电流（≤ 额定边界）、输入峰值绝对最大、工作电压节点/部分覆盖、推荐值与额定分离、混合状态、外推证据等级、介质词表（见 §0.7/§0.8/§0.9） |
 | 踩坑记录 21 条（含复现代价） | `docs/pitfalls.md` |
 
 ### 关键实测数字（都可复现）
@@ -279,7 +310,7 @@ tests/test_v01.py      V0.1.1 仓库回归（unittest，45 项：A 输入/状态
                        D 历史口径与 chain 校验、V0.1.1 B/C/D 新增边界）
 tests/test_widen.js    Node 内存模拟 EDA 写操作（27 项，含 lost/wrongNet/noWidth/partial/拆分/原地修改）
 tests/test_v02.py      V0.2 Buck 计算引擎回归（unittest，52 项：纯函数、设计流程、状态组合、输入校验、CLI）
-tests/test_v02_1.py    V0.2.1 补修回归（unittest，31 项：额定持续电流、电容节点/推荐值、混合状态、外推证据、随机变参数）
+tests/test_v02_1.py    V0.2.1/V0.2.2 补修回归（unittest，38 项：额定持续电流 ≤ 边界、输入峰值绝对最大、电容节点/推荐值/部分覆盖、介质词表、混合状态、外推证据、随机变参数）
 
 design/                V0.2 芯片参数库与示例（与 verify/buck.py 计算代码分离）
   chips/tps54302.json  TI TPS54302 参数库（SLVSDG6C；min/typ/max、页码、测试条件、应用推荐与推荐表）
@@ -324,22 +355,24 @@ cases/                 五个案例（详见各目录 RUN-LOG / expected）
 ```bash
 cd eda-power-agent
 
-# 0. V0.2.1 验收（Buck 计算与核验；不连 EDA、不调模型）
+# 0. V0.2.2 验收（Buck 计算与核验；不连 EDA、不调模型）
 python verify/buck.py design/examples/tps54302_5v_feedback_12v.json      # PASS, rc0：5.000440 V；4.866011~5.135330 V；下限余量 +16.011 mV
 python verify/buck.py design/examples/tps54302_5v_feedback_tol1pct.json  # FAIL, rc1：4.789568~5.217508 V，两侧余量 −60.432 / −67.508 mV
-python verify/buck.py design/examples/tps54302_5v_reference.json         # UNDETERMINED, rc2（混合）：反馈 9–16V 外 VFB、A 单开 DCM、电容缺有效容量/介质，含参考建议 FAIL 项
+python verify/buck.py design/examples/tps54302_5v_reference.json         # UNDETERMINED, rc2（混合）：反馈 9–16V 部分覆盖 VFB、A 单开 DCM、电容缺有效容量/介质，含参考建议 FAIL 项
 python verify/buck.py design/examples/tps54302_5v_ccm_point.json         # PASS, rc0：ΔIL 1.481681 / 峰值 2.740841 / 谷值 1.259159 A
 python verify/buck.py --point --vin 16 --vout 5 --l 8e-6 --fs 290e3 --iout 2   # 单点公式模式
+python "%USERPROFILE%/Desktop/嘉立创-AI工具开发热身赛/18-check.py" .
+#   预期: Review: 0，退出 0
 python "%USERPROFILE%/Desktop/嘉立创-AI工具开发热身赛/16-buck-checks.py" .
-#   预期: Review: 0（原 5），退出 0；100 组分压 / 100 组 CCM 仍 OK
-python -m unittest tests.test_v02 tests.test_v02_1                       # 52 + 31 项 OK
+#   预期: Review: 0，退出 0；100 组分压 / 100 组 CCM 仍 OK
+python -m unittest tests.test_v02 tests.test_v02_1                       # 52 + 38 项 OK
 
 # 0b. V0.1.1 验收（不连 EDA、不写工程）
 python "%USERPROFILE%/Desktop/嘉立创-AI工具开发热身赛/audit_checks.py" .
 #   预期: 11 项全 PASS，退出 0
 python "%USERPROFILE%/Desktop/嘉立创-AI工具开发热身赛/11-extra_checks.py" .
 #   预期: 15 项全 PASS，Issues: 0，退出 0
-python -m unittest discover -s tests -v          # 128 项 OK（V0.1/V0.1.1 45 + V0.2 52 + V0.2.1 31）
+python -m unittest discover -s tests -v          # 135 项 OK（V0.1/V0.1.1 45 + V0.2 52 + V0.2.1/0.2.2 38）
 node tests/test_widen.js                         # 27 项通过
 
 # A. 核心结论：三项检查（case1，1 A 锂电，四网各 1 A 试载）
@@ -400,12 +433,13 @@ lceda-pro session close --session <id> --destroy        # 必须，否则泄漏�
 
 ## 7. 待办（按阻断程度）
 
-1. **等待技术负责人独立复核 V0.2.1**（16 号单 A–E 补修；复核前不要进入 V0.3）
+1. **等待技术负责人独立复核 V0.2.2**（18 号单 A–D 定向补修；复核通过后转原理图阶段，之前不启动 V0.3 绘图）
 2. **K01（独立缺陷，待单独排期）**：KiCad 焊盘形状/方向采集丢失（见 §0.7）。独立修 `collect/kicad2geo.py`
    的形状/角度采集，新导出存独立样例、旧快照不动，禁止用交换宽高做生产补丁；不得混入 Buck 计算模块
-3. **推 31 个提交**（需要用户点头；`git push origin main`；不自行推送）
-4. V0.2/V0.2.1 已知限制：DCM、瞬态、展频调制、温度/老化降额未建模；电容只核对耐压与有效容量（BOOT/ΔVIN/纹波电流/ESR/环路未核对）；
-   VFB 仅 12 V 条件；输入峰值未给出时耐压仅直流初筛；额定持续电流只覆盖持续负载之和，不保证温升/热设计；
+3. **推 34 个提交**（需要用户点头；`git push origin main`；不自行推送）
+4. V0.2/V0.2.1/0.2.2 已知限制：DCM、瞬态、展频调制、温度/老化降额未建模；电容只核对耐压与有效容量（BOOT/ΔVIN/纹波电流/ESR/环路未核对）；
+   VFB 仅 12 V 条件（9–16 V 等部分覆盖时只保留 12 V 点证据，其余未定）；输入峰值未给出时仅直流筛查，不推测瞬态尖峰；
+   额定持续电流按 ≤ 额定值判定（3.00 A 为零余量边界），不保证温升/热设计；
    示例中无源器件额定值为数学测试输入，不是选型结论
 5. V0.1.1 未验证项：真实 `act/widen.js` 写板仍未执行（沙箱限制，仅内存模拟 + 外部 15 项）；
    `SUSPECT_SHORT` 仍为导出几何告警（V0.1.1 修复焊盘 bbox 顺序后 pad–pad 重叠全部报出，
