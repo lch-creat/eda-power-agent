@@ -12,10 +12,19 @@
     A  铜截面 (mil^2) = 线宽(mil) * 铜厚(mil); 1oz = 1.378 mil
     k  外层 0.048, 内层 0.024
 
-退出码: 0 全部达标, 1 存在超标, 2 输入错误
+输入校验: 未知网络、NaN/inf、负电流、非正铜厚/温升目标、空值都报
+  `ERROR [编号] 字段：原因` + `建议：...` 并退出 2（不计算、不打印 PASS）。
+  0 A 明示为无负载，正常参与输出。
+
+退出码: 0 全部达标, 1 存在超目标段, 2 输入错误 / 证据不足
 """
-import json
 import sys
+
+from verr import (
+    InputError, MultiInputError, print_input_errors, print_undetermined,
+    load_json_file, finite_number, positive, parse_current_spec, parse_currents,
+    check_net_has_tracks, E_ARG_VALUE, E_DT, E_OZ, E_NO_CURRENT,
+)
 
 K_OUTER = 0.048
 K_INNER = 0.024
@@ -52,58 +61,80 @@ def dc_resistance(length_mil, width_mil, oz=1.0):
     return SHEET_MOHM_PER_SQ / oz * (length_mil / width_mil)
 
 
+def parse_command_line(argv):
+    """解析命令行，返回 (geo_path, [(net, raw)], dt_raw, oz_raw, inner)。"""
+    path = argv[1]
+    specs = []
+    dt_raw, oz_raw, inner = "10", "1", False
+    i = 2
+    while i < len(argv):
+        a = argv[i]
+        if a == "--current":
+            if i + 1 >= len(argv):
+                raise InputError(E_ARG_VALUE, "--current", "参数后面缺少 网络=电流",
+                                 "示例：--current VBUS=1.0")
+            specs.append(parse_current_spec(argv[i + 1]))
+            i += 2
+        elif a == "--dt":
+            if i + 1 >= len(argv):
+                raise InputError(E_ARG_VALUE, "--dt", "参数后面缺少温升目标(°C)", "示例：--dt 10")
+            dt_raw = argv[i + 1]
+            i += 2
+        elif a == "--oz":
+            if i + 1 >= len(argv):
+                raise InputError(E_ARG_VALUE, "--oz", "参数后面缺少铜厚(oz)", "示例：--oz 1")
+            oz_raw = argv[i + 1]
+            i += 2
+        elif a == "--inner":
+            inner = True
+            i += 1
+        else:
+            raise InputError(E_ARG_VALUE, "argv", f"未知参数：{a}",
+                             "可用参数：--current 网络=电流 / --dt / --oz / --inner。")
+    return path, specs, dt_raw, oz_raw, inner
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__)
         return 2
-    path = argv[1]
-    currents = {}
-    dt = 10.0
-    oz = 1.0
-    k = K_OUTER
-    label = "outer"
-    i = 2
-    while i < len(argv):
-        a = argv[i]
-        if a == "--current" and i + 1 < len(argv):
-            net, _, val = argv[i + 1].partition("=")
-            if not _:
-                print(f"bad --current: {argv[i + 1]}", file=sys.stderr)
-                return 2
-            currents[net] = float(val)
-            i += 2
-        elif a == "--dt" and i + 1 < len(argv):
-            dt = float(argv[i + 1]); i += 2
-        elif a == "--oz" and i + 1 < len(argv):
-            oz = float(argv[i + 1]); i += 2
-        elif a == "--inner":
-            k = K_INNER; label = "inner"; i += 1
-        else:
-            print(f"unknown arg: {a}", file=sys.stderr)
+    try:
+        geo_path, specs, dt_raw, oz_raw, inner = parse_command_line(argv)
+        dt = positive(dt_raw, "--dt", E_DT, "温升目标(°C)")
+        oz = positive(oz_raw, "--oz", E_OZ, "铜厚(oz)")
+        geo = load_json_file(geo_path, "geo")
+        currents = parse_currents(specs, geo)
+        if not currents:
+            raise InputError(E_NO_CURRENT, "--current", "没有给任何电流",
+                             "示例：--current VBUS=1.0，或在案例目录放 case.json 由 report.py 注入。")
+        # 网络存在但没有任何走线（仅铺铜 / 仅焊盘过孔 / 空网）→ 证据不足，不按 0 段放过
+        unds = []
+        for net in sorted(currents):
+            u = check_net_has_tracks(geo, net, f"--current {net}")
+            if u:
+                unds.append(u)
+        if unds:
+            print_undetermined(unds)
             return 2
-
-    with open(path, encoding="utf-8") as f:
-        geo = json.load(f)
-    tracks = geo.get("tracks", [])
-    if not tracks:
-        print("no tracks in geo file", file=sys.stderr)
+    except InputError as e:
+        print_input_errors(e)
         return 2
 
-    if not currents:
-        print("warning: no --current given, nothing to check", file=sys.stderr)
-        return 2
+    k = K_INNER if inner else K_OUTER
+    label = "inner" if inner else "outer"
+    tracks = geo.get("tracks") or []
 
     print(f"IPC-2221 {label} layer, oz={oz:g}, dT_target={dt:g}C")
     print(f"{'net':<10}{'segs':>6}{'min_w':>9}{'need':>9}{'max_dT':>9}{'fail':>7}")
     print("-" * 50)
 
     total_fail = 0
+    zero_load = []
     details = []
     for net, cur in sorted(currents.items()):
         segs = [t for t in tracks if t.get("net") == net]
-        if not segs:
-            print(f"{net:<10}{'-':>6}{'no such net':>25}")
-            continue
+        if cur == 0:
+            zero_load.append(net)
         need = required_width_mil(cur, dt, oz, k)
         widths = [t["w"] for t in segs]
         dts = [rise_c(cur, w, oz, k) for w in widths]
@@ -117,6 +148,8 @@ def main(argv):
             )
 
     print()
+    if zero_load:
+        print(f"无负载网络（0 A，仅列几何，不判载流）：{'、'.join(zero_load)}")
     if total_fail:
         print(f"FAIL: {total_fail} segment(s) narrower than required")
         for d in details:
@@ -124,6 +157,9 @@ def main(argv):
         if total_fail > len(details):
             print(f"  ... {total_fail - len(details)} more")
         return 1
+    if len(zero_load) == len(currents):
+        print("无负载: 给定网络电流均为 0 A，仅列几何，未判载流是否达标（0 A 表示无负载）")
+        return 0
     print("PASS: all checked nets within target")
     return 0
 

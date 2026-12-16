@@ -32,9 +32,15 @@ chain.json 形如:
 
 判定档位（本脚本自定，不是 IPC 原文）
 ------------------------------------
-    dT <= 10 C   PASS        IPC-2221 载流表常用的设计温升目标
-    10 < dT <= 20 MARGINAL   超设计目标但未超基材长期可靠性余量
-    dT > 20 C    FAIL        FR-4 长期温升经验上限区间
+    dT <= dt目标        PASS       默认 10 °C（IPC-2221 载流表常用目标）
+    dt目标 < dT <= 2倍  MARGINAL   超过设计目标（保留风险分级标签）
+    dT > 2倍            FAIL
+    **MARGINAL 与 FAIL 都算「超过设计目标」，汇总同样退出 1。**
+    没有电流的链路走「上限反查」模式，只报该铜最多能过多少安，不判 PASS/FAIL；
+    反查成功不代表合格，只要结果含反查链路，汇总就退出 2。
+
+本脚本是「给定路径试载」：路径和电流都由调用者给定，2 条 GND 路径只是各自按
+给定电流估算，**不能据此判断真实 GND 分流**；它也不做并联分流求解。
 
 已知限制
 --------
@@ -43,7 +49,9 @@ chain.json 形如:
     * 取最短路径；等长多路径时最坏情况可能更差
     * 电流由调用者给定，本脚本不推算
 
-退出码: 0 全部 PASS/MARGINAL, 1 存在 FAIL, 2 输入错误
+退出码: 0 全部为给定电流链路且均 PASS（≤dt目标）,
+        1 给定电流链路完成但存在超过目标的链路（MARGINAL/FAIL）,
+        2 输入错误、存在未能判定的链路，或含仅做上限反查（未判合格）的链路
 """
 import heapq
 import json
@@ -53,6 +61,10 @@ import sys
 import ampacity
 import geom
 import netlist as nlmod
+from verr import (
+    InputError, print_input_errors, finite_number, positive, net_names,
+    E_ARG, E_ARG_VALUE, E_DT, E_NEG_CURRENT, E_NETLIST, E_NUMBER, E_OZ, E_UNKNOWN_NET,
+)
 
 R = lambda v: round(v, 1)
 
@@ -269,6 +281,71 @@ def fmt(r, dt_target):
     return "\n".join(lines)
 
 
+def parse_stage_spec(spec, where):
+    """解析 `[name|]net:from>to[:current]`；格式不对抛 InputError。"""
+    if not isinstance(spec, str) or not spec.strip():
+        raise InputError(E_ARG, where, f"stage 不能为空：{spec!r}",
+                         '格式：[名称|]网络:起点.引脚>终点.引脚[:电流]，例 GND:U5.6>J1.A1B12:1.0')
+    name = None
+    body = spec
+    if "|" in body:
+        name, body = body.split("|", 1)
+    if ":" not in body or ">" not in body:
+        raise InputError(E_ARG, where, f"stage 格式错误：{spec!r}",
+                         '格式：[名称|]网络:起点.引脚>终点.引脚[:电流]，例 GND:U5.6>J1.A1B12:1.0')
+    net, _, rest = body.partition(":")
+    src, _, tail = rest.partition(">")
+    dst, has_cur, cur_raw = tail.partition(":")
+    if not net.strip() or not src.strip() or not dst.strip():
+        raise InputError(E_ARG, where, f"stage 缺少网络或起点/终点：{spec!r}",
+                         '格式：[名称|]网络:起点.引脚>终点.引脚[:电流]')
+    st = {"name": name, "net": net.strip(), "from": src.strip(), "to": dst.strip()}
+    if has_cur:
+        if not cur_raw.strip():
+            raise InputError(E_ARG, f"{where} 电流", f"电流为空值：{spec!r}",
+                             "省略末尾冒号表示上限反查；给定电流请写数值，例 :1.0")
+        v = finite_number(cur_raw.strip(), f"{where} 电流", "电流为非负有限数（A）")
+        if v < 0:
+            raise InputError(E_NEG_CURRENT, f"{where} 电流", f"电流为负：{v:g} A",
+                             "电流取非负值；方向由 from→to 表达。")
+        st["current"] = v
+    else:
+        st["limit"] = True     # 省略电流 = 反查这条铜的载流上限
+    return st
+
+
+def parse_chain_file(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        raise InputError(E_NETLIST, "--chain", f"链路文件不存在：{path}", "检查 --chain 路径。")
+    except (json.JSONDecodeError, OSError) as e:
+        raise InputError(E_NETLIST, "--chain", f"链路文件无法解析：{path}（{e}）", "确认是合法 JSON。")
+    raw = data.get("stages") if isinstance(data, dict) else None
+    if not isinstance(raw, list) or not raw:
+        raise InputError(E_NETLIST, "--chain", f"链路文件没有 stages 数组：{path}",
+                         "形如 {\"stages\":[{\"net\":\"VBUS\",\"from\":\"J1.A4B9\",\"to\":\"U3.4\",\"current\":1.0}]}。")
+    stages = []
+    for k, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise InputError(E_NETLIST, f"--chain stages[{k}]", "每一项必须是对象", "检查 chain.json 结构。")
+        for key in ("net", "from", "to"):
+            if not item.get(key):
+                raise InputError(E_NETLIST, f"--chain stages[{k}].{key}", "缺少必填字段", "检查 chain.json 结构。")
+        st = {"name": item.get("name"), "net": str(item["net"]), "from": str(item["from"]), "to": str(item["to"])}
+        if item.get("current") is None:
+            st["limit"] = True
+        else:
+            v = finite_number(item["current"], f"--chain stages[{k}].current", "电流为非负有限数（A）")
+            if v < 0:
+                raise InputError(E_NEG_CURRENT, f"--chain stages[{k}].current",
+                                 f"电流为负：{v:g} A", "电流取非负值；方向由 from→to 表达。")
+            st["current"] = v
+        stages.append(st)
+    return stages
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__)
@@ -279,50 +356,55 @@ def main(argv):
     stages = []
     dt_target, oz, bands = 10.0, 1.0, (10.0, 20.0)
     i = 2
-    while i < len(argv):
-        a = argv[i]
-        if a == "--netlist" and i + 1 < len(argv):
-            nl_path = argv[i + 1]; i += 2
-        elif a == "--chain" and i + 1 < len(argv):
-            chain_path = argv[i + 1]; i += 2
-        elif a == "--stage" and i + 1 < len(argv):
-            spec = argv[i + 1]
-            name = None
-            if "|" in spec:
-                name, spec = spec.split("|", 1)
-            # 末尾的 ":1.0" 是电流；没有这一段就是上限反查模式
-            head_tail = spec.rsplit(":", 1)
-            if len(head_tail) == 2:
-                try:
-                    float(head_tail[1]); body, cur = head_tail[0], head_tail[1]
-                except ValueError:
-                    body, cur = spec, ""
+    try:
+        while i < len(argv):
+            a = argv[i]
+            if a == "--netlist":
+                if i + 1 >= len(argv):
+                    raise InputError(E_ARG_VALUE, "--netlist", "参数后面缺少网表文件路径", "示例：--netlist x.net")
+                nl_path = argv[i + 1]; i += 2
+            elif a == "--chain":
+                if i + 1 >= len(argv):
+                    raise InputError(E_ARG_VALUE, "--chain", "参数后面缺少链路文件路径", "示例：--chain chain.json")
+                chain_path = argv[i + 1]; i += 2
+            elif a == "--stage":
+                if i + 1 >= len(argv):
+                    raise InputError(E_ARG_VALUE, "--stage", "参数后面缺少 stage 描述",
+                                     '格式：[名称|]网络:起点.引脚>终点.引脚[:电流]')
+                stages.append(parse_stage_spec(argv[i + 1], f"--stage[{len(stages)}]"))
+                i += 2
+            elif a == "--dt":
+                if i + 1 >= len(argv):
+                    raise InputError(E_ARG_VALUE, "--dt", "参数后面缺少温升目标(°C)", "示例：--dt 10")
+                dt_target = positive(argv[i + 1], "--dt", E_DT, "温升目标(°C)")
+                bands = (dt_target, 2 * dt_target); i += 2
+            elif a == "--oz":
+                if i + 1 >= len(argv):
+                    raise InputError(E_ARG_VALUE, "--oz", "参数后面缺少铜厚(oz)", "示例：--oz 1")
+                oz = positive(argv[i + 1], "--oz", E_OZ, "铜厚(oz)"); i += 2
             else:
-                body, cur = spec, ""
-            net, _, ends = body.partition(":")
-            f, _, t = ends.partition(">")
-            st = {"name": name, "net": net, "from": f, "to": t}
-            if cur.strip():
-                st["current"] = float(cur)
-            else:
-                st["limit"] = True     # 省略电流 = 反查这条铜的载流上限
-            stages.append(st)
-            i += 2
-        elif a == "--dt" and i + 1 < len(argv):
-            dt_target = float(argv[i + 1]); bands = (dt_target, 2 * dt_target); i += 2
-        elif a == "--oz" and i + 1 < len(argv):
-            oz = float(argv[i + 1]); i += 2
-        else:
-            print(f"unknown arg: {a}", file=sys.stderr)
-            return 2
-    if chain_path:
-        with open(chain_path, encoding="utf-8") as f:
-            stages.extend(json.load(f).get("stages", []))
-    if not stages:
-        print("no stage given", file=sys.stderr)
+                raise InputError(E_ARG_VALUE, "argv", f"未知参数：{a}",
+                                 "可用参数：--stage / --chain / --netlist / --dt / --oz。")
+        if chain_path:
+            stages.extend(parse_chain_file(chain_path))
+        if not stages:
+            raise InputError(E_ARG_VALUE, "--stage", "没有给任何 stage（也没有 --chain）",
+                             "用 --stage 或 --chain 指定至少一条路径。")
+
+        geo = geom.load(geo_path)
+        names = net_names(geo)
+        for k, s in enumerate(stages):
+            if s["net"] not in names:
+                raise InputError(E_UNKNOWN_NET, f"stage[{k}].net",
+                                 f"未知网络 {s['net']!r}（geo 中不存在该网络）",
+                                 "检查网络名大小写，或核对 chain.json 里的 net 字段。")
+    except InputError as e:
+        print_input_errors(e)
+        return 2
+    except FileNotFoundError:
+        print_input_errors(InputError(E_NETLIST, "geo", f"文件不存在：{geo_path}", "检查 geo 路径。"))
         return 2
 
-    geo = geom.load(geo_path)
     comps = {c["d"]: c for c in geo.get("comps", [])}
 
     if nl_path is None:
@@ -332,7 +414,14 @@ def main(argv):
             nl_path = guess
 
     if nl_path:
-        nl = nlmod.parse(nl_path)
+        try:
+            nl = nlmod.parse(nl_path)
+        except FileNotFoundError:
+            print_input_errors(InputError(E_NETLIST, "--netlist", f"网表不存在：{nl_path}", "检查 --netlist 路径。"))
+            return 2
+        except OSError as e:
+            print_input_errors(InputError(E_NETLIST, "--netlist", f"网表无法读取：{nl_path}（{e}）", "检查文件权限。"))
+            return 2
         for s in stages:
             for side in ("from", "to"):
                 d, _, pin = s[side].partition(".")
@@ -341,20 +430,41 @@ def main(argv):
                     print(f'  注意: 网表里 {d}.{pin} 属于 {want}，链路声明的是 {s["net"]}',
                           file=sys.stderr)
 
-    print(f"分支级载流审计  oz={oz:g}  dT 目标 {dt_target:g}C"
+    print(f"分支级载流审计（给定路径试载，电流由调用者给定，不代表真实分流）"
+          f"  oz={oz:g}  dT 目标 {dt_target:g}C"
           f"  （PASS<= {bands[0]:g} / MARGINAL<= {bands[1]:g} / FAIL> {bands[1]:g}）")
     print("-" * 64)
-    bad = 0
+    results = []
     for s in stages:
         r = audit(geo, comps, s, dt_target, oz, bands)
         print(fmt(r, dt_target))
         print()
-        if not r["ok"] or r["verdict"] == "FAIL":
-            bad += 1
+        results.append(r)
+
+    bad = [r for r in results if not r["ok"]]
+    over = [r for r in results if r["ok"] and r.get("verdict") in ("MARGINAL", "FAIL")]
+    marg = [r for r in over if r["verdict"] == "MARGINAL"]
+    fail = [r for r in over if r["verdict"] == "FAIL"]
+    limit_only = [r for r in results if r["ok"] and r.get("limit_mode")]
     if bad:
-        print(f"FAIL: {bad} 条链路判定不通过")
+        if over:
+            print(f"已知超目标 {len(over)} 条（MARGINAL {len(marg)} / FAIL {len(fail)}），仍存在未能判定的链路 {len(bad)} 条")
+        print(f"UNDETERMINED: {len(bad)} 条链路未能判定（引脚未定位 / 引脚不在网络 / 铜面断路上无法追踪）")
+        return 2
+    if limit_only:
+        if over:
+            print(f"OVER: {len(over)} 条给定电流链路超过目标 ΔT={dt_target:g}°C"
+                  f"（MARGINAL {len(marg)} / FAIL {len(fail)}）；以上为给定路径试载结果，不代表真实 GND 分流")
+        print(f"UNDETERMINED: {len(limit_only)} 条链路仅完成载流上限反查，未在给定电流下判定是否合格"
+              f"（反查成功不代表合格，汇总不能判为通过）")
+        return 2
+    if over:
+        print(f"OVER: {len(over)}/{len(stages)} 条链路超过目标 ΔT={dt_target:g}°C"
+              f"（MARGINAL {len(marg)} / FAIL {len(fail)}）；"
+              f"以上为给定路径试载结果，不代表真实 GND 分流")
         return 1
-    print("PASS: 所有链路判定通过")
+    print(f"PASS: {len(stages)} 条给定路径试载均在目标 ΔT={dt_target:g}°C 内"
+          f"（电流为调用者假设，不代表真实分流）")
     return 0
 
 
