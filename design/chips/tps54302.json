@@ -137,6 +137,23 @@
         "6.3.2 (p.9-10)：峰值电感电流低于 500 mA (typ) 时进入脉冲跳跃，开关节点呈 DCM 特性，CCM 模型不适用。",
         "本库只用该典型值作轻载提示。"
       ]
+    },
+    "iout_continuous_a": {
+      "symbol": "IOUT",
+      "name": "Rated continuous output current",
+      "unit": "A",
+      "value": 3.0,
+      "section": "6.1 Overview (p.8); 1 Features (p.1); 7.2.2 Table 7-1 Design Parameters (p.14)",
+      "page": 8,
+      "test_conditions": {
+        "text": "6.1 Overview p.8: continuous output currents up to 3A；1 Features p.1: Integrated 85mΩ and 40mΩ MOSFETs for 3A, continuous output current；Table 7-1 p.14: Output current 3A（8V to 28V input, 5V output reference design）"
+      },
+      "notes": [
+        "3 A 是芯片额定连续输出电流（continuous output current rating）；与 5.5 节高侧峰值限流 I(LIM_HS)、低侧谷值限流 I(LIM_LS) 是分开的三类约束，保护限流阈值不能替代连续输出电流额定。",
+        "适用说明：按单个工况内负载持续电流之和核对，必须严格小于 3 A（等于 3 A 也不作为达标）；不同工况中互斥的负载不相加。",
+        "低于 3 A 只表示未超出芯片连续输出电流额定，不代表已通过温升、散热或热设计核查；手册未给随温度/散热条件分级的降额曲线。",
+        "纯数学函数（如 ccm_point / inductor_envelope）不受该额定值限制，允许超额定试算。"
+      ]
     }
   },
   "application_recommendations": {
@@ -144,12 +161,17 @@
       "section": "7.2.3.1 Input Capacitor Selection (p.15)",
       "page": 15,
       "ceramic_min_farad": 1.0e-5,
+      "comparator": "gt",
+      "requires_ceramic": true,
       "statement": "TI recommends a ceramic capacitor over 10uF for the decoupling capacitor.",
       "notes": [
-        "电容电压额定值必须大于最大输入电压（p.15 原文 must be greater than the maximum input voltage）。",
-        "实际最大电压为 VINmax + ΔVIN/2（p.15）；本计算器未自动算 ΔVIN，按 VINmax 核对耐压并提示该纹波余量。",
+        "原厂建议为陶瓷去耦“over 10uF”：有效容量须严格大于 10 µF（等于 10 µF 不满足）；只统计已确认陶瓷介质的去耦电容，其他介质（电解/钽/薄膜等）储能电容不等同于该陶瓷去耦建议。",
+        "未声明介质（dielectric）时不能确认达到陶瓷建议，该项只能未定。",
+        "电容电压额定值必须大于最大输入电压（p.15 原文 must be greater than the maximum input voltage）；手册给出实际最大电压为 VINmax + ΔVIN/2（p.15）。",
+        "本引擎在给定 spec.input.delta_vin_pp_v（峰峰纹波）时取 VINmax + ΔVIN/2，在给定 spec.input.vin_peak_v（实际峰值）时直接采用且不重复叠加；两者都未给时只做直流 VINmax 初筛并注明峰值未验证。",
         "附加 0.1uF 高频滤波电容为可选项（p.15）。",
-        "手册参考设计 (Figure 7-1) 使用 C1 10uF + C2 0.1uF，旁路电容额定 35V（p.14-15）。"
+        "手册参考设计 (Figure 7-1) 使用 C1 10uF + C2 0.1uF，旁路电容额定 35V（p.14-15）。",
+        "本建议属于原厂参考建议（reference_recommendation），不满足不等同于器件额定超限或电路失效。"
       ]
     },
     "bootstrap": {
@@ -180,7 +202,8 @@
     "output_table": {
       "section": "7.2.3.5.3 Table 7-2 Recommended Component Values (p.18)",
       "page": 18,
-      "conditions": "手册 7.2 典型应用（8V to 28V Input, 5V Output）/ Table 7-2 表头；为推荐起点，不是器件规格保证。",
+      "category": "reference_recommendation",
+      "conditions": "手册 7.2 典型应用（8V to 28V Input, 5V Output）/ Table 7-2 表头；为典型推荐起点，不是器件规格保证，也不是硬性器件额定上限。",
       "unit": {"vout": "V", "inductance_h": "H", "cout_f": "F", "r_top_ohm": "ohm", "r_bottom_ohm": "ohm", "c_feedforward_f": "F"},
       "rows": [
         {"vout_v": 1.8, "inductance_h": 4.7e-6, "cout_f": 66e-6, "r_top_ohm": 100000.0, "r_bottom_ohm": 49900.0, "c_feedforward_f": 33e-12},
@@ -191,7 +214,8 @@
       ],
       "notes": [
         "Table 7-2 在提取文本中最后一列表头印刷为 C8 (pF)，正文与对应公式使用 C6（前馈电容）；本库字段名按功能记为 c_feedforward_f。",
-        "Table 7-2 只覆盖 1.8/2.5/3.3/5/12 V；其他输出电压无原厂表列值，不推定。"
+        "Table 7-2 只覆盖 1.8/2.5/3.3/5/12 V；其他输出电压无原厂表列值，不推定。",
+        "使用说明：按输出电容有效容量对照 Table 7-2 可作为项目筛查策略（source=Table 7-2 p.18），不满足推荐起点不等同于器件额定超限，也不能据此直接声称电路失效；完整设计需按 7.2.3.5.2 Eq 11–13 与实测确认。"
       ]
     }
   },

@@ -55,6 +55,11 @@ def load_example(path):
         return json.load(f)
 
 
+def read_json(path):
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
 def base_design():
     """基准设计：VIN 12–12 V、两路负载、±0.1% 分压、只请求 feedback。"""
     return {
@@ -437,8 +442,10 @@ class TestDesignFlow(unittest.TestCase):
         r = buck.analyze_file(REF)
         self.assertEqual(r["status"], "UNDETERMINED")
         self.assertEqual(r["exit_code"], 2)
-        self.assertFalse(r["mixed"])
-        self.assertFalse(r["known_fail"])
+        # V0.2.1：输入 10 µF 标称不满足严格大于 10 µF 的陶瓷去耦建议（FAIL），
+        # 与其它未定项并存 → 混合（UNDETERMINED、退出 2、mixed=True、已知 FAIL 保留）
+        self.assertTrue(r["mixed"])
+        self.assertTrue(r["known_fail"])
         # 反馈：数值在窗口内（12 V 条件点数值），但 9–16 V 未覆盖 → 未定
         fb = r["checks"]["feedback"]
         self.assertEqual(fb["status"], "UNDETERMINED")
@@ -462,16 +469,20 @@ class TestDesignFlow(unittest.TestCase):
         self.assertAlmostEqual(both["il_peak_max_a"], 2.7408405172413794, delta=1e-9)
         self.assertAlmostEqual(both["il_valley_min_a"], 1.2591594827586206, delta=1e-9)
         self.assertAlmostEqual(both["il_valley_max_a"], 2.0 - 0.36310820624546114 / 2.0, delta=1e-9)
-        # 电容：耐压过；有效容量缺数据 → 未定
+        # 电容：输入耐压（ΔVIN=0.4 Vpp → 16.2 V 上界）通过；输入 10 µF 不满足陶瓷去耦 >10 µF；
+        # 输出耐压因 9–16 V 未覆盖 VFB=12 V 条件只做标称初筛 → 未定；输出有效容量缺数据 → 未定
         cap = r["checks"]["capacitors"]
         self.assertEqual(cap["status"], "UNDETERMINED")
         cacheck = {it["id"]: it["status"] for it in cap["items"]}
         self.assertEqual(cacheck, {
             "input_voltage_rating": "PASS",
-            "input_effective_capacitance": "UNDETERMINED",
-            "output_voltage_rating": "PASS",
+            "input_effective_capacitance": "FAIL",
+            "output_voltage_rating": "UNDETERMINED",
             "output_recommended_capacitance": "UNDETERMINED",
         })
+        self.assertTrue(cap["mixed"])
+        self.assertIn("recommendation_failures", r)
+        self.assertTrue(any("input_effective_capacitance" in x for x in r["recommendation_failures"]))
         fields = [m["field"] for m in r["missing_data"]]
         self.assertIn("passives.input_capacitors[0].effective_capacitance_f", fields)
         self.assertIn("passives.output_capacitors[0].effective_capacitance_f", fields)
@@ -494,7 +505,7 @@ class TestDesignFlow(unittest.TestCase):
             p = run_cli(["--point", "--vin", "16", "--vout", "5", "--l", "8e-6",
                          "--fs", "290e3", "--iout", "2", "--json", out, "--quiet"])
             self.assertEqual(p.returncode, 0, p.stderr)
-            j = json.load(open(out, encoding="utf-8"))
+            j = read_json(out)
             self.assertTrue(j["applicable"])
             res = j["result"]
             self.assertAlmostEqual(res["delta_il_a"], 1.4816810344827587, delta=1e-9)
@@ -643,12 +654,22 @@ class TestInductorChecks(unittest.TestCase):
 
 
 class TestCapacitors(unittest.TestCase):
-    def _cap_design(self, in_caps, out_caps, vout=5.0, input_v=(9.0, 16.0)):
+    def _std_res(self):
+        return {"r_top": {"value_ohm": 73900.0, "tolerance": 0.001},
+                "r_bottom": {"value_ohm": 10000.0, "tolerance": 0.001}}
+
+    def _cap_design(self, in_caps, out_caps, vout=5.0, input_v=(9.0, 16.0),
+                    resistors=None, delta_vin_pp_v=None):
         d = base_design()
-        d["spec"]["input"] = {"v_min": input_v[0], "v_max": input_v[1]}
+        inp = {"v_min": input_v[0], "v_max": input_v[1]}
+        if delta_vin_pp_v is not None:
+            inp["delta_vin_pp_v"] = delta_vin_pp_v
+        d["spec"]["input"] = inp
         d["spec"]["output"]["v_nominal"] = vout
         d["spec"]["checks"] = ["capacitors"]
         d["passives"] = {"input_capacitors": in_caps, "output_capacitors": out_caps}
+        if resistors is not None:
+            d["passives"]["resistors"] = resistors
         return d
 
     def test_missing_caps_undetermined(self):
@@ -660,9 +681,11 @@ class TestCapacitors(unittest.TestCase):
 
     def test_rating_equal_or_lower_fails(self):
         # 耐压必须“大于”最大输入电压 / 输出电压：等于也 FAIL
-        in_caps = [{"capacitance_f": 2.2e-5, "voltage_rating_v": 16.0, "effective_capacitance_f": 1.5e-5}]
+        # V0.2.1：输入去耦建议要求确认陶瓷介质，故显式声明 dielectric=ceramic
+        in_caps = [{"capacitance_f": 2.2e-5, "voltage_rating_v": 16.0, "effective_capacitance_f": 1.5e-5,
+                    "dielectric": "ceramic"}]
         out_caps = [{"capacitance_f": 2.2e-5, "voltage_rating_v": 5.0, "count": 2,
-                     "effective_capacitance_f": 2.2e-5}]
+                     "effective_capacitance_f": 2.2e-5, "dielectric": "ceramic"}]
         r = analyze(self._cap_design(in_caps, out_caps))
         cap = r["checks"]["capacitors"]
         self.assertEqual(find_item(cap["items"], "input_voltage_rating")["status"], "FAIL")
@@ -673,10 +696,13 @@ class TestCapacitors(unittest.TestCase):
 
     def test_effective_capacitance_insufficient_fails(self):
         # 标称够但有效容量不足：输入 6 µF < 10 µF；输出 2×15 µF = 30 µF < 44 µF
-        in_caps = [{"capacitance_f": 1.0e-5, "voltage_rating_v": 35.0, "effective_capacitance_f": 6.0e-6}]
+        # V0.2.1：给定 12 V 覆盖 VFB 条件并提供分压电阻与 ΔVIN=0.4 Vpp，使耐压项均可确定
+        in_caps = [{"capacitance_f": 1.0e-5, "voltage_rating_v": 35.0, "effective_capacitance_f": 6.0e-6,
+                    "dielectric": "ceramic"}]
         out_caps = [{"capacitance_f": 2.2e-5, "voltage_rating_v": 25.0, "count": 2,
-                     "effective_capacitance_f": 1.5e-5}]
-        r = analyze(self._cap_design(in_caps, out_caps))
+                     "effective_capacitance_f": 1.5e-5, "dielectric": "ceramic"}]
+        r = analyze(self._cap_design(in_caps, out_caps, input_v=(12.0, 12.0),
+                                     resistors=self._std_res(), delta_vin_pp_v=0.4))
         cap = r["checks"]["capacitors"]
         it_in = find_item(cap["items"], "input_effective_capacitance")
         it_out = find_item(cap["items"], "output_recommended_capacitance")
@@ -687,13 +713,17 @@ class TestCapacitors(unittest.TestCase):
         self.assertAlmostEqual(it_out["limit_f"], 4.4e-5, delta=1e-15)
         self.assertIn("µF", it_in["note"])
         self.assertEqual(cap["status"], "FAIL")
+        self.assertEqual(it_in["limit_kind"], "reference_recommendation")
+        self.assertEqual(it_out["limit_kind"], "reference_recommendation")
 
     def test_effective_capacitance_sufficient_passes(self):
+        # V0.2.1：陶瓷介质需显式确认；12 V 覆盖 VFB 条件 + 分压电阻 + ΔVIN=0.4 Vpp
         in_caps = [{"capacitance_f": 1.0e-5, "voltage_rating_v": 35.0, "count": 2,
-                    "effective_capacitance_f": 6.0e-6}]  # 有效合计 12 µF >= 10 µF
+                    "effective_capacitance_f": 6.0e-6, "dielectric": "ceramic"}]  # 有效合计 12 µF > 10 µF
         out_caps = [{"capacitance_f": 2.2e-5, "voltage_rating_v": 25.0, "count": 2,
-                     "effective_capacitance_f": 2.2e-5}]  # 有效合计 44 µF >= 44 µF
-        r = analyze(self._cap_design(in_caps, out_caps))
+                     "effective_capacitance_f": 2.2e-5, "dielectric": "ceramic"}]  # 有效合计 44 µF ≥ 44 µF
+        r = analyze(self._cap_design(in_caps, out_caps, input_v=(12.0, 12.0),
+                                     resistors=self._std_res(), delta_vin_pp_v=0.4))
         cap = r["checks"]["capacitors"]
         self.assertEqual(cap["status"], "PASS")
         self.assertEqual(find_item(cap["items"], "input_effective_capacitance")["status"], "PASS")
@@ -718,9 +748,13 @@ class TestCapacitors(unittest.TestCase):
 
     def test_output_value_not_in_table_undetermined(self):
         # 4.2 V 输出不在手册 Table 7-2（1.8/2.5/3.3/5/12 V）→ 推荐 COUT 未定，不推定
-        in_caps = [{"capacitance_f": 1.0e-5, "voltage_rating_v": 35.0, "effective_capacitance_f": 1.0e-5}]
-        out_caps = [{"capacitance_f": 4.7e-5, "voltage_rating_v": 25.0, "effective_capacitance_f": 4.7e-5}]
-        r = analyze(self._cap_design(in_caps, out_caps, vout=4.2))
+        # V0.2.1：输入改 22 µF/15 µF 陶瓷（> 10 µF），并给 12 V 覆盖、分压电阻与 ΔVIN 使其余项可确定
+        in_caps = [{"capacitance_f": 2.2e-5, "voltage_rating_v": 35.0, "effective_capacitance_f": 1.5e-5,
+                    "dielectric": "ceramic"}]
+        out_caps = [{"capacitance_f": 4.7e-5, "voltage_rating_v": 25.0, "effective_capacitance_f": 4.7e-5,
+                     "dielectric": "ceramic"}]
+        r = analyze(self._cap_design(in_caps, out_caps, vout=4.2, input_v=(12.0, 12.0),
+                                     resistors=self._std_res(), delta_vin_pp_v=0.4))
         cap = r["checks"]["capacitors"]
         self.assertEqual(find_item(cap["items"], "input_effective_capacitance")["status"], "PASS")
         self.assertEqual(find_item(cap["items"], "output_voltage_rating")["status"], "PASS")
@@ -734,20 +768,21 @@ class TestCapacitors(unittest.TestCase):
 class TestOperatingConditions(unittest.TestCase):
     def test_input_beyond_recommended_range_fails(self):
         # 29 V：超过推荐上限 28 V（未超过绝对最大 30 V）
+        # V0.2.1：输出电容耐压需 VFB 条件覆盖才能确定，29 V 输入下电容项只能未定；
+        # 为单验“源端工况 FAIL 且纯 FAIL 退出 1”，改用可确定的 inductor 检查项
         d = base_design()
         d["spec"]["input"] = {"v_min": 29.0, "v_max": 29.0}
-        d["passives"] = {"input_capacitors": [{"capacitance_f": 1.0e-5, "voltage_rating_v": 35.0,
-                                               "effective_capacitance_f": 1.0e-5}],
-                         "output_capacitors": [{"capacitance_f": 2.2e-5, "voltage_rating_v": 25.0,
-                                                "count": 2, "effective_capacitance_f": 2.2e-5}]}
-        d["spec"]["checks"] = ["capacitors"]
+        d["spec"]["checks"] = ["inductor"]
+        d["passives"] = {"inductor": {"value_h": 1.0e-5, "tolerance": 0.2,
+                                      "saturation_current_a": 4.5, "temp_rise_current_a": 4.2}}
+        d["cases"] = [{"id": "both", "loads": ["A", "B"]}]
         r = analyze(d)
         op = r["checks"]["operating_conditions"]
         self.assertEqual(op["status"], "FAIL")
         self.assertEqual(find_item(op["items"], "input_voltage_range")["status"], "FAIL")
         self.assertIn("推荐工作条件", find_item(op["items"], "input_voltage_range")["note"])
         self.assertNotIn("绝对最大", find_item(op["items"], "input_voltage_range")["note"])
-        self.assertEqual(r["checks"]["capacitors"]["status"], "PASS")
+        self.assertEqual(r["checks"]["inductor"]["status"], "PASS")
         self.assertEqual(r["status"], "FAIL")
         self.assertEqual(r["exit_code"], 1)
 
@@ -942,7 +977,7 @@ class TestCli(unittest.TestCase):
             self.assertIn("下限余量 +16.011 mV", p.stdout)
             self.assertIn("上限余量 +14.670 mV", p.stdout)
             self.assertIn("PASS（退出码 0）", p.stdout)
-            j = json.load(open(out, encoding="utf-8"))
+            j = read_json(out)
             self.assertEqual(j["schema"], "voltreach.buck.result.v1")
             self.assertEqual(j["status"], "PASS")
             self.assertEqual(j["exit_code"], 0)
@@ -967,9 +1002,9 @@ class TestCli(unittest.TestCase):
             p = run_cli(["design/examples/tps54302_5v_reference.json", "--json", out, "--quiet"])
             self.assertEqual(p.returncode, 2)
             self.assertEqual(p.stdout.strip(), "")
-            j = json.load(open(out, encoding="utf-8"))
+            j = read_json(out)
             self.assertEqual(j["status"], "UNDETERMINED")
-            self.assertFalse(j["mixed"])
+            self.assertTrue(j["mixed"])
             self.assertEqual([c["sustained_current_a"] for c in j["cases"]], [0.5, 1.5, 2.0])
             self.assertEqual(j["checks"]["inductor"]["cases"][0]["status"], "NOT_APPLICABLE")
 
@@ -987,7 +1022,7 @@ class TestCli(unittest.TestCase):
             self.assertIn("ERROR [B06]", p.stderr)
             self.assertIn("passives.inductor.value_h", p.stderr)
             self.assertIn("建议：", p.stderr)
-            j = json.load(open(out, encoding="utf-8"))
+            j = read_json(out)
             self.assertEqual(j["status"], "ERROR")
             self.assertEqual(j["exit_code"], 2)
             self.assertEqual(j["errors"][0]["code"], "B06")
@@ -1087,7 +1122,8 @@ class TestChipLibraryAndGuards(unittest.TestCase):
         self.assertEqual(cm.exception.errors[0]["code"], "B09")
 
     def test_engine_has_no_hardcoded_answers_or_chip_numbers(self):
-        src = open(os.path.join(VERIFY, "buck.py"), encoding="utf-8").read()
+        with open(os.path.join(VERIFY, "buck.py"), encoding="utf-8") as f:
+            src = f.read()
         for literal in ("0.581", "0.596", "0.611", "73900", "290000", "510000", "4.866", "5.135",
                         "1.481", "2.740", "1.259", "TPS54302", "54302", "SLVSDG6C"):
             self.assertNotIn(literal, src, f"verify/buck.py 不应硬编码 {literal!r}")

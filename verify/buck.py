@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""VoltReach Buck 电源专业计算与核验引擎（V0.2）。
+"""VoltReach Buck 电源专业计算与核验引擎（V0.2.1）。
 
 定位
 ----
@@ -12,7 +12,18 @@
   （schema = voltreach.buck.chip.v1），本文件不含任何具体芯片的数值常数。
 * 内部统一 SI 单位：V / A / ohm / F / H / Hz。
 * 判定只用数据手册的 MIN/MAX（保证限值）；TYP 只用于标称或提示，不当保证。
-  手册只在 VIN = 12 V 条件下给出的限值（如 VFB），不得外推为全输入范围保证。
+  手册只在 VIN = 12 V 条件下给出的限值（如 VFB），不得外推为全输入范围保证：
+  输入范围完全不含测试条件点时，外推数值只作风险提示，不计入已证实 FAIL。
+* V0.2.1 判定要点：
+  - 持续输出电流按每个工况求和，与芯片额定连续输出电流分开核对（不等于保护限流阈值）；
+    额定值核对采用“严格小于”口径；缺该参数时未定，不默认合格；低于额定不代表通过温升/热设计。
+  - 电容工作电压用正确节点：输出电容在反馈条件覆盖时采用可证实的源端最高电压上界；
+    输入电容区分直流 VINmax 与含纹波峰值（VINmax + ΔVIN/2，或已给实际峰值不重复叠加），
+    纹波未知时只做直流初筛并注明完整峰值未验证。
+  - 原厂建议值（陶瓷去耦 > 10 µF、Table 7-2 推荐起点）与器件额定超限分开标注
+    （limit_kind = reference_recommendation / device_rating），等号按原厂文本口径处理。
+  - 同一检查模块内 FAIL 与未定项并存时，模块与整体均为 UNDETERMINED、退出 2、mixed=true，
+    同时保留已知 FAIL 证据；仅统计请求范围内的必需项（可选说明/未给数据的走线测量不参与）。
 * 输入 JSON 拆成五段：spec（用户规格）、chip（芯片数据引用）、passives（无源器件）、
   cases（工况）、sources（来源）。
 
@@ -55,7 +66,7 @@ SCHEMA_CHIP = "voltreach.buck.chip.v1"
 SCHEMA_RESULT = "voltreach.buck.result.v1"
 SCHEMA_POINT = "voltreach.buck.ccm_point.v1"
 ENGINE_NAME = "verify/buck.py"
-ENGINE_VERSION = "0.2.0"
+ENGINE_VERSION = "0.2.1"
 
 ALL_CHECKS = ("feedback", "inductor", "capacitors")
 PASS = "PASS"
@@ -489,6 +500,41 @@ def validate_chip(data, field="chip.library"):
                 if v is not None and (not _is_number(v) or not math.isfinite(float(v))):
                     errs.add(E_CHIP, f"{field}.parameters.pulse_skip_peak_threshold_a.{k}",
                              f"必须为有限数值或 null，实际 {v!r}", "修正参数库；手册未给时写 null。")
+    # 额定连续输出电流（可选：缺该字段时加载不报错，但判定必须未定、不得默认合格）
+    iout_p = params.get("iout_continuous_a")
+    if iout_p is not None:
+        if not isinstance(iout_p, dict):
+            errs.add(E_CHIP, f"{field}.parameters.iout_continuous_a", "必须是对象",
+                     "包含 value / unit / section / notes 的额定连续输出电流条目。")
+        else:
+            val = iout_p.get("value")
+            if val is None or isinstance(val, bool) or not _is_number(val) or not math.isfinite(float(val)) or float(val) <= 0:
+                errs.add(E_CHIP, f"{field}.parameters.iout_continuous_a.value",
+                         f"额定连续输出电流必须是有限正数，实际 {val!r}", "按数据手册填写额定值。")
+            if iout_p.get("unit") != "A":
+                errs.add(E_CHIP, f"{field}.parameters.iout_continuous_a.unit",
+                         f"单位必须为 \"A\"（内部统一 SI），实际 {iout_p.get('unit')!r}", "填 \"A\"。")
+            notes = iout_p.get("notes")
+            if not (isinstance(notes, list) and notes and all(isinstance(x, str) and x.strip() for x in notes)):
+                errs.add(E_CHIP, f"{field}.parameters.iout_continuous_a.notes",
+                         "必须提供非空的适用说明 notes（字符串数组）", "写明额定值的适用范围与口径。")
+            sec = iout_p.get("section")
+            if not (isinstance(sec, str) and sec.strip()):
+                errs.add(E_CHIP, f"{field}.parameters.iout_continuous_a.section",
+                         "必须提供来源章节 section", "写明手册章节与页码。")
+    # 应用建议条目（若存在）：比较口径与介质条件仅允许文档化的取值
+    recs = data.get("application_recommendations")
+    if isinstance(recs, dict):
+        dec = recs.get("input_decoupling")
+        if isinstance(dec, dict):
+            comp = dec.get("comparator")
+            if comp is not None and comp not in ("gt", "ge"):
+                errs.add(E_CHIP, f"{field}.application_recommendations.input_decoupling.comparator",
+                         f"comparator 只允许 \"gt\" 或 \"ge\"，实际 {comp!r}", "按原厂措辞 over 写 \"gt\"。")
+            rc = dec.get("requires_ceramic")
+            if rc is not None and not isinstance(rc, bool):
+                errs.add(E_CHIP, f"{field}.application_recommendations.input_decoupling.requires_ceramic",
+                         f"requires_ceramic 必须是布尔值，实际 {rc!r}", "修正参数库。")
     errs.raise_if_any()
     return data
 
@@ -545,6 +591,8 @@ def _validate_design(design, base_dir=None):
         errs.raise_if_any()
     inp = spec_in.get("input")
     vin_min = vin_max = None
+    delta_vin_pp = None
+    vin_peak_v = None
     if not isinstance(inp, dict):
         errs.add(E_SHAPE, "spec.input", "缺少输入电压范围对象 {v_min, v_max}",
                  "例如 {\"v_min\": 9, \"v_max\": 16}。")
@@ -554,6 +602,14 @@ def _validate_design(design, base_dir=None):
         if vin_min is not None and vin_max is not None and vin_min > vin_max:
             errs.add(E_RANGE, "spec.input", f"输入电压区间颠倒：v_min {vin_min} > v_max {vin_max}",
                      "交换或修正 v_min / v_max。")
+        delta_vin_pp = _num(errs, inp, "delta_vin_pp_v", "spec.input.delta_vin_pp_v",
+                            kind="nonneg", required=False)
+        vin_peak_v = _num(errs, inp, "vin_peak_v", "spec.input.vin_peak_v",
+                          kind="positive", required=False)
+        if vin_peak_v is not None and vin_max is not None and vin_peak_v < vin_max - 1e-12:
+            errs.add(E_RANGE, "spec.input.vin_peak_v",
+                     f"实际输入峰值 {vin_peak_v} V 不能低于直流上限 v_max {vin_max} V",
+                     "实际峰值应 >= v_max；若只想给纹波请改用 delta_vin_pp_v。")
     vout = None
     outp = spec_in.get("output")
     if outp is not None:
@@ -722,9 +778,15 @@ def _validate_design(design, base_dir=None):
             part = cap.get("part")
             if part is not None and not isinstance(part, str):
                 errs.add(E_SHAPE, f + ".part", "part 必须是字符串", "修正类型。")
+            dielectric = cap.get("dielectric")
+            if dielectric is not None and (not isinstance(dielectric, str) or not dielectric.strip()):
+                errs.add(E_SHAPE, f + ".dielectric",
+                         "dielectric 若提供必须是非空字符串（如 ceramic / X7R / electrolytic）",
+                         "删除该字段或填写介质类型；未确认介质时如实省略。")
             out.append({"index": j, "part": part, "capacitance_f": cval, "tolerance": ctol,
                         "voltage_rating_v": vrat, "count": count, "effective_capacitance_f": eff,
-                        "esr_ohm": esr, "ripple_current_rating_a": ripple})
+                        "esr_ohm": esr, "ripple_current_rating_a": ripple,
+                        "dielectric": dielectric})
         return out
 
     input_caps = read_caps("input_capacitors")
@@ -806,7 +868,8 @@ def _validate_design(design, base_dir=None):
     return {
         "design_meta": meta or {},
         "spec": {
-            "input": {"v_min": vin_min, "v_max": vin_max},
+            "input": {"v_min": vin_min, "v_max": vin_max,
+                      "delta_vin_pp_v": delta_vin_pp, "vin_peak_v": vin_peak_v},
             "output": {"v_nominal": vout},
             "loads": loads,
             "trace": {"drop_v": drop, "note": trace_note},
@@ -824,20 +887,33 @@ def _validate_design(design, base_dir=None):
 # ---------------------------------------------------------------------------
 # 检查项
 # ---------------------------------------------------------------------------
-def _combine(statuses):
-    """合并子项状态：FAIL > UNDETERMINED > 部分 NOT_APPLICABLE(→UNDETERMINED) > 全 NOT_APPLICABLE > PASS。"""
+def _verdict(statuses):
+    """把一组子项状态汇总为 (status, mixed)，口径与 V0.1.1 report.py 一致。
+
+    - 仅 FAIL（没有未定/不适用）→ FAIL
+    - FAIL 与未定/不适用并存 → UNDETERMINED（mixed=True），已知 FAIL 证据保留在明细中
+    - 无 FAIL 但有未定/不适用 → UNDETERMINED（全为 NOT_APPLICABLE 时为 NOT_APPLICABLE）
+    - 全部 PASS → PASS
+    """
     ss = list(statuses)
     if not ss:
-        return UNDETERMINED
-    if any(s == FAIL for s in ss):
-        return FAIL
-    if any(s == UNDETERMINED for s in ss):
-        return UNDETERMINED
-    if all(s == NOT_APPLICABLE for s in ss):
-        return NOT_APPLICABLE
-    if any(s == NOT_APPLICABLE for s in ss):
-        return UNDETERMINED
-    return PASS
+        return UNDETERMINED, False
+    fails = [s for s in ss if s == FAIL]
+    und = [s for s in ss if s in (UNDETERMINED, NOT_APPLICABLE)]
+    if fails and und:
+        return UNDETERMINED, True
+    if fails:
+        return FAIL, False
+    if und:
+        if all(s == NOT_APPLICABLE for s in ss):
+            return NOT_APPLICABLE, False
+        return UNDETERMINED, False
+    return PASS, False
+
+
+def _combine(statuses):
+    """合并子项状态（单状态返回）；FAIL+未定的混合由 _verdict 归入 UNDETERMINED。"""
+    return _verdict(statuses)[0]
 
 
 def _check_operating(ctx):
@@ -848,6 +924,7 @@ def _check_operating(ctx):
     vout = spec["output"]["v_nominal"]
     vr = params["vin_recommended"]
     items = []
+    missing = []
     ok = (vin["v_min"] >= vr["min"]) and (vin["v_max"] <= vr["max"])
     if ok:
         items.append({
@@ -855,6 +932,7 @@ def _check_operating(ctx):
             "value": {"v_min": vin["v_min"], "v_max": vin["v_max"]}, "unit": "V",
             "limit": {"min": vr["min"], "max": vr["max"]},
             "source": {"section": vr.get("section"), "page": vr.get("page")},
+            "limit_kind": "device_rating",
             "note": f"输入范围在推荐工作条件 {vr['min']}–{vr['max']} V 内。",
         })
     else:
@@ -875,6 +953,7 @@ def _check_operating(ctx):
             "value": {"v_min": vin["v_min"], "v_max": vin["v_max"]}, "unit": "V",
             "limit": {"min": vr["min"], "max": vr["max"]},
             "source": {"section": vr.get("section"), "page": vr.get("page")},
+            "limit_kind": "device_rating",
             "note": note,
         })
     if vout is not None:
@@ -882,12 +961,60 @@ def _check_operating(ctx):
         items.append({
             "id": "topology_headroom", "status": PASS if head_ok else FAIL,
             "value_v": {"vin_min": vin["v_min"], "vout_nominal": vout},
+            "limit_kind": "device_rating",
             "note": (f"输入下限 {vin['v_min']} V > 输出标称 {vout} V：Buck 降压拓扑有占空比余量。"
                      if head_ok else
                      f"输入下限 {vin['v_min']} V 不高于输出标称 {vout} V：Buck 为降压拓扑，"
                      "无法在全输入范围维持稳压（压差/100% 占空比区未建模）。"),
         })
-    return {"status": _combine([it["status"] for it in items]), "items": items}
+
+    # ---- 额定连续输出电流（与高/低侧保护限流阈值分开核对）----
+    p_cur = params.get("iout_continuous_a")
+    rated = p_cur.get("value") if isinstance(p_cur, dict) else None
+    if not _is_number(rated) or not math.isfinite(float(rated)) or float(rated) <= 0:
+        missing.append("chip.parameters.iout_continuous_a.value")
+        items.append({
+            "id": "continuous_output_current", "status": UNDETERMINED,
+            "value_a": None, "limit_a": None, "margin_a": None, "unit": "A",
+            "limit_kind": "device_rating",
+            "note": ("芯片参数库缺少额定连续输出电流（parameters.iout_continuous_a.value）或该值无效："
+                     "无法核对持续负载电流，按未定处理（缺资料不默认合格）。"),
+        })
+    else:
+        rated = float(rated)
+        loads_by_id = {l["id"]: l for l in spec["loads"]}
+        src = {"section": p_cur.get("section"), "page": p_cur.get("page")}
+        for cs in ctx["cases"]:
+            lds = [loads_by_id[x] for x in cs["loads"]]
+            sustained = sum(l["current_a"] for l in lds)
+            ok_c = sustained < rated
+            margin = rated - sustained
+            items.append({
+                "id": "continuous_output_current", "case_id": cs["id"],
+                "loads": list(cs["loads"]),
+                "status": PASS if ok_c else FAIL,
+                "value_a": sustained, "limit_a": rated, "margin_a": margin, "unit": "A",
+                "source": src, "limit_kind": "device_rating",
+                "note": (
+                    f"工况 {cs['id']}（负载 {'+'.join(cs['loads'])}）持续电流合计 {sustained:.6f} A "
+                    + (f"< 额定连续输出电流 {rated} A。"
+                       if ok_c else
+                       f"达到或超过额定连续输出电流 {rated} A：超出芯片持续输出能力。")
+                    + "判定口径为严格小于（等于额定值也不作为达标）；按单个工况求和，"
+                    "不同工况中互斥的负载不相加；低于额定值不代表已通过温升/热设计核查；"
+                    "高侧峰值限流与低侧谷值限流（I(LIM_HS)/I(LIM_LS)）另见电感与电流检查，不替代本项。"
+                ),
+            })
+    status, mixed = _verdict([it["status"] for it in items])
+    out = {"status": status, "mixed": mixed, "items": items, "missing_data": missing}
+    if isinstance(p_cur, dict) and _is_number(p_cur.get("value")):
+        out["continuous_output_current_limit"] = {
+            "value_a": float(p_cur["value"]), "unit": p_cur.get("unit"),
+            "section": p_cur.get("section"), "page": p_cur.get("page"),
+            "comparator": "strict_less_than",
+            "note": "额定连续输出电流是独立于保护限流阈值的器件额定能力；按工况持续电流求和核对。",
+        }
+    return out
 
 
 def _check_feedback(ctx, chip):
@@ -927,6 +1054,7 @@ def _check_feedback(ctx, chip):
     if missing:
         base.update({
             "status": UNDETERMINED,
+            "mixed": False,
             "items": [{"id": "feedback_data", "status": UNDETERMINED,
                        "note": "缺少分压电阻数据：" + "、".join(missing)}],
             "note": "缺少分压电阻值或公差，无法计算反馈输出电压范围。",
@@ -934,7 +1062,8 @@ def _check_feedback(ctx, chip):
             "lower_margin_v": None, "upper_margin_v": None,
             "lower_margin_mv": None, "upper_margin_mv": None,
             "per_load": [], "risk": None, "risk_note": "",
-            "vfb_condition_covered": None, "voltage": None, "trace_budget": None,
+            "vfb_condition_covered": None, "vfb_condition_evidence": None,
+            "voltage": None, "trace_budget": None,
         })
         return base
 
@@ -943,25 +1072,47 @@ def _check_feedback(ctx, chip):
     drop = spec["trace"]["drop_v"]
     budget = voltage_budget(fv["min_v"], fv["max_v"], required_min, allowed_max, drop)
     lower, upper = budget["lower_margin_v"], budget["upper_margin_v"]
-    covered = (cov_rng[0] is not None
+    has_range = cov_rng[0] is not None and cov_rng[1] is not None
+    covered = (has_range
                and vin["v_min"] >= cov_rng[0] - 1e-12 and vin["v_max"] <= cov_rng[1] + 1e-12)
+    intersects = (has_range
+                  and not (vin["v_max"] < cov_rng[0] - 1e-12 or vin["v_min"] > cov_rng[1] + 1e-12))
+    extrapolated_only = not intersects
+    trace_neg = drop is not None and budget["remaining_after_trace_v"] < 0
+    negative_present = (lower < 0) or (upper < 0) or trace_neg
     risk = {
         "source_lower_risk": lower < 0,
         "source_upper_risk": upper < 0,
         "both_sides": (lower < 0 and upper < 0),
         "source_error_exceeds_load_window": (lower < 0 or upper < 0),
+        "negative_margin_present": negative_present,
+        "evidence_confirmed": bool(intersects),
+        "extrapolated_only": extrapolated_only,
     }
     per_load = []
     for l in loads:
         lm = fv["min_v"] - l["v_min"]
         um = l["v_max"] - fv["max_v"]
+        if lm >= 0 and um >= 0:
+            pl_status = PASS
+        else:
+            pl_status = FAIL if intersects else UNDETERMINED
         per_load.append({
             "id": l["id"], "required_v_min": l["v_min"], "required_v_max": l["v_max"],
             "lower_margin_v": lm, "upper_margin_v": um,
             "lower_margin_mv": lm * 1000.0, "upper_margin_mv": um * 1000.0,
-            "status": PASS if (lm >= 0 and um >= 0) else FAIL,
+            "status": pl_status,
+            "evidence": "guaranteed_vfb_test_condition" if intersects else "extrapolation_only",
         })
     trace_note = spec["trace"].get("note")
+    if drop is not None:
+        rem = budget["remaining_after_trace_v"]
+        if rem >= 0:
+            trace_status = PASS
+        else:
+            trace_status = FAIL if intersects else UNDETERMINED
+    else:
+        trace_status = UNDETERMINED
     trace_budget = {
         "lower_budget_v": lower, "upper_budget_v": upper,
         "lower_budget_mv": lower * 1000.0, "upper_budget_mv": upper * 1000.0,
@@ -969,8 +1120,7 @@ def _check_feedback(ctx, chip):
         "remaining_after_trace_v": budget["remaining_after_trace_v"],
         "remaining_after_trace_mv": (None if budget["remaining_after_trace_v"] is None
                                      else budget["remaining_after_trace_v"] * 1000.0),
-        "status": (("PASS" if budget["remaining_after_trace_v"] >= 0 else FAIL)
-                   if drop is not None else UNDETERMINED),
+        "status": trace_status,
         "participates_in_verdict": drop is not None,
         "note": ("下限余量（源端最低 − 负载要求下限）即走线压降预算；它已包含 VFB 与分压电阻的全部误差"
                  "（同一误差集合，不重复扣除）。"
@@ -987,69 +1137,141 @@ def _check_feedback(ctx, chip):
             "note": (f"输入范围 {vin['v_min']}–{vin['v_max']} V 在 VFB 保证条件 "
                      f"{cov_rng[0]}–{cov_rng[1]} V 内。"),
         }
+    elif extrapolated_only:
+        cov_item = {
+            "id": "vfb_condition_coverage", "status": UNDETERMINED,
+            "note": (f"VFB 限值 {vfb['min']}/{vfb['typ']}/{vfb['max']} V 的测试条件为 "
+                     f"{tc.get('text', 'VIN = 12V')}（5.5 节 p.{vfb.get('page')}）；"
+                     f"当前输入范围 {vin['v_min']}–{vin['v_max']} V 完全不含该测试条件范围 "
+                     f"{cov_rng[0]}–{cov_rng[1]} V。上述极限数值只是参考外推，不能当作全输入范围的保证限值，"
+                     "也不能据此记为已证实失败；需向原厂确认该输入范围的 VFB 限值，或改用保证条件覆盖本输入的器件。"),
+        }
     else:
         cov_item = {
             "id": "vfb_condition_coverage", "status": UNDETERMINED,
             "note": (f"VFB 限值 {vfb['min']}/{vfb['typ']}/{vfb['max']} V 的测试条件为 "
                      f"{tc.get('text', 'VIN = 12V')}（5.5 节 p.{vfb.get('page')}）；"
-                     f"当前输入范围 {vin['v_min']}–{vin['v_max']} V 未覆盖该条件。"
-                     "上述极限数值只是参考外推，不能当作全输入范围的保证限值；"
-                     "需向原厂确认全输入范围的 VFB 限值，或改用保证条件覆盖本输入的器件。"),
+                     f"当前输入范围 {vin['v_min']}–{vin['v_max']} V 未完全覆盖该条件"
+                     f"（仅 {cov_rng[0]}–{cov_rng[1]} V 区间可作保证证据，其余输入范围仍为未定，需向原厂确认）。"),
         }
     items.append(cov_item)
-    items.append({
-        "id": "lower_margin", "status": PASS if lower >= 0 else FAIL,
-        "value_v": lower, "value_mv": lower * 1000.0,
-        "note": (f"源端最低 {fv['min_v']:.6f} V − 负载要求下限 {required_min} V = {lower * 1000:+.3f} mV。"
-                 + ("" if lower >= 0 else " 源端最低已低于负载要求下限：源端误差超标，加宽 PCB 走线不能解决。")),
-    })
-    items.append({
-        "id": "upper_margin", "status": PASS if upper >= 0 else FAIL,
-        "value_v": upper, "value_mv": upper * 1000.0,
-        "note": (f"允许最高 {allowed_max} V − 源端最高 {fv['max_v']:.6f} V = {upper * 1000:+.3f} mV。"
-                 + ("" if upper >= 0 else " 源端最高已超过负载允许最高值：源端误差超标，"
-                    "需收紧电阻公差、基准误差或调整分压比；加宽走线不能解决。")),
-    })
+    if lower >= 0:
+        items.append({
+            "id": "lower_margin", "status": PASS,
+            "value_v": lower, "value_mv": lower * 1000.0, "limit_kind": "device_rating",
+            "note": (f"源端最低 {fv['min_v']:.6f} V − 负载要求下限 {required_min} V = {lower * 1000:+.3f} mV。"),
+        })
+    elif intersects:
+        items.append({
+            "id": "lower_margin", "status": FAIL,
+            "value_v": lower, "value_mv": lower * 1000.0, "limit_kind": "device_rating",
+            "evidence": "guaranteed_vfb_test_condition",
+            "note": (f"源端最低 {fv['min_v']:.6f} V − 负载要求下限 {required_min} V = {lower * 1000:+.3f} mV。"
+                     " 源端最低已低于负载要求下限：源端误差超标，加宽 PCB 走线不能解决。"),
+        })
+    else:
+        items.append({
+            "id": "lower_margin", "status": UNDETERMINED,
+            "value_v": lower, "value_mv": lower * 1000.0, "limit_kind": "device_rating",
+            "evidence": "extrapolation_only",
+            "note": (f"外推参考（未定、非已证实失败）：按 VFB 测试条件限值外推，源端最低 {fv['min_v']:.6f} V − "
+                     f"负载要求下限 {required_min} V = {lower * 1000:+.3f} mV；当前输入范围 "
+                     f"{vin['v_min']}–{vin['v_max']} V 完全不含 VFB 测试条件范围，保留数值与风险提示，"
+                     "但不作为已证实 FAIL。源端误差超标不能靠加宽 PCB 走线解决。"),
+        })
+    if upper >= 0:
+        items.append({
+            "id": "upper_margin", "status": PASS,
+            "value_v": upper, "value_mv": upper * 1000.0, "limit_kind": "device_rating",
+            "note": (f"允许最高 {allowed_max} V − 源端最高 {fv['max_v']:.6f} V = {upper * 1000:+.3f} mV。"),
+        })
+    elif intersects:
+        items.append({
+            "id": "upper_margin", "status": FAIL,
+            "value_v": upper, "value_mv": upper * 1000.0, "limit_kind": "device_rating",
+            "evidence": "guaranteed_vfb_test_condition",
+            "note": (f"允许最高 {allowed_max} V − 源端最高 {fv['max_v']:.6f} V = {upper * 1000:+.3f} mV。"
+                     " 源端最高已超过负载允许最高值：源端误差超标，需收紧电阻公差、基准误差或调整分压比；"
+                     "加宽走线不能解决。"),
+        })
+    else:
+        items.append({
+            "id": "upper_margin", "status": UNDETERMINED,
+            "value_v": upper, "value_mv": upper * 1000.0, "limit_kind": "device_rating",
+            "evidence": "extrapolation_only",
+            "note": (f"外推参考（未定、非已证实失败）：允许最高 {allowed_max} V − 源端最高 {fv['max_v']:.6f} V = "
+                     f"{upper * 1000:+.3f} mV；当前输入范围 {vin['v_min']}–{vin['v_max']} V 完全不含 VFB 测试条件范围，"
+                     "保留数值与风险提示，但不作为已证实 FAIL。源端误差超标需收紧电阻公差、基准误差或调整分压比；"
+                     "加宽走线不能解决。"),
+        })
     if drop is not None:
         rem = budget["remaining_after_trace_v"]
-        items.append({
-            "id": "trace_budget", "status": PASS if rem >= 0 else FAIL,
-            "value_v": rem, "value_mv": rem * 1000.0,
-            "note": (f"下限预算 {lower * 1000:+.3f} mV − 实际走线压降 {drop * 1000:.3f} mV = "
-                     f"{rem * 1000:+.3f} mV。" + ("" if rem >= 0 else
-                                                  " 源端误差未超窗口，但走线预算不足以覆盖实际压降。")),
-        })
+        if rem >= 0:
+            items.append({
+                "id": "trace_budget", "status": PASS,
+                "value_v": rem, "value_mv": rem * 1000.0, "limit_kind": "device_rating",
+                "note": (f"下限预算 {lower * 1000:+.3f} mV − 实际走线压降 {drop * 1000:.3f} mV = "
+                         f"{rem * 1000:+.3f} mV。"),
+            })
+        elif intersects:
+            items.append({
+                "id": "trace_budget", "status": FAIL,
+                "value_v": rem, "value_mv": rem * 1000.0, "limit_kind": "device_rating",
+                "evidence": "guaranteed_vfb_test_condition",
+                "note": (f"下限预算 {lower * 1000:+.3f} mV − 实际走线压降 {drop * 1000:.3f} mV = "
+                         f"{rem * 1000:+.3f} mV。 源端误差未超窗口，但走线预算不足以覆盖实际压降。"),
+            })
+        else:
+            items.append({
+                "id": "trace_budget", "status": UNDETERMINED,
+                "value_v": rem, "value_mv": rem * 1000.0, "limit_kind": "device_rating",
+                "evidence": "extrapolation_only",
+                "note": (f"外推参考（未定、非已证实失败）：下限预算 {lower * 1000:+.3f} mV − 实际走线压降 "
+                         f"{drop * 1000:.3f} mV = {rem * 1000:+.3f} mV；基于外推的 VFB 条件限值，"
+                         "不作为已证实 FAIL。"),
+            })
     else:
         items.append({
             "id": "trace_budget", "status": UNDETERMINED, "value_v": None, "value_mv": None,
+            "participates_in_verdict": False,
             "note": "未提供实际走线压降，仅报告预算，不参与整体判定。",
         })
-    if (lower < 0) or (upper < 0) or (drop is not None and budget["remaining_after_trace_v"] < 0):
-        status = FAIL
-    elif not covered:
-        status = UNDETERMINED
-    else:
-        status = PASS
+    participating = [it["status"] for it in items if it.get("participates_in_verdict", True)]
+    status, mixed = _verdict(participating)
+    risk_base = ""
     if risk["both_sides"]:
-        risk_note = ("上限与下限两侧均超出：源端误差已超标，不能靠加宽 PCB 走线解决；"
+        risk_base = ("上限与下限两侧均超出：源端误差已超标，不能靠加宽 PCB 走线解决；"
                      "需收紧电阻公差、基准误差或重新选择分压比。")
     elif risk["source_lower_risk"]:
-        risk_note = "下限侧超出：源端最低电压低于负载要求下限，属于源端误差问题，加宽走线不能解决。"
+        risk_base = "下限侧超出：源端最低电压低于负载要求下限，属于源端误差问题，加宽走线不能解决。"
     elif risk["source_upper_risk"]:
-        risk_note = "上限侧超出：源端最高电压高于负载允许最高值，属于源端误差问题，需调整分压比或公差。"
-    elif drop is not None and budget["remaining_after_trace_v"] < 0:
-        risk_note = ("源端误差在负载窗口内，但下限预算不足以覆盖实际走线压降："
+        risk_base = "上限侧超出：源端最高电压高于负载允许最高值，属于源端误差问题，需调整分压比或公差。"
+    elif trace_neg:
+        risk_base = ("源端误差在负载窗口内，但下限预算不足以覆盖实际走线压降："
                      "需降低走线电阻（加宽/缩短/换层）或收紧源端误差。")
+    if negative_present and extrapolated_only:
+        risk_note = ("外推风险提示（输入范围完全不含 VFB 测试条件点；状态未定，不记作已证实失败）："
+                     + risk_base + " 需向原厂确认该输入范围的 VFB 限值，或改用保证条件覆盖本输入的器件。")
+    elif negative_present and intersects and not covered:
+        risk_note = (risk_base + " 注：VFB 测试条件覆盖的 "
+                     f"{cov_rng[0]}–{cov_rng[1]} V 点可独立证明不满足设计保证；"
+                     "输入范围其余未覆盖部分仍为未定，需向原厂确认。")
     else:
-        risk_note = ""
+        risk_note = risk_base
     base.update({
         "status": status,
+        "mixed": mixed,
         "voltage": fv,
         "nominal_v": fv["nominal_v"], "min_v": fv["min_v"], "max_v": fv["max_v"],
         "range_v": [fv["min_v"], fv["max_v"]],
         "lower_margin_v": lower, "upper_margin_v": upper,
         "lower_margin_mv": lower * 1000.0, "upper_margin_mv": upper * 1000.0,
         "vfb_condition_covered": covered,
+        "vfb_condition_evidence": {
+            "guarantee_vin_range_v": [cov_rng[0], cov_rng[1]],
+            "intersects_guarantee_range": bool(intersects),
+            "extrapolated_only": extrapolated_only,
+        },
         "per_load": per_load,
         "risk": risk,
         "risk_note": risk_note,
@@ -1082,7 +1304,7 @@ def _check_inductor(ctx, chip):
     }
     if missing:
         base.update({
-            "status": UNDETERMINED, "cases": [], "inductor": None, "limits": None,
+            "status": UNDETERMINED, "mixed": False, "cases": [], "inductor": None, "limits": None,
             "items": [{"id": "inductor_data", "status": UNDETERMINED,
                        "note": "缺少电感计算所需数据：" + "、".join(missing)}],
             "note": "缺少输出标称或电感值/公差，无法计算。",
@@ -1221,13 +1443,9 @@ def _check_inductor(ctx, chip):
                 ),
             })
         statuses = [it["status"] for it in items]
-        if FAIL in statuses:
-            cstatus = FAIL
-        elif UNDETERMINED in statuses:
-            cstatus = UNDETERMINED
-        else:
-            cstatus = PASS
+        cstatus, cmixed = _verdict(statuses)
         case_out["status"] = cstatus
+        case_out["mixed"] = cmixed
         case_out["items"] = items
         case_out["missing_data"] = [it["id"] for it in items if it.get("missing_data")]
         case_results.append(case_out)
@@ -1240,9 +1458,12 @@ def _check_inductor(ctx, chip):
                     missing_extra.append("passives.inductor.saturation_current_a")
                 elif it["id"] == "inductor_temp_rise":
                     missing_extra.append("passives.inductor.temp_rise_current_a")
+    ind_status, ind_mixed = _verdict([c["status"] for c in case_results])
+    ind_mixed = ind_mixed or any(c.get("mixed") for c in case_results)
     base.update({
         "missing_data": missing + _dedupe(missing_extra),
-        "status": _combine([c["status"] for c in case_results]),
+        "status": ind_status,
+        "mixed": ind_mixed,
         "inductor": {
             "value_h": ind["value_h"], "tolerance": ind["tolerance"],
             "l_min_h": ind["value_h"] * (1.0 - ind["tolerance"]),
@@ -1289,6 +1510,28 @@ def _fmt_khz(hz):
     return f"{hz / 1000.0:.3f} kHz"
 
 
+_CERAMIC_DIELECTRIC_TOKENS = (
+    "ceramic", "mlcc", "x7r", "x5r", "x6s", "x6t", "x7s", "x7t",
+    "x8r", "x8l", "c0g", "cog", "np0", "y5v", "z5u",
+)
+_OTHER_DIELECTRIC_TOKENS = (
+    "electrolytic", "aluminum", "aluminium", "polymer", "tantalum",
+    "film", "polyester", "polypropylene", "mkp", "mkt", "pet", "pp",
+)
+
+
+def _classify_dielectric(dielectric):
+    """把电容介质归类为 'ceramic' / 'other' / None（未声明或无法识别）。"""
+    if not isinstance(dielectric, str) or not dielectric.strip():
+        return None
+    s = dielectric.strip().lower()
+    if any(tok in s for tok in _CERAMIC_DIELECTRIC_TOKENS):
+        return "ceramic"
+    if any(tok in s for tok in _OTHER_DIELECTRIC_TOKENS):
+        return "other"
+    return None
+
+
 def _cap_brief(c):
     return {
         "index": c["index"], "part": c.get("part"),
@@ -1296,7 +1539,99 @@ def _cap_brief(c):
         "voltage_rating_v": c["voltage_rating_v"], "count": c["count"],
         "effective_capacitance_f": c.get("effective_capacitance_f"),
         "esr_ohm": c.get("esr_ohm"), "ripple_current_rating_a": c.get("ripple_current_rating_a"),
+        "dielectric": c.get("dielectric"),
+        "dielectric_class": _classify_dielectric(c.get("dielectric")),
     }
+
+
+def _input_max_voltage(ctx):
+    """输入电容实际最大电压口径（手册 7.2.3.1 p.15：VINmax + ΔVIN/2）。
+
+    返回 dict：
+      basis = "user_peak"（已给实际峰值，不重复叠加纹波）
+            / "vin_max_plus_half_delta"（给定直流 VINmax 与峰峰纹波）
+            / "dc_screening_only"（纹波/峰值未知，仅直流初筛）
+      screening_only: True 表示完整含纹波峰值未验证，不能判 PASS。
+    """
+    inp = ctx["spec"]["input"]
+    vin_max = inp["v_max"]
+    delta = inp.get("delta_vin_pp_v")
+    user_peak = inp.get("vin_peak_v")
+    if user_peak is not None:
+        return {
+            "basis": "user_peak", "screening_only": False,
+            "vin_max_dc_v": vin_max, "delta_vin_pp_v": delta,
+            "vin_peak_v": user_peak, "max_voltage_v": user_peak,
+            "note": ("已提供 spec.input.vin_peak_v（实际输入峰值上界）：直接采用该峰值，"
+                     "不重复叠加 ΔVIN/2。"),
+        }
+    if delta is not None:
+        peak = vin_max + delta / 2.0
+        return {
+            "basis": "vin_max_plus_half_delta", "screening_only": False,
+            "vin_max_dc_v": vin_max, "delta_vin_pp_v": delta,
+            "vin_peak_v": None, "max_voltage_v": peak,
+            "note": ("由直流 VINmax 与峰峰纹波按手册 7.2.3.1 p.15 取 "
+                     "VINmax + ΔVIN/2 作为实际最大输入电压。"),
+        }
+    return {
+        "basis": "dc_screening_only", "screening_only": True,
+        "vin_max_dc_v": vin_max, "delta_vin_pp_v": None,
+        "vin_peak_v": None, "max_voltage_v": vin_max,
+        "note": ("未提供 spec.input.delta_vin_pp_v 或 spec.input.vin_peak_v："
+                 "仅按直流 VINmax 初筛，完整含纹波峰值 VINmax + ΔVIN/2 未验证。"),
+    }
+
+
+def _feedback_output_bounds(ctx, chip):
+    """输出电容耐压所用的源端最高电压上界（反馈分压与 VFB 保证限值）。
+
+    只有输入范围覆盖 VFB 测试条件（guarantee_vin_range_v）且分压数据完整时，
+    usable=True，才能把 max_v 当作可证实的源端最高电压；否则只能按标称电压初筛。
+    输出电容位于本地输出端（源端）口径，不扣除负载走线压降。
+    """
+    spec = ctx["spec"]
+    resistors = ctx["passives"]["resistors"]
+    vfb = chip["parameters"]["vfb"]
+    tc = vfb.get("test_conditions") or {}
+    cov_rng = tc.get("applies_over_vin_range_v") or [None, None]
+    rt = resistors.get("r_top")
+    rb = resistors.get("r_bottom")
+    missing = []
+    if not rt or rt.get("value_ohm") is None:
+        missing.append("passives.resistors.r_top.value_ohm")
+    elif rt.get("tolerance") is None:
+        missing.append("passives.resistors.r_top.tolerance")
+    if not rb or rb.get("value_ohm") is None:
+        missing.append("passives.resistors.r_bottom.value_ohm")
+    elif rb.get("tolerance") is None:
+        missing.append("passives.resistors.r_bottom.tolerance")
+    vin = spec["input"]
+    has_range = cov_rng[0] is not None and cov_rng[1] is not None
+    covered = (has_range
+               and vin["v_min"] >= cov_rng[0] - 1e-12 and vin["v_max"] <= cov_rng[1] + 1e-12)
+    out = {
+        "usable": False, "max_v": None, "min_v": None, "nominal_v": None,
+        "condition_covered": covered, "guarantee_vin_range_v": [cov_rng[0], cov_rng[1]],
+        "missing_data": missing, "reason": None, "note": "",
+    }
+    if missing:
+        out["reason"] = "缺少反馈分压电阻数据：" + "、".join(missing)
+        out["note"] = "无完整反馈分压数据，无法计算可证实的源端最高电压上界。"
+        return out
+    fv = feedback_voltage(vfb["min"], vfb["typ"], vfb["max"],
+                          rt["value_ohm"], rb["value_ohm"], rt["tolerance"], rb["tolerance"])
+    out.update({"min_v": fv["min_v"], "nominal_v": fv["nominal_v"], "max_v": fv["max_v"]})
+    if not covered:
+        out["reason"] = (f"输入范围 {vin['v_min']}–{vin['v_max']} V 未覆盖 VFB 测试条件 "
+                         f"{tc.get('text', 'VIN = 12V')} 的适用范围 {cov_rng[0]}–{cov_rng[1]} V，"
+                         "反馈限值只是外推，不能当作可证实的源端最高电压")
+        out["note"] = out["reason"]
+        return out
+    out["usable"] = True
+    out["note"] = (f"输入范围覆盖 VFB 测试条件，采用反馈分压与 VFB 保证限值算出的源端最高电压上界 "
+                   f"{fv['max_v']:.6f} V（输出电容位于本地输出端，不扣除负载走线压降）。")
+    return out
 
 
 def _check_capacitors(ctx, chip):
@@ -1313,73 +1648,244 @@ def _check_capacitors(ctx, chip):
     def cap_total(caps, key):
         return sum(float(c[key]) * int(c["count"]) for c in caps)
 
-    # ---- 输入电容：耐压 ----
+    # ---- 输入电容：耐压（直流 VINmax 与含纹波峰值分开）----
+    cap_in_info = _input_max_voltage(ctx)
     if not in_caps:
         items.append({"id": "input_voltage_rating", "status": UNDETERMINED,
+                      "limit_kind": "device_rating",
                       "note": "未提供输入电容 passives.input_capacitors。"})
         missing.append("passives.input_capacitors")
     else:
-        bad = [c for c in in_caps if c["voltage_rating_v"] <= vin_max]
         min_rating = min(c["voltage_rating_v"] for c in in_caps)
-        if bad:
-            items.append({
-                "id": "input_voltage_rating", "status": FAIL,
-                "value_v": {"vin_max": vin_max, "min_voltage_rating": min_rating}, "unit": "V",
-                "note": (f"输入电容额定电压必须大于最大输入电压（7.2.3.1 p.15）：最小耐压 {min_rating} V "
-                         f"≤ VINmax {vin_max} V（不满足的条目索引：{[c['index'] for c in bad]}）。"),
-            })
+        vin_max = cap_in_info["vin_max_dc_v"]
+        if cap_in_info["screening_only"]:
+            bad_dc = [c for c in in_caps if c["voltage_rating_v"] <= vin_max]
+            if bad_dc:
+                items.append({
+                    "id": "input_voltage_rating", "status": FAIL,
+                    "limit_kind": "device_rating",
+                    "value_v": {"vin_max_dc": vin_max, "min_voltage_rating": min_rating,
+                                "basis": cap_in_info["basis"]},
+                    "unit": "V",
+                    "note": (f"输入电容额定电压必须大于最大输入电压（7.2.3.1 p.15）：最小耐压 {min_rating} V "
+                             f"≤ VINmax（直流上限）{vin_max} V（不满足的条目索引：{[c['index'] for c in bad_dc]}）；"
+                             "直流上限已不满足，保留为已知欠压额定失败。"
+                             f"另：{cap_in_info['note']}"),
+                })
+            else:
+                items.append({
+                    "id": "input_voltage_rating", "status": UNDETERMINED,
+                    "limit_kind": "device_rating",
+                    "value_v": {"vin_max_dc": vin_max, "min_voltage_rating": min_rating,
+                                "dc_margin_v": min_rating - vin_max, "basis": cap_in_info["basis"]},
+                    "unit": "V",
+                    "note": (f"最小耐压 {min_rating} V > 直流 VINmax {vin_max} V，直流初筛通过；"
+                             "但完整工作电压上界（含输入纹波峰值）未验证，不能判 PASS。"
+                             f"{cap_in_info['note']} 请补充 spec.input.delta_vin_pp_v（峰峰纹波）"
+                             "或 spec.input.vin_peak_v（实际峰值）。"),
+                })
         else:
-            items.append({
-                "id": "input_voltage_rating", "status": PASS,
-                "value_v": {"vin_max": vin_max, "min_voltage_rating": min_rating, "margin_v": min_rating - vin_max},
-                "unit": "V",
-                "note": (f"最小耐压 {min_rating} V > VINmax {vin_max} V；手册 7.2.3.1 (p.15) 要求电容额定电压"
-                         "必须大于最大输入电压。注意：实际最大电压为 VINmax + ΔVIN/2，本引擎未计算 ΔVIN"
-                         "（无输入纹波模型与 ESR 数据），未计入 ΔVIN/2 余量。"),
-            })
+            limit_v = cap_in_info["max_voltage_v"]
+            bad = [c for c in in_caps if c["voltage_rating_v"] <= limit_v]
+            basis_txt = ("实际输入峰值 spec.input.vin_peak_v" if cap_in_info["basis"] == "user_peak"
+                         else "VINmax + ΔVIN/2")
+            basis_note = cap_in_info["note"]
+            extra_detail = ""
+            if cap_in_info["delta_vin_pp_v"] is not None and cap_in_info["basis"] == "vin_max_plus_half_delta":
+                extra_detail = f" = {vin_max} V + {cap_in_info['delta_vin_pp_v'] / 2.0} V"
+            if bad:
+                items.append({
+                    "id": "input_voltage_rating", "status": FAIL,
+                    "limit_kind": "device_rating",
+                    "value_v": {"working_upper_v": limit_v, "vin_max_dc": vin_max,
+                                "min_voltage_rating": min_rating, "basis": cap_in_info["basis"],
+                                "margin_v": min_rating - limit_v},
+                    "unit": "V",
+                    "note": (f"输入电容额定电压必须大于实际最大输入电压（7.2.3.1 p.15）：最小耐压 {min_rating} V "
+                             f"≤ 工作电压上界 {limit_v} V（{basis_txt}{extra_detail}）；"
+                             f"不满足的条目索引：{[c['index'] for c in bad]}。{basis_note}"),
+                })
+            else:
+                items.append({
+                    "id": "input_voltage_rating", "status": PASS,
+                    "limit_kind": "device_rating",
+                    "value_v": {"working_upper_v": limit_v, "vin_max_dc": vin_max,
+                                "min_voltage_rating": min_rating, "basis": cap_in_info["basis"],
+                                "margin_v": min_rating - limit_v},
+                    "unit": "V",
+                    "note": (f"最小耐压 {min_rating} V > 工作电压上界 {limit_v} V（{basis_txt}{extra_detail}）；"
+                             f"手册 7.2.3.1 (p.15) 要求电容额定电压必须大于最大输入电压。{basis_note}"),
+                })
 
-    # ---- 输入电容：有效容量 vs 原厂建议 ----
+    # ---- 输入电容：陶瓷去耦原厂建议（严格大于 10 µF；区分陶瓷与其他介质）----
     rec_in = recs.get("input_decoupling") if isinstance(recs, dict) else None
     min_f = rec_in.get("ceramic_min_farad") if isinstance(rec_in, dict) else None
     if not in_caps:
         items.append({"id": "input_effective_capacitance", "status": UNDETERMINED,
+                      "limit_kind": "reference_recommendation",
                       "note": "未提供输入电容 passives.input_capacitors。"})
     elif not _is_number(min_f) or float(min_f) <= 0:
         items.append({"id": "input_effective_capacitance", "status": UNDETERMINED,
+                      "limit_kind": "reference_recommendation",
                       "note": "芯片参数库缺少 application_recommendations.input_decoupling.ceramic_min_farad。"})
         missing.append("chip.application_recommendations.input_decoupling.ceramic_min_farad")
     else:
         min_f = float(min_f)
-        nominal_total = cap_total(in_caps, "capacitance_f")
-        unknown_eff = [c for c in in_caps if c.get("effective_capacitance_f") is None]
+        comparator = rec_in.get("comparator")
+        if comparator not in ("gt", "ge"):
+            comparator = "gt"
+        strict = comparator == "gt"
+        req_cer = rec_in.get("requires_ceramic")
+        requires_ceramic = True if req_cer is None else bool(req_cer)
+        cmp_txt = ">" if strict else "≥"
+
+        def meets(val):
+            return val > min_f if strict else val >= min_f
+
+        def dcls(c):
+            return _classify_dielectric(c.get("dielectric"))
+
+        ceramic = [c for c in in_caps if dcls(c) == "ceramic"]
+        other = [c for c in in_caps if dcls(c) == "other"]
+        unknown = [c for c in in_caps if dcls(c) is None]
+
+        def nom(cs):
+            return cap_total(cs, "capacitance_f")
+
+        def eff(cs):
+            if any(c.get("effective_capacitance_f") is None for c in cs):
+                return None
+            return cap_total(cs, "effective_capacitance_f")
+
+        total_nom = nom(in_caps)
+        total_eff = eff(in_caps)
+        ceramic_nom = nom(ceramic)
+        ceramic_eff = eff(ceramic)
+        other_nom = nom(other)
+        unknown_nom = nom(unknown)
+        ceramic_missing = [c for c in ceramic if c.get("effective_capacitance_f") is None]
+        missing_eff_all = [c for c in in_caps if c.get("effective_capacitance_f") is None]
+        for c in missing_eff_all:
+            pf = f"passives.input_capacitors[{c['index']}].effective_capacitance_f"
+            if pf not in missing:
+                missing.append(pf)
+        dielectric_brief = {
+            "ceramic_indices": [c["index"] for c in ceramic],
+            "other_dielectric_indices": [c["index"] for c in other],
+            "unknown_dielectric_indices": [c["index"] for c in unknown],
+            "ceramic_nominal_total_f": ceramic_nom,
+            "other_nominal_total_f": other_nom,
+            "unknown_nominal_total_f": unknown_nom,
+            "ceramic_effective_total_f": ceramic_eff if ceramic else None,
+        }
+        value_f = total_eff if total_eff is not None else total_nom
         common = {
-            "recommendation": {"section": rec_in.get("section"), "page": rec_in.get("page"),
-                               "statement": rec_in.get("statement"), "ceramic_min_farad": min_f},
-            "nominal_total_f": nominal_total,
+            "limit_kind": "reference_recommendation",
+            "recommendation": {
+                "section": rec_in.get("section"), "page": rec_in.get("page"),
+                "statement": rec_in.get("statement"), "ceramic_min_farad": min_f,
+                "comparator": comparator, "requires_ceramic": requires_ceramic,
+                "category": "reference_recommendation",
+            },
+            "nominal_total_f": total_nom, "limit_f": min_f,
+            "value_f": value_f, "effective_total_f": total_eff,
+            "dielectric_breakdown": dielectric_brief,
             "unit": "F",
         }
-        if unknown_eff:
-            for c in unknown_eff:
-                missing.append(f"passives.input_capacitors[{c['index']}].effective_capacitance_f")
-            if nominal_total < min_f:
-                items.append({"id": "input_effective_capacitance", "status": FAIL,
-                              "value_f": nominal_total, "limit_f": min_f,
-                              "note": (f"标称合计 {_fmt_uf(nominal_total)} 已低于原厂建议 ≥{_fmt_uf(min_f)}（陶瓷去耦，7.2.3.1 p.15）；"
-                                       "直流偏压/温度/老化折减后有效容量只会更低。"), **common})
+        unknown_txt = ""
+        if unknown:
+            unknown_txt = ("；介质未确认的电容索引："
+                           + str([c["index"] for c in unknown])
+                           + "（未声明 dielectric 或无法识别，不能确认属于陶瓷去耦）")
+        if requires_ceramic:
+            if ceramic and not ceramic_missing and ceramic_eff is not None and meets(ceramic_eff):
+                items.append({
+                    "id": "input_effective_capacitance", "status": PASS,
+                    "note": (f"已确认陶瓷介质的有效容量合计 {_fmt_uf(ceramic_eff)} {cmp_txt} "
+                             f"原厂陶瓷去耦建议 {_fmt_uf(min_f)}（7.2.3.1 p.15）；有效值取输入数据，"
+                             "本引擎不外推直流偏压/温度/老化折减。"), **common,
+                })
+            elif (not meets(total_nom)) or (not unknown and not meets(ceramic_nom)):
+                if not meets(total_nom):
+                    detail = (f"标称合计 {_fmt_uf(total_nom)} 未超过原厂陶瓷去耦建议 {cmp_txt} {_fmt_uf(min_f)}"
+                              "（7.2.3.1 p.15）；即使全部按陶瓷计，以有效容量计只会更低"
+                              "（直流偏压/温度/老化折减后）。")
+                else:
+                    detail = (f"已确认陶瓷介质的标称合计 {_fmt_uf(ceramic_nom)} 未超过原厂陶瓷去耦建议 "
+                              f"{cmp_txt} {_fmt_uf(min_f)}（7.2.3.1 p.15）；以有效容量计只会更低。")
+                items.append({
+                    "id": "input_effective_capacitance", "status": FAIL,
+                    "note": (detail
+                             + (f" 其他非陶瓷介质标称合计 {_fmt_uf(other_nom)} 不计入陶瓷去耦建议。" if other else "")
+                             + unknown_txt
+                             + " 该项属于原厂参考建议不满足（reference_recommendation），"
+                               "不等同于器件额定超限或电路失效。"),
+                    **common,
+                })
+            elif not unknown and not ceramic_missing:
+                items.append({
+                    "id": "input_effective_capacitance", "status": FAIL,
+                    "note": (f"已确认陶瓷介质的有效容量合计 {_fmt_uf(ceramic_eff)} 未满足原厂陶瓷去耦建议 "
+                             f"{cmp_txt} {_fmt_uf(min_f)}（7.2.3.1 p.15）"
+                             + (f"；其他非陶瓷介质标称合计 {_fmt_uf(other_nom)} 不等同于陶瓷去耦、不计入该建议"
+                                if other else "")
+                             + "。该项属于原厂参考建议不满足（reference_recommendation），"
+                               "不等同于器件额定超限或电路失效。"),
+                    **common,
+                })
             else:
-                items.append({"id": "input_effective_capacitance", "status": UNDETERMINED,
-                              "value_f": nominal_total, "limit_f": min_f, "effective_total_f": None,
-                              "note": (f"标称合计 {_fmt_uf(nominal_total)} ≥ 原厂建议 ≥{_fmt_uf(min_f)}（陶瓷去耦，7.2.3.1 p.15），"
-                                       "但缺工作电压下有效容量（直流偏压/温度/老化折减后，passives.input_capacitors[].effective_capacitance_f "
-                                       "或料号曲线）；按规范不虚构降额比例，该项未定。"), **common,
-                              "missing_data": [f"passives.input_capacitors[{c['index']}].effective_capacitance_f" for c in unknown_eff]})
+                reasons = []
+                if unknown:
+                    reasons.append("存在介质未确认的输入电容（索引 "
+                                   + str([c["index"] for c in unknown])
+                                   + "），不能确认达到陶瓷去耦建议")
+                if ceramic_missing:
+                    reasons.append("已确认陶瓷电容缺少工作电压下有效容量（索引 "
+                                   + str([c["index"] for c in ceramic_missing])
+                                   + "），按规范不虚构降额比例")
+                if not reasons:
+                    reasons.append("陶瓷去耦有效容量未确认")
+                for c in unknown:
+                    pf = f"passives.input_capacitors[{c['index']}].dielectric"
+                    if pf not in missing:
+                        missing.append(pf)
+                items.append({
+                    "id": "input_effective_capacitance", "status": UNDETERMINED,
+                    "note": (f"标称合计 {_fmt_uf(total_nom)}（原厂陶瓷去耦建议 {cmp_txt} {_fmt_uf(min_f)}，"
+                             "7.2.3.1 p.15）；" + "；".join(reasons) + "。该项未定，不按达标处理。"),
+                    "missing_data": [f"passives.input_capacitors[{c['index']}].dielectric"
+                                     for c in unknown]
+                                    + [f"passives.input_capacitors[{c['index']}].effective_capacitance_f"
+                                       for c in ceramic_missing],
+                    **common,
+                })
         else:
-            eff_total = cap_total(in_caps, "effective_capacitance_f")
-            ok = eff_total >= min_f
-            items.append({"id": "input_effective_capacitance", "status": PASS if ok else FAIL,
-                          "value_f": eff_total, "limit_f": min_f, "effective_total_f": eff_total,
-                          "note": (f"有效容量合计 {_fmt_uf(eff_total)} {'≥' if ok else '<'} 原厂建议 ≥{_fmt_uf(min_f)}"
-                                   "（陶瓷去耦，7.2.3.1 p.15；有效值取输入数据，本引擎不外推）。"), **common})
+            if total_eff is not None and meets(total_eff):
+                items.append({
+                    "id": "input_effective_capacitance", "status": PASS,
+                    "note": (f"有效容量合计 {_fmt_uf(total_eff)} {cmp_txt} 原厂建议 {_fmt_uf(min_f)}"
+                             "（7.2.3.1 p.15；有效值取输入数据，本引擎不外推）。"), **common,
+                })
+            elif not meets(total_nom):
+                items.append({
+                    "id": "input_effective_capacitance", "status": FAIL,
+                    "note": (f"标称合计 {_fmt_uf(total_nom)} 已低于原厂建议 {_fmt_uf(min_f)}"
+                             "（7.2.3.1 p.15）；折减后有效容量只会更低。该项属于原厂参考建议不满足，"
+                             "不等同于器件额定超限或电路失效。"), **common,
+                })
+            elif total_eff is None:
+                items.append({
+                    "id": "input_effective_capacitance", "status": UNDETERMINED,
+                    "note": (f"标称合计 {_fmt_uf(total_nom)} 不低，但缺工作电压下有效容量；"
+                             "按规范不虚构降额比例，该项未定。"), **common,
+                })
+            else:
+                items.append({
+                    "id": "input_effective_capacitance", "status": FAIL,
+                    "note": (f"有效容量合计 {_fmt_uf(total_eff)} 未满足原厂建议 {_fmt_uf(min_f)}"
+                             "（7.2.3.1 p.15）；该项属于原厂参考建议不满足，"
+                             "不等同于器件额定超限或电路失效。"), **common,
+                })
 
     # ---- 输出电容 ----
     if not out_caps:
@@ -1397,22 +1903,71 @@ def _check_capacitors(ctx, chip):
                           "note": "缺少 spec.output.v_nominal，无法查手册 Table 7-2 的推荐输出电容。"})
             missing.append("spec.output.v_nominal")
         else:
-            bad = [c for c in out_caps if c["voltage_rating_v"] <= vout]
+            fb_bounds = _feedback_output_bounds(ctx, chip)
             min_rating = min(c["voltage_rating_v"] for c in out_caps)
-            if bad:
-                items.append({
-                    "id": "output_voltage_rating", "status": FAIL,
-                    "value_v": {"vout_nominal": vout, "min_voltage_rating": min_rating}, "unit": "V",
-                    "note": (f"输出电容耐压 {min_rating} V ≤ 输出电压标称 {vout} V"
-                             f"（不满足的条目索引：{[c['index'] for c in bad]}）。"),
-                })
+            if fb_bounds["usable"]:
+                working = fb_bounds["max_v"]
+                bad = [c for c in out_caps if c["voltage_rating_v"] <= working]
+                if bad:
+                    items.append({
+                        "id": "output_voltage_rating", "status": FAIL,
+                        "limit_kind": "device_rating",
+                        "value_v": {"working_upper_v": working, "vout_nominal": vout,
+                                    "min_voltage_rating": min_rating, "margin_v": min_rating - working,
+                                    "basis": "feedback_source_max",
+                                    "feedback_min_v": fb_bounds["min_v"],
+                                    "feedback_max_v": fb_bounds["max_v"]},
+                        "unit": "V",
+                        "note": (f"输出电容在本地输出端：采用可证实的源端最高电压上界 {working:.6f} V"
+                                 "（输入范围覆盖 VFB 测试条件；反馈分压与 VFB 保证限值算得，不扣除负载走线压降）；"
+                                 f"最小耐压 {min_rating} V ≤ {working:.6f} V，额定不足（不满足的条目索引："
+                                 f"{[c['index'] for c in bad]}）。"),
+                    })
+                else:
+                    items.append({
+                        "id": "output_voltage_rating", "status": PASS,
+                        "limit_kind": "device_rating",
+                        "value_v": {"working_upper_v": working, "vout_nominal": vout,
+                                    "min_voltage_rating": min_rating, "margin_v": min_rating - working,
+                                    "basis": "feedback_source_max",
+                                    "feedback_min_v": fb_bounds["min_v"],
+                                    "feedback_max_v": fb_bounds["max_v"]},
+                        "unit": "V",
+                        "note": (f"最小耐压 {min_rating} V > 可证实的源端最高电压上界 {working:.6f} V"
+                                 "（输入范围覆盖 VFB 测试条件；输出电容在本地输出端，不扣除负载走线压降）。"),
+                    })
             else:
-                items.append({
-                    "id": "output_voltage_rating", "status": PASS,
-                    "value_v": {"vout_nominal": vout, "min_voltage_rating": min_rating,
-                                "margin_v": min_rating - vout}, "unit": "V",
-                    "note": f"最小耐压 {min_rating} V > 输出标称 {vout} V。",
-                })
+                for m in fb_bounds.get("missing_data") or []:
+                    if m not in missing:
+                        missing.append(m)
+                bad = [c for c in out_caps if c["voltage_rating_v"] <= vout]
+                if bad:
+                    items.append({
+                        "id": "output_voltage_rating", "status": FAIL,
+                        "limit_kind": "device_rating",
+                        "value_v": {"vout_nominal": vout, "min_voltage_rating": min_rating,
+                                    "basis": "nominal_screening",
+                                    "margin_v": min_rating - vout},
+                        "unit": "V",
+                        "note": (f"输出电容耐压 {min_rating} V ≤ 输出电压标称 {vout} V：仅按标称初筛即已确定不足"
+                                 f"（不满足的条目索引：{[c['index'] for c in bad]}）；源端实际最高不低于标称，"
+                                 "保留为已知耐压不足 FAIL。"
+                                 f" 实际最高电压仍未证实：{fb_bounds['reason']}。"),
+                    })
+                else:
+                    items.append({
+                        "id": "output_voltage_rating", "status": UNDETERMINED,
+                        "limit_kind": "device_rating",
+                        "value_v": {"vout_nominal": vout, "min_voltage_rating": min_rating,
+                                    "basis": "nominal_screening",
+                                    "screened_margin_v": min_rating - vout},
+                        "unit": "V",
+                        "note": (f"仅按标称输出电压 {vout} V 初筛：最小耐压 {min_rating} V > {vout} V；"
+                                 "但源端实际最高电压未证实，不能把负载允许上限当作器件实际最高电压，"
+                                 "因此不能判 PASS。"
+                                 f"原因：{fb_bounds['reason']}。提供完整分压数据且输入范围覆盖 VFB 测试条件后，"
+                                 "可按可证实的源端最高电压核对。"),
+                    })
             table = recs.get("output_table") if isinstance(recs, dict) else None
             row = _find_table_row(table, vout)
             if row is None:
@@ -1425,10 +1980,22 @@ def _check_capacitors(ctx, chip):
                 nominal_total = cap_total(out_caps, "capacitance_f")
                 unknown_eff = [c for c in out_caps if c.get("effective_capacitance_f") is None]
                 common = {
-                    "recommendation": {"section": table.get("section") if isinstance(table, dict) else None,
-                                       "page": table.get("page") if isinstance(table, dict) else None,
-                                       "conditions": table.get("conditions") if isinstance(table, dict) else None,
-                                       "table_vout_v": row.get("vout_v"), "table_cout_f": required},
+                    "limit_kind": "reference_recommendation",
+                    "screening": {
+                        "strategy": "effective_capacitance_vs_table_7_2",
+                        "category": "reference_recommendation",
+                        "note": ("按有效容量对照 Table 7-2 推荐起点只作为项目筛查策略；"
+                                 "不满足推荐起点不等同于器件额定超限，也不能据此直接声称电路失效；"
+                                 "完整设计需按 7.2.3.5.2 Eq 11–13 与实测确认。"),
+                    },
+                    "recommendation": {
+                        "section": table.get("section") if isinstance(table, dict) else None,
+                        "page": table.get("page") if isinstance(table, dict) else None,
+                        "conditions": table.get("conditions") if isinstance(table, dict) else None,
+                        "category": (table.get("category") if isinstance(table, dict) else None)
+                                    or "reference_recommendation",
+                        "table_vout_v": row.get("vout_v"), "table_cout_f": required,
+                    },
                     "nominal_total_f": nominal_total, "unit": "F",
                 }
                 if unknown_eff:
@@ -1437,33 +2004,53 @@ def _check_capacitors(ctx, chip):
                     if nominal_total < required:
                         items.append({"id": "output_recommended_capacitance", "status": FAIL,
                                       "value_f": nominal_total, "limit_f": required,
-                                      "note": (f"标称合计 {_fmt_uf(nominal_total)} 已低于手册 Table 7-2 对 {row['vout_v']} V 输出的推荐 COUT "
-                                               f"{_fmt_uf(required)}（p.18）；降额后有效容量只会更低。"), **common})
+                                      "note": (f"标称合计 {_fmt_uf(nominal_total)} 已低于手册 Table 7-2 对 "
+                                               f"{row['vout_v']} V 输出的推荐 COUT {_fmt_uf(required)}（p.18）；"
+                                               "以有效容量计只会更低。该项为参考建议不满足（项目筛查策略），"
+                                               "不等同于器件额定超限或电路失效。"), **common})
                     else:
                         items.append({"id": "output_recommended_capacitance", "status": UNDETERMINED,
                                       "value_f": nominal_total, "limit_f": required, "effective_total_f": None,
-                                      "note": (f"标称合计 {_fmt_uf(nominal_total)} ≥ 手册 Table 7-2 对 {row['vout_v']} V 输出的推荐 COUT {_fmt_uf(required)}"
-                                               "（p.18，推荐起点），但缺工作电压下有效容量（手册 7.2.3.5.2 p.17 要求另行考虑 aging、"
-                                               "temperature、DC bias 额外降额）；不虚构降额比例，该项未定。"), **common,
-                                      "missing_data": [f"passives.output_capacitors[{c['index']}].effective_capacitance_f" for c in unknown_eff]})
+                                      "note": (f"标称合计 {_fmt_uf(nominal_total)} ≥ 手册 Table 7-2 对 "
+                                               f"{row['vout_v']} V 输出的推荐 COUT {_fmt_uf(required)}"
+                                               "（p.18，典型推荐起点），但缺工作电压下有效容量（手册 7.2.3.5.2 p.17 "
+                                               "要求另行考虑 aging、temperature、DC bias 额外降额）；"
+                                               "不虚构降额比例，该项未定。"), **common,
+                                      "missing_data": [f"passives.output_capacitors[{c['index']}].effective_capacitance_f"
+                                                       for c in unknown_eff]})
                 else:
                     eff_total = cap_total(out_caps, "effective_capacitance_f")
                     ok = eff_total >= required
                     items.append({"id": "output_recommended_capacitance", "status": PASS if ok else FAIL,
                                   "value_f": eff_total, "limit_f": required, "effective_total_f": eff_total,
-                                  "note": (f"有效容量合计 {_fmt_uf(eff_total)} {'≥' if ok else '<'} 手册 Table 7-2 对 {row['vout_v']} V 输出的推荐 COUT "
-                                           f"{_fmt_uf(required)}（p.18，推荐起点；有效值取输入数据，本引擎不外推 aging/温度/DC bias）。"), **common})
+                                  "note": ((f"有效容量合计 {_fmt_uf(eff_total)} ≥ 手册 Table 7-2 对 {row['vout_v']} V 输出的"
+                                            f"推荐 COUT {_fmt_uf(required)}（p.18，典型推荐起点，项目筛查策略；"
+                                            "有效值取输入数据，本引擎不外推 aging/温度/DC bias）。")
+                                           if ok else
+                                           (f"有效容量合计 {_fmt_uf(eff_total)} < 手册 Table 7-2 对 {row['vout_v']} V 输出的"
+                                            f"推荐 COUT {_fmt_uf(required)}（p.18，典型推荐起点，项目筛查策略）；"
+                                            "该项为参考建议不满足，不等同于器件额定超限，"
+                                            "也不能据此直接声称电路失效；请按 Eq 11–13 与实测确认。")), **common})
 
-    status = _combine([it["status"] for it in items])
+    status, mixed = _verdict([it["status"] for it in items])
     return {
         "status": status,
+        "mixed": mixed,
         "items": items,
         "input_capacitors": [_cap_brief(c) for c in in_caps],
         "output_capacitors": [_cap_brief(c) for c in out_caps],
         "missing_data": missing,
+        "input_max_voltage_basis": {
+            "basis": cap_in_info["basis"],
+            "screening_only": cap_in_info["screening_only"],
+            "max_voltage_v": cap_in_info["max_voltage_v"],
+            "vin_max_dc_v": cap_in_info["vin_max_dc_v"],
+            "delta_vin_pp_v": cap_in_info["delta_vin_pp_v"],
+            "note": cap_in_info["note"],
+        },
         "not_checked": [
             "BOOT–SW 0.1 µF 陶瓷自举电容（手册 7.2.3.2 p.15 要求，本引擎只核对输入/输出电容）",
-            "输入纹波电压 ΔVIN（Eq 4）与输入电容 RMS 纹波电流（Eq 5）",
+            "输入纹波电压 ΔVIN 的求解（Eq 4）与输入电容 RMS 纹波电流（Eq 5）；仅采用输入的 ΔVIN/峰值或直流初筛",
             "输出纹波/ESR 限值（Eq 11–13）与环路稳定性、交越频率（Eq 14）、前馈电容（Eq 16）",
         ],
         "no_promise": "本项只核对给定数据与数据手册推荐范围/条件，不承诺环路稳定性、EMI、瞬态或实物性能。",
@@ -1486,11 +2073,18 @@ def _overall(statuses):
     return UNDETERMINED, 2, True
 
 
+def _failure_label(node):
+    label = node.get("id")
+    if node.get("case_id") is not None:
+        label = f"{label}[{node['case_id']}]" if label else str(node["case_id"])
+    return label
+
+
 def _collect_failures(node, path="checks"):
     out = []
     if isinstance(node, dict):
         if node.get("status") == FAIL:
-            label = node.get("case_id") or node.get("id")
+            label = _failure_label(node)
             out.append(f"{path}:{label}" if label and str(label) not in path else path)
         for k, v in node.items():
             if isinstance(v, (dict, list)):
@@ -1499,6 +2093,46 @@ def _collect_failures(node, path="checks"):
         for i, v in enumerate(node):
             if isinstance(v, (dict, list)):
                 out.extend(_collect_failures(v, f"{path}[{i}]"))
+    return out
+
+
+def _collect_failures_by_kind(node, kind, path="checks"):
+    """按 limit_kind 收集 FAIL 路径（例如区分参考建议不满足与器件额定超限）。"""
+    out = []
+    if isinstance(node, dict):
+        if node.get("status") == FAIL and node.get("limit_kind") == kind:
+            label = _failure_label(node)
+            out.append(f"{path}:{label}" if label and str(label) not in path else path)
+        for k, v in node.items():
+            if isinstance(v, (dict, list)):
+                out.extend(_collect_failures_by_kind(v, kind, f"{path}.{k}"))
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            if isinstance(v, (dict, list)):
+                out.extend(_collect_failures_by_kind(v, kind, f"{path}[{i}]"))
+    return out
+
+
+def _leaf_verdict_statuses(checks, requested):
+    """汇总参与结论的最底层必需项状态（同组 FAIL+未定不会被折叠丢失；可选/未请求项不计入）。"""
+    out = [it["status"] for it in checks["operating_conditions"]["items"]]
+    for cname in requested:
+        chk = checks[cname]
+        if cname == "feedback":
+            out += [it["status"] for it in chk["items"] if it.get("participates_in_verdict", True)]
+        elif cname == "inductor":
+            if chk.get("cases"):
+                for c in chk["cases"]:
+                    if c["status"] == NOT_APPLICABLE or not c.get("items"):
+                        out.append(c["status"])
+                    else:
+                        out += [it["status"] for it in c["items"]]
+            else:
+                out += [it["status"] for it in chk.get("items", [])]
+        elif cname == "capacitors":
+            out += [it["status"] for it in chk["items"] if it.get("participates_in_verdict", True)]
+        else:
+            out.append(chk["status"])
     return out
 
 
@@ -1516,8 +2150,9 @@ NOT_COVERED_ENGINE = [
     "开关频率展频调制的具体参数手册未给出数值；纹波/电流计算不含展频效应。",
     "环路稳定性、负载瞬态响应、输出纹波目标（Eq 11–14）与 EMI：不计算、不承诺。",
     "温度与老化降额：只使用输入数据中给出的有效值，不外推。",
+    "额定连续输出电流核对只覆盖持续负载电流是否超额定，不覆盖温升、散热或热设计；热性能需另行设计并实测验证。",
     "实物性能（效率、热、EMI、瞬态）需实测，不以本计算代替。",
-    "BOOT–SW 0.1 µF 自举电容、输入纹波 ΔVIN 与输入电容 RMS 纹波电流未核对/未计算。",
+    "BOOT–SW 0.1 µF 自举电容、输入纹波 ΔVIN 求解与输入电容 RMS 纹波电流未核对/未计算。",
 ]
 
 
@@ -1536,12 +2171,12 @@ def analyze(design, base_dir=None):
         checks["inductor"] = _check_inductor(ctx, chip)
     if "capacitors" in ctx["checks"]:
         checks["capacitors"] = _check_capacitors(ctx, chip)
-    verdict_statuses = [checks["operating_conditions"]["status"]]
-    verdict_statuses += [checks[c]["status"] for c in ctx["checks"]]
+    verdict_statuses = _leaf_verdict_statuses(checks, ctx["checks"])
     overall, rc, mixed = _overall(verdict_statuses)
     failures = _dedupe(_collect_failures(checks))
+    recommendation_failures = _dedupe(_collect_failures_by_kind(checks, "reference_recommendation"))
     missing_data = []
-    for cname in ctx["checks"]:
+    for cname in ["operating_conditions"] + list(ctx["checks"]):
         for m in checks[cname].get("missing_data") or []:
             missing_data.append({"check": cname, "field": m})
     notes = []
@@ -1580,6 +2215,7 @@ def analyze(design, base_dir=None):
         "mixed": mixed,
         "known_fail": bool(failures),
         "known_failures": failures,
+        "recommendation_failures": recommendation_failures,
         "unit_system": "SI (V, A, ohm, F, H, Hz)；数值未舍入",
         "design": {"schema": SCHEMA_DESIGN, "meta": ctx["design_meta"]},
         "chip": {
@@ -1593,7 +2229,9 @@ def analyze(design, base_dir=None):
         },
         "inputs": {
             "spec": {
-                "input": {"v_min": spec["input"]["v_min"], "v_max": spec["input"]["v_max"]},
+                "input": {"v_min": spec["input"]["v_min"], "v_max": spec["input"]["v_max"],
+                          "delta_vin_pp_v": spec["input"]["delta_vin_pp_v"],
+                          "vin_peak_v": spec["input"]["vin_peak_v"]},
                 "output": {"v_nominal": spec["output"]["v_nominal"]},
                 "trace": {"drop_v": spec["trace"]["drop_v"], "note": spec["trace"].get("note")},
                 "loads": [{"id": l["id"], "current_a": l["current_a"], "peak_current_a": l["peak_current_a"],
@@ -1647,9 +2285,10 @@ def format_summary(result):
 
     # ---- 源端工况 ----
     op = result["checks"]["operating_conditions"]
-    L.append(f"[源端工况] {op['status']}")
+    L.append(f"[源端工况] {op['status']}" + ("（混合：含未定项，已知 FAIL 保留）" if op.get("mixed") else ""))
     for it in op["items"]:
-        L.append(f"  {it['id']}：{it['status']} — {it['note']}")
+        label = it["id"] + (f"[{it['case_id']}]" if it.get("case_id") else "")
+        L.append(f"  {label}：{it['status']} — {it['note']}")
     L.append("")
 
     # ---- 负载工况 ----
@@ -1696,9 +2335,12 @@ def format_summary(result):
                 L.append(f"  走线预算：下限侧预算 {tb['lower_budget_mv']:+.3f} mV（未提供实际走线压降，仅报告预算，"
                          "不比较实际损耗）；上限侧不扣走线压降")
             if not fb["vfb_condition_covered"]:
+                extra = ""
+                if (fb.get("vfb_condition_evidence") or {}).get("extrapolated_only"):
+                    extra = "；输入范围完全不含测试条件点，负余量仅为外推风险提示，不记作已证实失败"
                 L.append(f"  ⚠ VFB 条件：限值测试条件为 {fb['vfb']['test_conditions'].get('text', 'VIN = 12V')}，"
                          f"当前输入范围 {fb['input_range_v']['min']}–{fb['input_range_v']['max']} V 未覆盖 → "
-                         "上述极限仅为参考外推，不作全范围保证")
+                         f"上述极限仅为参考外推，不作全范围保证{extra}")
             if fb.get("risk_note"):
                 L.append("  ⚠ " + fb["risk_note"])
         L.append("")
@@ -1743,19 +2385,21 @@ def format_summary(result):
     # ---- 电容 ----
     if "capacitors" in checks:
         cap = checks["capacitors"]
-        L.append(f"[输入/输出电容] {cap['status']}")
+        L.append(f"[输入/输出电容] {cap['status']}" + ("（混合：含未定项，已知 FAIL 保留）" if cap.get("mixed") else ""))
+
+        def _cap_txt(c):
+            diel = f"，介质 {c['dielectric']}" if c.get("dielectric") else "，介质未确认"
+            eff_txt = (f"{c['effective_capacitance_f'] * 1e6:.3f} µF"
+                       if c["effective_capacitance_f"] is not None else "未提供")
+            return (f"[{c['index']}] {c['capacitance_f'] * 1e6:.3f} µF/{c['voltage_rating_v']:.1f} V ×{c['count']}"
+                    f"（有效容量 {eff_txt}{diel}）")
+
         if cap["input_capacitors"]:
-            L.append("  输入电容：" + "；".join(
-                f"[{c['index']}] {c['capacitance_f'] * 1e6:.3f} µF/{c['voltage_rating_v']:.1f} V ×{c['count']}"
-                f"（有效容量 {str(c['effective_capacitance_f']) + ' F' if c['effective_capacitance_f'] is not None else '未提供'}）"
-                for c in cap["input_capacitors"]))
+            L.append("  输入电容：" + "；".join(_cap_txt(c) for c in cap["input_capacitors"]))
         else:
             L.append("  输入电容：未提供")
         if cap["output_capacitors"]:
-            L.append("  输出电容：" + "；".join(
-                f"[{c['index']}] {c['capacitance_f'] * 1e6:.3f} µF/{c['voltage_rating_v']:.1f} V ×{c['count']}"
-                f"（有效容量 {str(c['effective_capacitance_f']) + ' F' if c['effective_capacitance_f'] is not None else '未提供'}）"
-                for c in cap["output_capacitors"]))
+            L.append("  输出电容：" + "；".join(_cap_txt(c) for c in cap["output_capacitors"]))
         else:
             L.append("  输出电容：未提供")
         for it in cap["items"]:
@@ -1781,6 +2425,9 @@ def format_summary(result):
         L.append(f"[结论] PASS（退出码 {rc}）：请求范围内全部达标。")
     else:
         L.append(f"[结论] UNDETERMINED（退出码 {rc}）：请求范围内存在证据不足或模型不适用项，不作达标结论。")
+    if result.get("recommendation_failures"):
+        L.append("  参考建议不满足项（limit_kind=reference_recommendation；不等同于器件额定超限，"
+                 "亦不能据此直接声称电路失效）：" + "; ".join(result["recommendation_failures"]))
     return "\n".join(L)
 
 
