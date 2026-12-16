@@ -1,7 +1,7 @@
 # HANDOFF —— 给接手的 AI / 评审
 
 > 这份文件不依赖任何聊天记录。只看它 + 仓库就能知道项目到哪一步、诺言兑现了什么、哪里还没兑现。
-> 最后更新：2026-12-16（V0.1.1 补修完成，等待独立复核；基线 `ad9fd31`；本地提交见 §0.5/§0.6，未 push）。
+> 最后更新：2026-12-16（V0.2 开发与自测完成，等待技术负责人独立复核；基线 `d959489`；本地提交见 §0.7，未 push）。
 
 ## 0. 一句话定位（已冻结，不要再改方向）
 
@@ -114,6 +114,68 @@ case4/case5 的 `SUSPECT_SHORT` 是几何告警，未对照原工程判断设计
 这些告警仍只是「导出几何上焊盘矩形重叠，疑似短路」，未核对原工程封装，不能宣称真实短路。
 （历史对照数见 11 号单表；V0.1.1 复跑命令与完整证据见桌面 `12-V0.1.1补修与自测报告.md`。）
 
+## 0.7 V0.2 开发与自测（2026-12-16，等待技术负责人独立复核）
+
+**范围**：按 14 号开工单只开发 Buck 计算与核验模块（首款 TI TPS54302）；未写真实板、未改历史快照、
+未改外部验收脚本、未 push、未进入 V0.3；**K01（KiCad 焊盘形状/方向采集）单列待办，未混入本轮计算模块**。
+
+| 项 | 结果 |
+|---|---|
+| 基线 | `d959489`（V0.1.1 已验收） |
+| 提交 | `ba232e8`（芯片库）、`948bef3`（引擎）、`7543300`（示例与 README）、`01be6d2`（测试）；文档收尾为之后一个提交 |
+| 外部回归 | `audit_checks.py .` → **11/11 PASS，退出 0**；`11-extra_checks.py .` → **15/15 PASS，Issues: 0，退出 0** |
+| 仓库回归 | `unittest discover -s tests` → **97 项 OK**（V0.1/V0.1.1 45 + V0.2 52）；`node tests/test_widen.js` → **27/27** |
+| 新增文件 | `design/chips/tps54302.json`、`design/examples/*.json`（4 个）、`design/README.md`、`verify/buck.py`、`tests/test_v02.py` |
+
+### 交付内容
+
+- **参数库与代码分离**：`design/chips/tps54302.json`（schema `voltreach.buck.chip.v1`）逐项记录 TI TPS54302
+  SLVSDG6C（MAY 2016 – REVISED MARCH 2026）的 min/typ/max、单位、测试条件、页码；`verify/buck.py` 内**不含**
+  任何芯片型号或数值字面量（`tests/test_v02.py` 有守卫测试）。判定只用 MIN/MAX；不编造缺失参数。
+- **输入**：设计 JSON 分 `spec / chip / passives / cases / sources` 五段；内部 SI 单位；拒绝负值、零电感、
+  非有限数（含文件中的 NaN/Infinity 字面量）、布尔冒充数值、颠倒区间、不合理公差（>0.5 或 <0）、
+  越界工况、库型号不一致；错误输出 `ERROR [Bxx] 字段：原因` + 建议，退出 2，`--json` 同时写 ERROR JSON。
+- **反馈分压**：标称 + VFB/电阻极限组合；下限余量 = 源端最低 − 要求下限，上限余量 = 允许最高 − 源端最高；
+  负余量标出下限/上限/两侧风险并说明“不能靠加宽 PCB 走线解决”；走线预算与源端误差分开记账
+  （`剩余 = 下限余量 − spec.trace.drop_v`，只减一次，不重复扣容差）；上限侧不扣压降。
+  **VFB 限值只在 VIN = 12 V 条件下有效**：输入范围未覆盖 12–12 V 时数值照算但标 UNDETERMINED，
+  摘要明示“参考外推、不作全范围保证”。
+- **电感与电流**：工况汇总持续电流、峰值另列（未给不编造）；理想 CCM 的 D/ΔIL/峰值/谷值/RMS；
+  包络角点：最大纹波角（VIN 上限、fSW 下限、L 下限）给峰值最大/谷值最低/RMS 最大，
+  最小纹波角（VIN 下限、fSW 上限、L 上限）给**谷值最高**（不用最大纹波推最高谷值，低侧限流用它）；
+  分别对照饱和电流、额定温升电流、I(LIM_HS) min 4.0 A、I(LIM_LS) min 3.1 A（严格小于才 PASS）；
+  零负载 / 谷值 ≤ 0（DCM）/ 输入 ≤ 输出 → NOT_APPLICABLE；峰值最小 < I(SKIP) 典型 0.5 A → 轻载提示未定；
+  缺饱和/温升额定 → 对应项未定。未覆盖：展频调制、瞬态、温度降额。
+- **电容**：输入耐压 > VINmax（注明未计 ΔVIN/2）、有效容量 vs 手册 >10 µF；输出耐压 > 输出标称、
+  有效容量 vs Table 7-2（5 V → 44 µF；表外输出不推定）；缺 `effective_capacitance_f` 时标称已不足 → FAIL，
+  否则该项 UNDETERMINED（不虚构降额比例）；BOOT 电容/ΔVIN/纹波电流/ESR/环路未核对。
+- **状态**：`PASS`(rc0) / `FAIL`(rc1) / `UNDETERMINED`(rc2) / `ERROR`(rc2)；子项另有 `NOT_APPLICABLE`；
+  与 V0.1.1 `report.py` 同口径：FAIL 与未定项混合时整体 `UNDETERMINED`、rc2、`mixed=true`、
+  `known_failures` 保留已知 FAIL；只请求某项时按请求范围判定，默认三项全查时整机缺资料不作达标结论。
+- **CLI**：`python verify/buck.py DESIGN.json [--json OUT.json] [--quiet]`；单点公式模式
+  `python verify/buck.py --point --vin 16 --vout 5 --l 8e-6 --fs 290e3 --iout 2`。
+  可复用 Python 函数：`feedback_voltage / voltage_budget / ccm_point / inductor_envelope / analyze /
+  analyze_file / load_chip_library / format_summary`。
+
+### 验收基准自测（未舍入值比较，误差 < 1e-9 V / 1e-9 A）
+
+| 测试 | 输入 | 实测 |
+|---|---|---|
+| 工况 | A 0.5 A、B 1.5 A | 单开 0.5 / 1.5 A，同时 2.0 A（省略 cases 时自动生成 A、B、A+B） |
+| 反馈 | VIN 12–12 V，VFB 0.581/0.596/0.611 V，73.9 kΩ/10 kΩ 各 ±0.1% | 标称 5.000440 V；4.866011~5.135330 V；下限余量 +16.011 mV，上限余量 +14.670 mV（PASS，rc0） |
+| 误差反例 | 两电阻各 ±1% | 4.789568~5.217508 V；下限 −60.432 mV、上限 −67.508 mV；两侧风险（FAIL，rc1） |
+| CCM 数学点 | VIN 16 V、Vout 5 V、L 8 µH、fSW 290 kHz、Iout 2 A | D 0.3125；ΔIL 1.481681034 A；峰值 2.740840517 A；谷值 1.259159483 A；RMS 2.045225715 A |
+| 异常 | L=0 / 缺电容有效容量 / 空载 / 超推荐输入 | 分别：ERROR [B06] rc2 / UNDETERMINED（保留其它检查）/ NOT_APPLICABLE / FAIL |
+| 独立组合 | R_top 48.7 kΩ / R_bottom 10 kΩ 各 ±0.5%，Vout 3.5 V 窗口 3.3–3.7 V，负载 0.8 + 1.2 A | 期望用 `fractions.Fraction` 独立计算，全部吻合（PASS，rc0） |
+
+> 细则与完整字段说明见 `design/README.md`；实际输出、逐条测试清单见桌面 `15-V0.2开发与自测报告.md`。
+
+### K01（独立缺陷，不在 V0.2 范围）
+
+KiCad 焊盘形状/方向采集丢失（`collect/kicad2geo.py` 的 `add_pad` 把 `pad[2]` 当形状实为 smd 类型，形状在
+`pad[3]`，角度存 0；case4 440 枚、case5 1344 枚全部为 RECT）。**本轮未改采集器、未动旧快照、未做生产补丁**；
+待单独排期：独立修采集器 → 新导出存独立样例 → 复跑敏感性与回归；不阻塞 Buck 计算模块。
+
 ## 1. 在哪里
 
 | 项 | 值 |
@@ -121,7 +183,7 @@ case4/case5 的 `SUSPECT_SHORT` 是几何告警，未对照原工程判断设计
 | 项目根 | `../eda-power-agent` |
 | 赛事目录 | `../contest\报名立项文案.md`（v3，**内容已落后于实现**，见 §6） |
 | GitHub | https://github.com/lch-creat/eda-power-agent （MIT） |
-| 本地 / 远程 | **33 个提交，23 个未推**（`origin/main` 停在 `7a1969a`；含 V0.1.1 全部提交与文档收尾） |
+| 本地 / 远程 | **38 个提交，28 个未推**（`origin/main` 停在 `7a1969a`；含 V0.1.1 全部提交、V0.2 的 `ba232e8`/`948bef3`/`7543300`/`01be6d2` 与文档收尾提交） |
 | 比赛 | 嘉立创 EDA AI 生态热身赛 · AI Agent 赛道 |
 | 周期 | 2026-12-03 ~ 2027-02-12 |
 | 依赖 | Python 3.8+ 无第三方库；改板路径需 嘉立创EDA 专业版 ≥ 4.1.123 + `lceda-pro` CLI |
@@ -180,6 +242,12 @@ docs/ERRATA-V0.1.md    V0.1 勘误汇总（撤销的旧结论与依据）
 tests/test_v01.py      V0.1.1 仓库回归（unittest，45 项：A 输入/状态、B 连通性反例、C 混合结果、
                        D 历史口径与 chain 校验、V0.1.1 B/C/D 新增边界）
 tests/test_widen.js    Node 内存模拟 EDA 写操作（27 项，含 lost/wrongNet/noWidth/partial/拆分/原地修改）
+tests/test_v02.py      V0.2 Buck 计算引擎回归（unittest，52 项：纯函数、设计流程、状态组合、输入校验、CLI）
+
+design/                V0.2 芯片参数库与示例（与 verify/buck.py 计算代码分离）
+  chips/tps54302.json  TI TPS54302 参数库（SLVSDG6C；min/typ/max、页码、测试条件、应用推荐与推荐表）
+  examples/            tps54302_5v_{feedback_12v,feedback_tol1pct,reference,ccm_point}.json（数学测试输入）
+  README.md            Buck 引擎中文说明：schema、公式、状态/错误码、示例与未覆盖项
 
 collect/               采集（三条路线）
   eproj2geo.py           .epro / 工程备份 zip → geo.json（纯 Python）
@@ -198,6 +266,7 @@ verify/                测量
   verr.py                统一错误（ERROR [Vxx] 字段+原因）与 UNDETERMINED 输出
   entity.py              网络 → 段级实体档案（OK / MARGINAL / FAIL / NO_CURRENT / NO_LOAD）
   overlay.py             几何图 / 实体图（--entity 着色、悬停、最差 8 段定位）
+  buck.py                V0.2 Buck 计算与核验（反馈分压/走线预算/CCM 包络/电容核对；CLI + 可复用函数）
 
 act/                   写路径（在 EDA 里改板）
   drc.js                 取 DRC 基线（checkDetailed().totalCount）
@@ -218,12 +287,20 @@ cases/                 五个案例（详见各目录 RUN-LOG / expected）
 ```bash
 cd eda-power-agent
 
-# 0. V0.1.1 验收（不连 EDA、不写工程）
+# 0. V0.2 验收（Buck 计算与核验；不连 EDA、不调模型）
+python verify/buck.py design/examples/tps54302_5v_feedback_12v.json      # PASS, rc0：5.000440 V；4.866011~5.135330 V；下限余量 +16.011 mV
+python verify/buck.py design/examples/tps54302_5v_feedback_tol1pct.json  # FAIL, rc1：4.789568~5.217508 V，两侧余量 −60.432 / −67.508 mV
+python verify/buck.py design/examples/tps54302_5v_reference.json         # UNDETERMINED, rc2：反馈 9–16V 外 VFB、A 单开 DCM、电容缺有效容量
+python verify/buck.py design/examples/tps54302_5v_ccm_point.json         # PASS, rc0：ΔIL 1.481681 / 峰值 2.740841 / 谷值 1.259159 A
+python verify/buck.py --point --vin 16 --vout 5 --l 8e-6 --fs 290e3 --iout 2   # 单点公式模式
+python -m unittest tests.test_v02                                        # 52 项 OK
+
+# 0b. V0.1.1 验收（不连 EDA、不写工程）
 python "%USERPROFILE%/Desktop/嘉立创-AI工具开发热身赛/audit_checks.py" .
 #   预期: 11 项全 PASS，退出 0
 python "%USERPROFILE%/Desktop/嘉立创-AI工具开发热身赛/11-extra_checks.py" .
 #   预期: 15 项全 PASS，Issues: 0，退出 0
-python -m unittest discover -s tests -v          # 45 项 OK
+python -m unittest discover -s tests -v          # 97 项 OK（V0.1/V0.1.1 45 + V0.2 52）
 node tests/test_widen.js                         # 27 项通过
 
 # A. 核心结论：三项检查（case1，1 A 锂电，四网各 1 A 试载）
@@ -284,17 +361,21 @@ lceda-pro session close --session <id> --destroy        # 必须，否则泄漏�
 
 ## 7. 待办（按阻断程度）
 
-1. **等待技术负责人独立复核 V0.1.1**（11 号单 13 项已补修并自测；复核前不要自行进入 V0.2）
-2. **推 23 个提交**（需要用户点头；`git push origin main`；不自行推送）
-3. V0.1.1 未验证项：真实 `act/widen.js` 写板仍未执行（沙箱限制，仅内存模拟 + 外部 15 项）；
+1. **等待技术负责人独立复核 V0.2**（14 号单；复核前不要进入 V0.3）
+2. **K01（独立缺陷，待单独排期）**：KiCad 焊盘形状/方向采集丢失（见 §0.7）。独立修 `collect/kicad2geo.py`
+   的形状/角度采集，新导出存独立样例、旧快照不动，禁止用交换宽高做生产补丁；不得混入 Buck 计算模块
+3. **推 28 个提交**（需要用户点头；`git push origin main`；不自行推送）
+4. V0.2 已知限制：DCM、瞬态、展频调制、温度/老化降额未建模；电容只核对耐压与有效容量（BOOT/ΔVIN/纹波电流/ESR/环路未核对）；
+   VFB 仅 12 V 条件；示例中无源器件额定值为数学测试输入，不是选型结论
+5. V0.1.1 未验证项：真实 `act/widen.js` 写板仍未执行（沙箱限制，仅内存模拟 + 外部 15 项）；
    `SUSPECT_SHORT` 仍为导出几何告警（V0.1.1 修复焊盘 bbox 顺序后 pad–pad 重叠全部报出，
    case2/3/4/5 分别 4/4/23/61 对），需对照原工程判断；旋转/不支持形状焊盘的网络现判未定；
    真实副本恢复流程（含部分写入回滚）留 V0.8；铺铜真实载流未建模
-4. case3/4/5 的边界与拒绝证据 + 实体图（尤其 case4：证明"铺铜里的大电流我看不见"）
-5. 异常处理证据 4 条（四种拒绝场景各跑一次，留原始输出）
-6. 文案 v4（按 §6 改）
-7. 视频（≤2 分钟）：五个镜头见下
-8. 目标验收表（四要素：输入 / EDA 操作 / 输出 / 验收方法）
+6. case3/4/5 的边界与拒绝证据 + 实体图（尤其 case4：证明"铺铜里的大电流我看不见"）
+7. 异常处理证据 4 条（四种拒绝场景各跑一次，留原始输出）
+8. 文案 v4（按 §6 改）
+9. 视频（≤2 分钟）：五个镜头见下
+10. 目标验收表（四要素：输入 / EDA 操作 / 输出 / 验收方法）
 
 视频五个镜头：① DRC 全绿但不回答"铜够不够" ② 一条命令 → 实体表 + 图（悬停、点最差段）
 ③ EDA 里改 153 段 → DRC 2→60 → 回退 → 回到 2 ④ 结论按实测：统一加宽不可行，其它方案待验证（不写唯一解）
