@@ -1,0 +1,45 @@
+{
+  "schema": "voltreach.buck.design.v1",
+  "meta": {
+    "name": "TPS54302 CCM 数学点（VIN=16 V，Vout=5 V，L=8 µH，fSW=290 kHz，Iout=2 A；只验证给定公式）",
+    "notes": [
+      "对应 14 号开工单“CCM 数学点”验收基准；工况 both（A 0.5 A + B 1.5 A = 2.0 A）并把 VIN 固定为 16 V、fSW 固定为 290 kHz。",
+      "电感容差 0，L=8 µH；电感饱和/温升额定为数学测试值，不表示推荐备料。",
+      "只请求 inductor 一项；该点只验证理想 CCM 公式，结果不代表实际器件选型结论。"
+    ]
+  },
+  "spec": {
+    "input": { "v_min": 16.0, "v_max": 16.0 },
+    "output": { "v_nominal": 5.0 },
+    "loads": [
+      { "id": "A", "current_a": 0.5, "v_min": 4.85, "v_max": 5.15 },
+      { "id": "B", "current_a": 1.5, "v_min": 4.85, "v_max": 5.15 }
+    ],
+    "checks": ["inductor"]
+  },
+  "chip": { "library": "../chips/tps54302.json", "model": "TPS54302" },
+  "passives": {
+    "inductor": {
+      "part": "math-8uH（数学测试值，非推荐备料）",
+      "value_h": 8.0e-6,
+      "tolerance": 0.0,
+      "saturation_current_a": 4.0,
+      "temp_rise_current_a": 3.0
+    }
+  },
+  "cases": [
+    { "id": "ccm_point", "loads": ["A", "B"], "vin_v": 16.0, "fsw_hz": 290000.0 }
+  ],
+  "sources": [
+    {
+      "item": "CCM 公式与开关频率范围",
+      "document": "Texas Instruments TPS54302 datasheet, SLVSDG6C (MAY 2016 – REVISED MARCH 2026)",
+      "url": "https://www.ti.com/lit/ds/symlink/tps54302.pdf",
+      "locator": "5.5 Electrical Characteristics p.5（fSW 290/400/510 kHz）；7.2.3.5.1 p.16（Equation 8–10 电感选择与电流）"
+    },
+    {
+      "item": "数学点输入",
+      "locator": "14-V0.2开工单.md 验收基准：VIN=16 V、Vout=5 V、L=8 µH、fs=290 kHz、Iout=2 A，只验证给定公式"
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "schema": "voltreach.buck.design.v1",
+  "meta": {
+    "name": "TPS54302 5 V 两路负载综合示例（VIN 9–16 V；数学测试输入，不表示推荐备料）",
+    "notes": [
+      "芯片参数来自 design/chips/tps54302.json；无源器件数值为数学测试输入，不是厂商料号数据，不构成推荐备料。",
+      "电容只给标称容量与耐压、未给直流偏压有效容量，因此电容的有效容量项应为未定（UNDETERMINED）。",
+      "电感 10 µH ±20%、fSW 下限 290 kHz、VIN 上限 16 V 时，0.5 A 轻载工况在最大纹波角不满足 CCM → 该工况标 NOT_APPLICABLE。"
+    ]
+  },
+  "spec": {
+    "input": { "v_min": 9.0, "v_max": 16.0 },
+    "output": { "v_nominal": 5.0 },
+    "loads": [
+      { "id": "A", "current_a": 0.5, "v_min": 4.85, "v_max": 5.15 },
+      { "id": "B", "current_a": 1.5, "v_min": 4.85, "v_max": 5.15 }
+    ],
+    "trace": {
+      "drop_v": 0.01,
+      "note": "示例假设：转换器输出到负载的实际走线压降 10 mV（独立物理量，仅与预算相减一次）。"
+    },
+    "checks": ["feedback", "inductor", "capacitors"]
+  },
+  "chip": { "library": "../chips/tps54302.json", "model": "TPS54302" },
+  "passives": {
+    "resistors": {
+      "r_top": { "value_ohm": 73900.0, "tolerance": 0.001 },
+      "r_bottom": { "value_ohm": 10000.0, "tolerance": 0.001 }
+    },
+    "inductor": {
+      "part": "generic-10uH（数学示例值，非推荐料号）",
+      "value_h": 1.0e-5,
+      "tolerance": 0.2,
+      "saturation_current_a": 4.5,
+      "temp_rise_current_a": 4.2
+    },
+    "input_capacitors": [
+      {
+        "part": "generic-10uF-35V（数学示例值，非推荐料号）",
+        "capacitance_f": 1.0e-5,
+        "voltage_rating_v": 35.0,
+        "count": 1
+      }
+    ],
+    "output_capacitors": [
+      {
+        "part": "generic-22uF-25V（数学示例值，非推荐料号）",
+        "capacitance_f": 2.2e-5,
+        "voltage_rating_v": 25.0,
+        "count": 2
+      }
+    ]
+  },
+  "cases": [
+    { "id": "A_only", "loads": ["A"] },
+    { "id": "B_only", "loads": ["B"] },
+    { "id": "both", "loads": ["A", "B"] }
+  ],
+  "sources": [
+    {
+      "item": "芯片电气特性（VIN 范围、VFB、fSW、限流）",
+      "document": "Texas Instruments TPS54302 datasheet, SLVSDG6C (MAY 2016 – REVISED MARCH 2026)",
+      "url": "https://www.ti.com/lit/ds/symlink/tps54302.pdf",
+      "locator": "5.3 Recommended Operating Conditions p.4；5.5 Electrical Characteristics p.5（VFB VIN=12V；fSW 290/400/510 kHz；I(LIM_HS) 4/5/6 A；I(LIM_LS) 3.1/4/5.5 A；I(SKIP) 500 mA typ）"
+    },
+    {
+      "item": "应用设计：分压、输入电容、输出电容、电感、Table 7-2",
+      "document": "Texas Instruments TPS54302 datasheet, SLVSDG6C (MAY 2016 – REVISED MARCH 2026)",
+      "url": "https://www.ti.com/lit/ds/symlink/tps54302.pdf",
+      "locator": "6.3.7–6.3.8 p.11；7.2.3.1 p.15（陶瓷去耦 >10 µF、耐压须大于最大输入电压）；7.2.3.5.1 p.16（电感选择）；7.2.3.5.2 p.17（输出电容，须考虑 aging/温度/DC bias 降额）；Table 7-2 p.18（5 V 输出推荐 L 10 µH、COUT 44 µF）"
+    },
+    {
+      "item": "无源器件示例数值（电阻、电感、电容）",
+      "locator": "数学测试输入，不是厂商料号数据；不表示推荐备料"
+    }
+  ]
+}

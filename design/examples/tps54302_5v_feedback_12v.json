@@ -1,0 +1,47 @@
+{
+  "schema": "voltreach.buck.design.v1",
+  "meta": {
+    "name": "TPS54302 反馈分压核对（VIN = 12 V 条件点；数学测试输入，不表示推荐备料）",
+    "notes": [
+      "对应 14 号开工单“反馈”验收基准：VFB 0.581/0.596/0.611 V，R_top 73.9 kΩ、R_bottom 10 kΩ，各 ±0.1%，负载窗口 4.85–5.15 V。",
+      "只请求 feedback 一项，按请求范围判定；输入范围取 12–12 V 以匹配手册 VFB 行的测试条件。"
+    ]
+  },
+  "spec": {
+    "input": { "v_min": 12.0, "v_max": 12.0 },
+    "output": { "v_nominal": 5.0 },
+    "loads": [
+      { "id": "A", "current_a": 0.5, "v_min": 4.85, "v_max": 5.15 },
+      { "id": "B", "current_a": 1.5, "v_min": 4.85, "v_max": 5.15 }
+    ],
+    "checks": ["feedback"]
+  },
+  "chip": { "library": "../chips/tps54302.json", "model": "TPS54302" },
+  "passives": {
+    "resistors": {
+      "r_top": { "value_ohm": 73900.0, "tolerance": 0.001 },
+      "r_bottom": { "value_ohm": 10000.0, "tolerance": 0.001 }
+    }
+  },
+  "cases": [
+    { "id": "A_only", "loads": ["A"] },
+    { "id": "B_only", "loads": ["B"] },
+    { "id": "both", "loads": ["A", "B"] }
+  ],
+  "sources": [
+    {
+      "item": "VFB 反馈电压限值与测试条件",
+      "document": "Texas Instruments TPS54302 datasheet, SLVSDG6C (MAY 2016 – REVISED MARCH 2026)",
+      "url": "https://www.ti.com/lit/ds/symlink/tps54302.pdf",
+      "locator": "5.5 Electrical Characteristics, p.5：VFB 行，TEST CONDITIONS = VIN = 12V，MIN 0.581 / TYP 0.596 / MAX 0.611 V"
+    },
+    {
+      "item": "反馈分压公式",
+      "locator": "6.3.8 Adjusting Output Voltage, p.11（VOUT = Vref × (1 + R2/R3)，Equation 3）；6.3.7 Voltage Reference, p.11"
+    },
+    {
+      "item": "输入规格与负载窗口",
+      "locator": "14-V0.2开工单.md 验收基准（数学测试输入，不表示推荐备料）"
+    }
+  ]
+}
