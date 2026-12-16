@@ -1,7 +1,7 @@
 # HANDOFF —— 给接手的 AI / 评审
 
 > 这份文件不依赖任何聊天记录。只看它 + 仓库就能知道项目到哪一步、诺言兑现了什么、哪里还没兑现。
-> 最后更新：2026-12-16（V0.1 开发收尾；基线 `ad9fd31`；本地提交见 §0.5，未 push）。
+> 最后更新：2026-12-16（V0.1.1 补修完成，等待独立复核；基线 `ad9fd31`；本地提交见 §0.5/§0.6，未 push）。
 
 ## 0. 一句话定位（已冻结，不要再改方向）
 
@@ -62,6 +62,58 @@
 未验证项：真实 `act/widen.js` 写板未在本轮执行（沙箱限制，仅 Node 内存模拟与外部 11 项）；
 case4/case5 的 `SUSPECT_SHORT` 是几何告警，未对照原工程判断设计意图；铺铜真实载流/网格未建模。
 
+## 0.6 V0.1.1 补修与自测（2026-12-16，等待技术负责人独立复核）
+
+**范围**：只按 11 号补修单处理 A–D 四组 13 项；未改两份外部验收脚本、未改原始样例/历史运行输出、
+未操作真实 EDA / 真实 PCB、未 push、未进入 V0.2。
+
+| 项 | 结果 |
+|---|---|
+| 基线 | `bcd8eb7`（V0.1 收尾） |
+| 提交 | `0b475ee`（B 连通性）、`e881610`（C 混合判定 + report）、`b10552b`（D chain）、`92fd85d`（A 加宽）、`7202d5b`（测试）、文档收尾另计 |
+| 外部原验收 `audit_checks.py .` | **11/11 PASS，退出 0** |
+| 外部边界 `11-extra_checks.py .` | **15/15 PASS（对照 2 + 修复 13），Issues: 0，退出 0** |
+| 仓库测试 | `unittest discover -s tests` → **45 项 OK**；`node tests/test_widen.js` → **27/27** |
+
+### 修了什么（对应 11 号单）
+
+- **A `act/widen.js`**：`modify` 前冻结每段原始标量（id / 网络 / 层 / 原宽 / 目标 / 端点）；按「尝试
+  `attempted` / 接受 `written` / 实际改变 `changed` / 确认达标 `confirmed` / 无法确认 `unverified`」
+  分开记账并输出逐段 `records`；回读逐个核对 ID、网络、层、有效宽度。ID 消失、同 ID 多个（拆分）、
+  网络/层不符、缺 `lineWidth` 一律不判成功且不进 `undo`（不凭几何猜、不对错误对象撤销）；部分写入
+  （如 10 → 目标 12、回读 11）保留 `undo`（`was=10`、`readBack=11`、`now=12`、`verified=false`）并计入
+  `written`。新增「返回对象被原地修改」模拟：冻结后仍判对且原值不丢。
+- **B `verify/connectivity.py`**：先读 `pourData.complete` 再决定铺铜是否参与并组（只有 `complete is True`
+  且 `kind=fill` 几何可用才并组；显式同网铜已连通不受无关铺铜缺失影响）；候选搜索 `TOL=0.6` 与
+  导通证据 `EPS=1e-6` 分离，间隙落在 `(EPS, PRECISION=1e-3]` 记未定；同层走线-走线改用线段距离
+  （含跨立相交），同层 X 形可连；走线-焊盘改用中心线到真实形状最短距离（`track_pad_gap`，先
+  bbox 初筛），焊盘-过孔用 `pad_point_gap`；不支持形状/带旋转/字段不足的焊盘不参与并组且其网络
+  标 `UNDETERMINED`，不误报 PASS。异网短路检测的焊盘 bbox 顺序修正为 `(x0,y0,x1,y1)`。
+- **C `verify/ampacity.py` + `verify/report.py`**：先分类（有走线可评估 / 无走线未定），再算可评估
+  部分；可评估超限照常打印 `FAIL:` 明细，同时打印未定网络的 `UNDETERMINED [U02]`，整体退出 2
+  （已知超限不因未定项丢失）。`report.py --json` 每项结果新增 `known_fail` 布尔、顶层新增
+  `known_failures`，命令行在混合时打印「混合结果：已保留已知 FAIL/超限明细…整体退出 2」；
+  `summary` 四态口径不变。
+- **D `verify/chain.py`**：读 geo 改用 `load_json_file`（损坏 JSON → `ERROR [V01]` 退出 2 无堆栈）；
+  起点=终点或路径无任何走线铜段时返回明确原因（`未通过: 起点与终点相同…` → `UNDETERMINED` 退出 2
+  无堆栈）；0 A 链路记 `NO_LOAD`，显示「无负载（0 A）：仅列几何，未进行载流核算」，纯 0 A 任务
+  退出 0，混合时汇总说明保留「未进行带载核算」；反查口径不变（仍退出 2）。
+
+### 5 个历史案例（connectivity，V0.1 → V0.1.1）
+
+| 案例 | V0.1 | V0.1.1 | 变化说明 |
+|---|---|---|---|
+| case1 geo.json / geo-live.json | CONNECTED 25 / 未定 0 / 短路对 0，rc0 | 同左 | 无变化 |
+| case2-newpower | CONNECTED 20 / 未定 3 / 短路对 0，rc2 | 20 / 3 / **4**，rc2 | 新增 4 对均为同封装相邻焊盘矩形几何重叠（如 U2、U5），是 bbox 顺序修复后不再漏检的 pad-pad 接触 |
+| case3-zhiwei | 9 / 22 / 2，rc2 | 9 / 22 / **4**，rc2 | 新增 2 对同源焊盘重叠（U2、U5） |
+| case4-mppt | 87 / 12 / 6，rc2 | 87 / 12 / **23**，rc2 | 新增 17 对同源焊盘重叠（U6 等密排脚） |
+| case5-bms | 130 / 12 / 4，rc2 | 130 / 12 / **61**，rc2 | 新增 57 对同源焊盘重叠（L2、Q8、U5 等） |
+
+网络级 CONNECTED/UNDETERMINED 与退出码完全未变；`SUSPECT_SHORT` 增多只因旧 `find_short_contacts`
+的焊盘 bbox 顺序写反（`(x0,x1,y0,y1)` 当 `(x0,y0,x1,y1)` 用）把大部分 pad–pad 接触在初筛阶段漏掉。
+这些告警仍只是「导出几何上焊盘矩形重叠，疑似短路」，未核对原工程封装，不能宣称真实短路。
+（历史对照数见 11 号单表；V0.1.1 复跑命令与完整证据见桌面 `12-V0.1.1补修与自测报告.md`。）
+
 ## 1. 在哪里
 
 | 项 | 值 |
@@ -69,7 +121,7 @@ case4/case5 的 `SUSPECT_SHORT` 是几何告警，未对照原工程判断设计
 | 项目根 | `../eda-power-agent` |
 | 赛事目录 | `../contest\报名立项文案.md`（v3，**内容已落后于实现**，见 §6） |
 | GitHub | https://github.com/lch-creat/eda-power-agent （MIT） |
-| 本地 / 远程 | **27 个提交，17 个未推**（`origin/main` 停在 `7a1969a`；含 V0.1 文档收尾提交） |
+| 本地 / 远程 | **33 个提交，23 个未推**（`origin/main` 停在 `7a1969a`；含 V0.1.1 全部提交与文档收尾） |
 | 比赛 | 嘉立创 EDA AI 生态热身赛 · AI Agent 赛道 |
 | 周期 | 2026-12-03 ~ 2027-02-12 |
 | 依赖 | Python 3.8+ 无第三方库；改板路径需 嘉立创EDA 专业版 ≥ 4.1.123 + `lceda-pro` CLI |
@@ -125,8 +177,9 @@ HANDOFF.md             本文件
 LICENSE                MIT
 docs/pitfalls.md       21 条一手踩坑
 docs/ERRATA-V0.1.md    V0.1 勘误汇总（撤销的旧结论与依据）
-tests/test_v01.py      V0.1 Python 回归测试（unittest，31 项）
-tests/test_widen.js    Node 内存模拟 EDA 写操作（19 项）
+tests/test_v01.py      V0.1.1 仓库回归（unittest，45 项：A 输入/状态、B 连通性反例、C 混合结果、
+                       D 历史口径与 chain 校验、V0.1.1 B/C/D 新增边界）
+tests/test_widen.js    Node 内存模拟 EDA 写操作（27 项，含 lost/wrongNet/noWidth/partial/拆分/原地修改）
 
 collect/               采集（三条路线）
   eproj2geo.py           .epro / 工程备份 zip → geo.json（纯 Python）
@@ -165,11 +218,13 @@ cases/                 五个案例（详见各目录 RUN-LOG / expected）
 ```bash
 cd eda-power-agent
 
-# 0. V0.1 验收（不连 EDA、不写工程）
+# 0. V0.1.1 验收（不连 EDA、不写工程）
 python "%USERPROFILE%/Desktop/嘉立创-AI工具开发热身赛/audit_checks.py" .
 #   预期: 11 项全 PASS，退出 0
-python -m unittest discover -s tests -v          # 31 项 OK
-node tests/test_widen.js                         # 19 项通过
+python "%USERPROFILE%/Desktop/嘉立创-AI工具开发热身赛/11-extra_checks.py" .
+#   预期: 15 项全 PASS，Issues: 0，退出 0
+python -m unittest discover -s tests -v          # 45 项 OK
+node tests/test_widen.js                         # 27 项通过
 
 # A. 核心结论：三项检查（case1，1 A 锂电，四网各 1 A 试载）
 python verify/report.py cases/case1-555-lipo/geo-live.json
@@ -229,10 +284,12 @@ lceda-pro session close --session <id> --destroy        # 必须，否则泄漏�
 
 ## 7. 待办（按阻断程度）
 
-1. **等待技术负责人独立验收 V0.1**；验收前不要自行进入 V0.2（Buck 参数计算、铜面网格、复杂分流求解均未做）
-2. **推 17 个提交**（需要用户点头；`git push origin main`；不自行推送）
-3. V0.1 未验证项：真实 `act/widen.js` 写板未在本轮执行（沙箱限制，仅内存模拟）；
-   case4/case5 的 `SUSPECT_SHORT` 需对照原工程判断是数据几何重叠还是设计短路；铺铜真实载流未建模
+1. **等待技术负责人独立复核 V0.1.1**（11 号单 13 项已补修并自测；复核前不要自行进入 V0.2）
+2. **推 23 个提交**（需要用户点头；`git push origin main`；不自行推送）
+3. V0.1.1 未验证项：真实 `act/widen.js` 写板仍未执行（沙箱限制，仅内存模拟 + 外部 15 项）；
+   `SUSPECT_SHORT` 仍为导出几何告警（V0.1.1 修复焊盘 bbox 顺序后 pad–pad 重叠全部报出，
+   case2/3/4/5 分别 4/4/23/61 对），需对照原工程判断；旋转/不支持形状焊盘的网络现判未定；
+   真实副本恢复流程（含部分写入回滚）留 V0.8；铺铜真实载流未建模
 4. case3/4/5 的边界与拒绝证据 + 实体图（尤其 case4：证明"铺铜里的大电流我看不见"）
 5. 异常处理证据 4 条（四种拒绝场景各跑一次，留原始输出）
 6. 文案 v4（按 §6 改）
