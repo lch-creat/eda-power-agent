@@ -304,72 +304,114 @@ def _session_brief(s):
             "path": s.get("path"), "status": s.get("status")}
 
 
-def acquire_session(cli, registry, project_file, mode, prefer_sid=None, timeout_s=30):
-    """按运行模式选择/创建写会话，严格区分归属。
+def _session_choice_error(mode, sess, registry):
+    """显式与自动选择共用的写前校验；返回拒绝原因字符串，合格返回 None。"""
+    sid = sess.get("sessionId")
+    owned = registry.is_owned(sid)
+    headless = bool(sess.get("headless"))
+    if mode == "acceptance":
+        if not owned:
+            return ("acceptance 模式拒绝外部会话 %s（origin=%s）：程序禁止自动关闭/重开用户或其它任务的窗口；"
+                    "请先手动关闭该窗口，或改用 --run-mode visible（只借用不关闭）。" % (
+                        sid, sess.get("origin")))
+    elif mode == "background":
+        if not owned:
+            return ("background 模式拒绝外部会话 %s（origin=%s）：后台模式只允许本程序创建并持有的 headless 会话。" % (
+                sid, sess.get("origin")))
+        if not headless:
+            return ("background 模式只允许 headless 隐藏会话，会话 %s 为可见会话：程序不会自动关闭可见窗口，"
+                    "请改用 visible/acceptance 或先手动关闭。" % sid)
+    elif mode == "visible":
+        if headless:
+            return ("visible 模式只允许可见会话（headless=false），会话 %s 为隐藏会话：请改用 background，"
+                    "或先关闭该隐藏会话。" % sid)
+    else:
+        return "未知运行模式 %r" % (mode,)
+    return None
 
-    * visible：优先复用本工具已持有的同工程存活会话；否则可只读借用用户/其它任务的存活会话；
-      都没有时才由本工具新建可见窗口并登记归属。借用会话绝不关闭。
-    * acceptance：优先复用本工具持有的存活会话；否则必须由本工具新建可见窗口并登记归属。
-      遇到非本工具持有的同工程存活会话时拒绝自动关闭它并报错（不改用 visible 以外的方式绕过）。
-    * background：只能使用/新建 headless 隐藏会话；遇到可见/外部会话时拒绝，避免同工程双窗口。
+
+def acquire_session(cli, registry, project_file, mode, prefer_sid=None, timeout_s=30):
+    """按运行模式选择/创建写会话；显式与自动走同一校验 ``_session_choice_error``。
+
+    * acceptance：仅接受本程序持有的会话（显式指定的外部/其他任务会话拒绝）；
+      无存活会话时新建可见窗口并登记。拒绝时零写入、零关闭。
+    * background：仅接受本程序持有且 ``headless=true`` 的会话；外部会话、可见会话均拒绝。
+    * visible：仅接受可见会话（headless=false）。优先复用本程序持有的可见会话，其次借用
+      外部可见会话（**会写入目标隔离工程，不登记、不关闭**）；无可见会话时新建可见窗口并登记。
+    * 所有分支：先按目标工程路径匹配存活会话；显式 ``prefer_sid`` 不合格（不在存活、
+      工程不符、归属/模式不匹配）直接拒绝，不调用写入/保存/关闭。
+    * 记录 ``opened_this_run`` 区分「本轮新建」与「历史登记/复用」：异常清理只允许自动关闭
+      本轮由本程序新建的会话，复用上轮 kept_open 等历史会话绝不因异常被自动关闭。
     """
     headless_want = (mode == "background")
     all_sessions = cli.list_sessions()
-    alive = [s for s in all_sessions if s.get("status") == "alive" and _session_matches_project(s, project_file)]
-    alive.sort(key=lambda s: (0 if registry.is_owned(s.get("sessionId")) else 1,
-                              0 if bool(s.get("headless")) == headless_want else 1,
-                              str(s.get("sessionId"))))
-    chosen, opened_by_us, reused = None, False, False
+    alive = [s for s in all_sessions
+             if s.get("status") == "alive" and _session_matches_project(s, project_file)]
+    chosen, reused = None, False
+
     if prefer_sid:
         hit = next((s for s in alive if str(s.get("sessionId")) == str(prefer_sid)), None)
         if hit is None:
             raise EdaCliError("--session %s 不是目标工程的存活会话（现有存活：%s）" % (
                 prefer_sid, [_session_brief(s) for s in alive]))
-        chosen = hit
-        reused = True
-    if chosen is None and alive:
-        owned = [s for s in alive if registry.is_owned(s.get("sessionId"))]
-        if mode == "background":
-            # 后台模式必须使用 headless 会话；若本工具仅有可见会话则拒绝自动销毁，提示改用可见/验收模式
-            if any(s.get("headless") for s in owned):
-                chosen = next(s for s in owned if s.get("headless"))
-                reused = True
-            elif alive:
-                raise EdaCliError(
-                    "background 模式要求 headless 隐藏会话，但目标工程存在存活会话：%s。"
-                    "程序不会自动关闭非 headless 会话；请先关闭该窗口或改用 --run-mode visible/acceptance。" % (
-                        [_session_brief(s) for s in alive]))
-        elif mode == "acceptance":
-            if owned:
-                chosen = owned[0]
-                reused = True
-            else:
-                raise EdaCliError(
-                    "验收模式需要由本程序自行关闭并重开目标工程，但该工程已有非本程序创建的存活会话：%s。"
-                    "程序禁止自动关闭用户/其它任务的会话；请先手动关闭该窗口，或改用 --run-mode visible（借用但不关闭）。" % (
-                        [_session_brief(s) for s in alive]))
-        else:  # visible
-            if owned:
-                chosen = owned[0]
-            else:
-                chosen = alive[0]   # 借用外部会话；仅读写，不关闭
+        err = _session_choice_error(mode, hit, registry)
+        if err:
+            raise EdaCliError(err)
+        chosen, reused = hit, True
+    elif mode == "visible":
+        visible_alive = [s for s in alive if not bool(s.get("headless"))]
+        owned_visible = [s for s in visible_alive if registry.is_owned(s.get("sessionId"))]
+        if owned_visible:
+            chosen = owned_visible[0]
+        elif visible_alive:
+            chosen = visible_alive[0]        # 借用外部可见会话：只写不关、不登记
+        elif alive:
+            # 仅存在隐藏会话（headless）：visible 不得选用也不另开第二窗口，直接拒绝
+            raise EdaCliError(_session_choice_error(mode, alive[0], registry) or
+                              "visible 模式只允许可见会话，目标工程仅存在隐藏会话")
+        if chosen is not None:
             reused = True
+    elif mode == "acceptance":
+        owned = [s for s in alive if registry.is_owned(s.get("sessionId"))]
+        if owned:
+            chosen, reused = owned[0], True
+        elif alive:
+            raise EdaCliError(_session_choice_error(mode, alive[0], registry) or
+                              "acceptance 模式拒绝外部存活会话")
+    else:  # background
+        owned = [s for s in alive if registry.is_owned(s.get("sessionId"))]
+        owned_headless = [s for s in owned if bool(s.get("headless"))]
+        if owned_headless:
+            chosen, reused = owned_headless[0], True
+        elif alive:
+            bad = next((s for s in alive if not registry.is_owned(s.get("sessionId"))), alive[0])
+            raise EdaCliError(_session_choice_error(mode, bad, registry) or
+                              "background 模式只允许 headless 隐藏会话")
+
     if chosen is not None:
         sid = chosen.get("sessionId")
+        err = _session_choice_error(mode, chosen, registry)
+        if err:
+            raise EdaCliError(err)
+        owned = registry.is_owned(sid)
         st_env = _wait_for_state(cli, sid, timeout_s=min(timeout_s, 20))
         val = (st_env.get("value") or {}) if st_env.get("ok") else {}
         if not (st_env.get("ok") and val.get("ok")):
             raise EdaCliError("存活会话 %s 状态探测失败：%s" % (sid, json.dumps(st_env, ensure_ascii=False)[:300]))
         rec = {
             "phase": "write", "sessionId": sid, "origin": chosen.get("origin"),
-            "headless": bool(chosen.get("headless")), "owned_by_tool": registry.is_owned(sid),
-            "opened_by_us": False, "reused": True,
+            "headless": bool(chosen.get("headless")), "owned_by_tool": owned,
+            "opened_by_us": False, "opened_this_run": False, "reused": True,
             "closed_by_us": False, "kept_open": False,
-            "ownership_note": ("本程序登记的会话，可复用/按模式关闭" if registry.is_owned(sid)
-                               else "外部会话（用户或其它任务）：仅借用，绝不关闭"),
+            "will_write": True,
+            "ownership_note": (
+                "复用本程序此前登记的会话（非本轮新建）：本轮仅复用；异常清理绝不自动关闭历史会话"
+                if owned else
+                "借用外部会话（用户或其它任务）：将写入目标隔离工程；不登记、不关闭"),
         }
         return sid, rec, st_env
-    # 新建会话（本程序持有）
+
+    # 新建会话（本轮由本程序持有）
     open_env = cli.open_project(project_file, headless=headless_want)
     if not open_env.get("ok"):
         raise EdaCliError("open 工程失败（mode=%s, headless=%s）：%s" % (
@@ -383,9 +425,10 @@ def acquire_session(cli, registry, project_file, mode, prefer_sid=None, timeout_
     st_env = _wait_for_state(cli, sid, timeout_s=timeout_s)
     rec = {
         "phase": "write", "sessionId": sid, "origin": (open_env.get("value") or {}).get("origin") or "cli",
-        "headless": headless_want, "owned_by_tool": True, "opened_by_us": True, "reused": False,
-        "closed_by_us": False, "kept_open": False,
-        "ownership_note": "本程序自行创建的会话，按模式决定是否关闭/保留",
+        "headless": headless_want, "owned_by_tool": True, "opened_by_us": True,
+        "opened_this_run": True, "reused": False, "closed_by_us": False, "kept_open": False,
+        "will_write": True,
+        "ownership_note": "本程序本轮自行创建的会话：仅本轮新建会话允许异常清理自动关闭，成功流程按模式关闭/保留",
     }
     return sid, rec, st_env
 
@@ -426,9 +469,9 @@ def open_owned_session(cli, registry, project_file, mode, phase="reopen", timeou
     st_env = _wait_for_state(cli, sid, timeout_s=timeout_s)
     rec = {
         "phase": phase, "sessionId": sid, "origin": (open_env.get("value") or {}).get("origin") or "cli",
-        "headless": headless, "owned_by_tool": True, "opened_by_us": True, "reused": False,
-        "closed_by_us": False, "kept_open": False,
-        "ownership_note": "本程序自行重开并登记的会话",
+        "headless": headless, "owned_by_tool": True, "opened_by_us": True,
+        "opened_this_run": True, "reused": False, "closed_by_us": False, "kept_open": False,
+        "ownership_note": "本程序本轮自行重开并创建的会话",
     }
     return sid, st_env, open_env, rec
 
@@ -704,7 +747,8 @@ def cmd_generate(args):
         # 4) 按运行模式获取/复用会话并核对工程身份
         sid, write_sess, st_env = acquire_session(cli, registry, project_file, run_mode,
                                                   prefer_sid=getattr(args, "session", None))
-        current_owned = bool(write_sess.get("owned_by_tool"))
+        # 仅「本轮新建」的会话允许异常清理自动关闭；复用的历史登记/展示窗口不自动关闭
+        current_owned = bool(write_sess.get("opened_this_run")) and bool(write_sess.get("owned_by_tool"))
         run_log["sessions"].append(write_sess)
         st = (st_env.get("value") or {}) if st_env.get("ok") else {}
         step("session", "mode=%s session=%s origin=%s headless=%s owned=%s reused=%s note=%s" % (
@@ -726,7 +770,15 @@ def cmd_generate(args):
             raise EdaCliError("工程身份核对失败：缺少工程 UUID")
         write_sess["projectId_verified"] = project_id
 
-        # 5) 写入 + 保存前采集 + 保存（同一会话；凭官方一致性/落盘等待保证可靠）
+        # 5) 写前保护：acceptance/background 会关闭写会话并重开；仅允许本轮新建会话，
+        #    复用历史登记（尤其上轮 kept_open 展示窗口）前直接拒绝，零写入/零关闭。
+        if run_mode != "visible" and not write_sess.get("opened_this_run"):
+            raise EdaCliError(
+                "写前校验：%s 模式需要由本程序本轮新建并关闭/重开的会话，但会话 %s 非本轮新建"
+                "（历史登记/复用）。程序不会自动销毁历史或展示窗口；请手动关闭该窗口后重试，"
+                "或改用 --run-mode visible（只借用不关闭）。" % (run_mode, sid))
+
+        # 写入 + 保存前采集 + 保存（同一会话；凭官方一致性/落盘等待保证可靠）
         write_args = {
             "projectId": project_id, "schematicName": schematic_name, "pageName": page_name,
             "libraryUuid": plan["library_uuid"], "stageDir": pre_stage.replace("\\", "/") + "/",
@@ -777,8 +829,8 @@ def cmd_generate(args):
         else:
             # 验收 / 后台模式：完成保存后关闭本程序持有的写会话 -> 重开新会话 -> 采集复验（不降标准）
             verification_basis = "reopen"
-            if not registry.is_owned(sid):
-                raise EdaCliError("内部错误：%s 模式下的写会话不是本程序持有的会话 %s，拒绝关闭" % (run_mode, sid))
+            if not registry.is_owned(sid) or not write_sess.get("opened_this_run"):
+                raise EdaCliError("内部错误：%s 模式下的写会话 %s 不是本轮新建的本程序会话，拒绝关闭" % (run_mode, sid))
             close_rec = close_owned_session(cli, registry, sid, "write", "保存完成后按%s模式轮换会话" % run_mode)
             write_sess["closed_by_us"] = close_rec.get("closed_by_us")
             write_sess["close_result"] = close_rec
@@ -942,7 +994,8 @@ def cmd_generate(args):
                 pass
         elif sid:
             run_log["sessions"].append({"phase": "error_cleanup", "sessionId": sid, "closed_by_us": False,
-                                        "reason": "外部/借用会话，异常时也不关闭"})
+                                        "opened_this_run": False,
+                                        "reason": "非本轮新建或外部/借用会话，异常时也不自动关闭"})
         write_json(os.path.join(out_dir, "run_manifest.json"), run_log)
         return 8
     except Exception as e:  # 保留原始失败信息，不伪装通过
@@ -951,10 +1004,14 @@ def cmd_generate(args):
         run_log["error"] = "%s: %s" % (type(e).__name__, e)
         if sid and registry.is_owned(sid) and current_owned:
             try:
-                rec = close_owned_session(cli, registry, sid, "error_cleanup", "异常退出，仅清理本程序持有的会话")
+                rec = close_owned_session(cli, registry, sid, "error_cleanup", "异常退出，仅清理本轮新建的本程序会话")
                 run_log["sessions"].append({**rec, "phase": "error_cleanup", "close_phase": rec.get("phase")})
             except Exception:
                 pass
+        elif sid:
+            run_log["sessions"].append({"phase": "error_cleanup", "sessionId": sid, "closed_by_us": False,
+                                        "opened_this_run": False,
+                                        "reason": "非本轮新建或外部/借用会话，异常时也不自动关闭"})
         write_json(os.path.join(out_dir, "run_manifest.json"), run_log)
         return 9
 
@@ -977,9 +1034,10 @@ def _write_verification_summary(out_dir, report):
                 (s.get("result") or {}).get("ok") if isinstance(s.get("result"), dict) else None))
             continue
         if s.get("sessionId"):
-            lines.append("  会话[%s] %s origin=%s headless=%s owned=%s opened_by_us=%s reused=%s closed_by_us=%s kept_open=%s" % (
+            lines.append("  会话[%s] %s origin=%s headless=%s owned=%s opened_by_us=%s opened_this_run=%s reused=%s closed_by_us=%s kept_open=%s" % (
                 s.get("phase"), s.get("sessionId"), s.get("origin"), s.get("headless"), s.get("owned_by_tool"),
-                s.get("opened_by_us"), s.get("reused"), s.get("closed_by_us"), bool(s.get("kept_open"))))
+                s.get("opened_by_us"), s.get("opened_this_run"), s.get("reused"), s.get("closed_by_us"),
+                bool(s.get("kept_open"))))
     g = report.get("gate") or {}
     lines.append("计算闸门: %s | buck=%s exit=%s | write_allowed=%s | draft=%s" % (
         g.get("decision"), g.get("buck_status"), g.get("buck_exit_code"), g.get("write_allowed"), g.get("draft_required")))
