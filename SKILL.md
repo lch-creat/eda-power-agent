@@ -8,7 +8,8 @@ description: >-
   Trigger on: "把网络变成实体", "每条线走多少电流", "余量还有多少", "画出来看",
   "检查这块电源板", "载流够不够", "线宽够不够", "走线会发热吗",
   "这板子能过 1A 吗", "IPC-2221", "电源走线核算", "PCB 体检",
-  "网络有没有断", "死铜", "悬空走线", "trace width", "ampacity", "power integrity".
+  "网络有没有断", "死铜", "悬空走线", "trace width", "ampacity", "power integrity",
+  "TPS54302 原理图", "自动生成原理图", "EDA 原理图".
 ---
 
 # EDA Power Agent —— 把抽象的网络变成实体
@@ -423,3 +424,53 @@ DW01A + 8205A 保护）。三项检查的结果是 1 通过 2 不通过，两项
 换人不至于重犯「漏给一条路径」的错。
 
 要验证 Skill 是否工作正常，跑这一组命令，对照 `expected.txt` 逐行核。
+
+
+---
+
+## 九、V0.3 原理图自动生成（TPS54302 受控拓扑，结构化数据驱动）
+
+V0.3 在既有电源计算之上新增「从请求文本到可编辑嘉立创 EDA 原理图」的生成链路
+（本地提交 `234909b`）。**核心流程不依赖图片识别或视觉模型**：放置器件、定位引脚、
+连接导线、网络分组、重叠/几何检查、电气与属性校验全部通过官方 API、网表与确定性
+几何算法完成；PNG 截图只用于人工美观复核与展示，不参与任何判定。纯文本大模型也可驱动。
+
+### 命令
+
+```bash
+python verify/sch_gen.py extract --out spec.json [--vin-peak 31] [--r-top 73200] [--r-top-tol 0.002]
+python verify/sch_gen.py gate    --spec spec.json --out-dir DIR        # 只算不写；BLOCK 退出 3
+python verify/sch_gen.py plan    --spec spec.json --out-dir DIR        # 闸门 + 计划 + 离线几何
+python verify/sch_gen.py generate --spec spec.json --project <新建隔离工程.eprj3> \
+       --out-dir DIR [--stage-dir <ASCII 暂存目录>] \
+       [--run-mode acceptance|visible|background] [--keep-open] [--registry FILE]
+python verify/sch_gen.py verify --plan plan.json --protel NET [--jlc JSON]
+python verify/sch_gen.py counterexamples --plan plan.json --protel NET --out-dir DIR
+```
+
+### 受控拓扑
+
+11 器件 / 26 脚：U1（TPS54302，GND/SW/VIN/FB/EN/BOOT；EN **有意悬空** + NoConnect +
+文字说明）、C1 输入、C2 BOOT–SW 自举 0.1 µF、L1、C3/C4 输出、R1/R2 反馈分压、
+J1 输入接口、J2/J3 输出负载接口。6 个电气网络（VIN/GND/SW/BOOT/FB/VOUT）。
+无源器件为数学输入，图中属性保留「参数待选型」，不称可生产 BOM。
+
+### 运行模式与会话归属
+
+| 模式 | 行为 | 复验依据 |
+|---|---|---|
+| `acceptance`（默认） | 可见窗口写入 → 保存 → 关闭自建会话 → 重开 → 采集比对；`--keep-open` 可保留重开窗口 | 重开后网表（`reopen`） |
+| `visible` | 复用/新建可见会话，连续写入并保持窗口打开，便于观察 | 同一会话保存后（`waitForPersistReady` + `waitForAllDocsConsistent`） |
+| `background` | 官方 CLI `open --headless true` 隐藏窗口运行，保存后关闭重开复验并关闭 | 重开后网表（`reopen`） |
+
+- 写入前核对工程 UUID 与空页，非空页直接拒绝（不覆盖）。
+- 会话归属登记在 `.tmp/v03_session_registry.json`（仅本程序创建的会话标记 owned）。
+  **只有 owned 会话允许自动关闭**；用户手动或其他任务的会话只借用、绝不关闭；
+  `acceptance` 遇外部存活会话会拒绝并要求手动关闭或改用 `visible`；
+  `background` 遇非 headless 会话会拒绝，避免同工程双窗口。
+
+### 已知限制
+
+- 仅支持 TPS54302 12 V→5 V 双负载（±2% 输出窗口）受控拓扑；生成时只允许写入新建隔离空工程。
+- `visible` 模式为开发调试/展示口径，最终验收请用默认 `acceptance`（或 `background`）。
+- 无源器件参数为数学输入（参数待选型），不构成可生产 BOM；EN 悬空依据手册允许条件。

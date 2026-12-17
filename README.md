@@ -331,3 +331,28 @@ cases/<case>/expected.txt  预期输出与逐条解读
 ## 许可
 
 MIT，见 `LICENSE`。
+
+
+---
+
+## V0.3 原理图自动生成（2026-12-17，本地提交 `234909b`）
+
+在既有「铜够不够 / 改不改得动」能力之上，新增 TPS54302 12 V→5 V 双负载**可编辑原理图**
+自动生成（`verify/sch_gen.py` + `verify/sch_js/`）。全流程**结构化数据驱动**：
+请求文本 → 规格 → V0.2.2 电源计算引擎闸门 → 确定性布局/折线连线 → 嘉立创 EDA 原生
+Source API 放置器件、按实际回读引脚坐标连线、保存、重开、采集网表/ERC/属性并比较。
+核心判定不使用图片识别或视觉模型；PNG 仅用于展示与美观复核。
+
+```bash
+python verify/sch_gen.py generate --spec spec.json --project <新建隔离工程.eprj3> \
+    --out-dir DIR [--run-mode acceptance|visible|background] [--keep-open]
+```
+
+- **三种运行模式**：`acceptance`（默认，保存→关闭→重开→复验）、`visible`（可见窗口连续
+  写入并保持打开）、`background`（headless 隐藏窗口运行并重开复验）。
+- **会话归属**：仅自动关闭本程序创建并登记的会话；用户/其它任务的会话只借用不关闭；
+  写入前核对工程身份，非空页拒绝覆盖。
+- **交付证据**：自测结果见桌面比赛目录 `22-V0.3开发与自测报告.md`；
+  回归测试 `tests/test_v03.py`（全部离线，不启动 EDA，26 项）。
+- **限制**：仅 TPS54302 受控拓扑；无源器件为数学输入（图中「参数待选型」），非可生产 BOM；
+  不在 V0.3 范围内做 PCB、不进入 V0.4。

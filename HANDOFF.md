@@ -1,7 +1,7 @@
 # HANDOFF —— 给接手的 AI / 评审
 
 > 这份文件不依赖任何聊天记录。只看它 + 仓库就能知道项目到哪一步、诺言兑现了什么、哪里还没兑现。
-> 最后更新：2026-12-16（V0.2.2 定向补修与自测完成，等待技术负责人独立复核；基线 `97d1cbb`；本地提交见 §0.9，未 push）。
+> 最后更新：2026-12-17（V0.3 原理图自动生成开发与自测完成，等待独立验收；代码提交 `234909b`；见 §0.10，未 push）。
 
 ## 0. 一句话定位（已冻结，不要再改方向）
 
@@ -241,6 +241,52 @@ KiCad 焊盘形状/方向采集丢失（`collect/kicad2geo.py` 的 `add_pad` 把
 ### K01（未处理）
 
 仍单列待办；本轮未改 `collect/kicad2geo.py`、未动旧快照。
+
+## 0.10 V0.3 原理图自动生成开发与自测（2026-12-17，等待技术负责人独立验收）
+
+> 本地提交 `234909b`（代码 + 测试）；本文档随后单独提交。不改动 V0.2.2 计算引擎判定口径，
+> 不 push、不进 V0.4、不做 PCB、不操作既有用户工程 `555锂电池呼吸灯(Type-C充电)`、不上传云端。
+
+### 做了什么
+
+- 新增 `verify/{sch_spec,sch_plan,sch_compare,sch_gen}.py` 与 `verify/sch_js/{write_page,capture_page,project_state,create_project}.js`。
+- 结构化数据驱动：请求文本 → 规格 → V0.2.2 计算闸门 → 确定性布局/折线 → 官方 Source API 放置器件、
+  `getGeometry` 回读实际引脚坐标后连线、保存前采集、`save()`、重开采集、网表比较/属性/ERC。
+  核心流程不使用图片识别/视觉模型；PNG 仅用于展示与人工美观复核。
+- 受控拓扑：11 器件 / 26 脚 / 6 网络 / U1.5 EN 有意悬空（NoConnect + 文字）；16 条网络折线
+  完整覆盖 46 段导线（`wire_trails`，网络名落在直段，减少逐段标签）。
+- **会话管理三种模式**（`--run-mode`）：
+  - `acceptance`（默认）：保存 → 关闭本程序自建会话 → 重开 → 采集复验；`--keep-open` 保持重开窗口。
+  - `visible`：复用/新建可见会话，同一会话保存后经 `waitForPersistReady` + `waitForAllDocsConsistent`
+    读取并保持窗口打开（调试/查看用；验收仍以 `acceptance`/`background` 重开为准）。
+  - `background`：`open --headless true` 隐藏窗口运行，保存后关闭重开复验并关闭。
+- **归属管理**（`.tmp/v03_session_registry.json`，`SessionRegistry`）：仅登记为本程序（owner=`voltreach-v0.3`）
+  的会话允许自动关闭；外部会话只借用不关闭；`acceptance` 遇外部存活会话拒绝（退出 8），
+  `background` 遇非 headless 会话拒绝；写入前核对工程 UUID 与空页，非空页拒绝覆盖。
+- 变更用例：`extract --r-top-tol 0.002` → R1 `73.9kΩ ±0.2%`，草稿生成回读一致；31 V 峰值
+  → BLOCK（退出 3、零 EDA 调用、零写入）；反例：FB/SW 互换、C2 单端断开、VIN/VOUT 误合并均检出，
+  仅改网络名正例通过。
+
+### 实测结果（均在本机嘉立创 EDA 4.1.123 + 官方 CLI 下）
+
+| 项 | 结果 |
+|---|---|
+| `acceptance`（默认，新空隔离工程） | 总体 PASS：11 器件、16 折线/46 段、2 文字、1 NC；Protel2/JLCEDA 6 网络分组一致；属性/几何 PASS；ERC 0 条；`verification_basis=reopen`；会话自动关闭 |
+| `acceptance --keep-open` | 总体 PASS；重开会话 `kept_open=true` 保持打开供查看 |
+| `background` | 总体 PASS；写/重开会话均 `headless=true`，复验后自动关闭 |
+| `visible` | 总体 PASS（`same_session_after_save`）；窗口保持打开；再次写入非空页被 `not_empty` 拒绝且不影响已有内容 |
+| 外部会话保护 | 外部可见会话存在时：`acceptance` 拒绝（退出 8）、`background` 拒绝（退出 8），会话保持 alive；`visible` 借用完成写入且 `owned_by_tool=false`、`closed_by_us=false`、未登记、未关闭 |
+| 历史回归 | `unittest discover` 161 项 OK（含新增 `tests/test_v03.py` 26 项）；`node tests/test_widen.js` 27/27；桌面 4 个外部脚本退出 0（待检查 0 / Issues 0） |
+
+本机保留了一个由本程序创建且登记为 owned 的 `kept_open` 验收窗口（工程
+`VoltReach V0.3 TPS54302 验收模式自测`）供查看；其它自建测试会话均已按归属关闭。
+
+### 已知限制 / 剩余事项
+
+- 仅 TPS54302 12 V→5 V 双负载受控拓扑；只允许写入新建隔离空工程。
+- 无源器件为数学输入，属性「参数待选型」，非可生产 BOM；EN 悬空按手册允许条件处理。
+- `visible` 模式为调试/展示口径；最终验收请用 `acceptance`（或 `background`）。
+- 生成过程测试用的隔离工程位于 `C:/嘉立创/工程路径/VoltReach V0.3 ...`，均为本任务新建，不涉及既有用户工程。
 
 ## 1. 在哪里
 
