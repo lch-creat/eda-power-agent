@@ -288,6 +288,50 @@ KiCad 焊盘形状/方向采集丢失（`collect/kicad2geo.py` 的 `add_pad` 把
 - `visible` 模式为调试/展示口径；最终验收请用 `acceptance`（或 `background`）。
 - 生成过程测试用的隔离工程位于 `C:/嘉立创/工程路径/VoltReach V0.3 ...`，均为本任务新建，不涉及既有用户工程。
 
+## 0.11 V0.3.1 补修与自测（2026-12-17，等待技术负责人独立复核）
+
+> 依据桌面 `23-V0.3独立复核与V0.3.1补修单.md`。代码提交 `be9c7fb`、测试提交 `7f3b080`。
+> 不 push、不改外部验收脚本、不改 22 号报告与旧证据、不动 K01、不进入 PCB/V0.4、不操作既有用户工程。
+
+### 三项修复
+
+1. **会话归属保护**
+   - 新增 `_session_choice_error(mode, sess, registry)`：显式 `--session` 与自动选择共用同一写前校验。
+     `acceptance` 仅 owned；`background` 仅 owned 且 `headless=true`；`visible` 仅可见（可借用外部可见，
+     `ownership_note` 明确「将写入目标隔离工程；不登记、不关闭」）；未知模式拒绝。
+   - `acquire_session`：指定 ID 不在存活/工程不符/归属或模式不匹配均直接拒绝；自动选择遇外部会话或
+     模式不匹配同样拒绝（`visible` 遇仅存隐藏会话也拒绝，不另开第二窗口）；合格才探测状态并返回。
+   - 记录 `opened_this_run` 区分「本轮新建」与「历史登记复用」；`cmd_generate` 仅对本轮新建且 owned
+     的会话允许关闭/异常清理；`acceptance`/`background` 复用历史 `kept_open` 窗口在写前直接拒绝（退出 8，
+     零写入/零保存/零关闭）；异常清理记录 `opened_this_run` 与 `closed_by_us=false` 原因。
+   - `23-session-check.py` 6 行全 OK（退出 0）；`tests/test_v03.py` 新增主流程模拟计数测试：外部会话
+     显式/自动拒绝、模式不匹配、错误工程、`kept_open` 复用写前拒绝、复用历史窗口异常不关闭、
+     本轮新建异常可清理，拒绝时写入/保存/关闭调用均为 0。
+2. **原理图专业排版**：C2 改为竖放（270°，标注在右不压线），BOOT–C2–SW 短支路保留；R1/R2 值文本
+   不再被竖线穿过、FB 标签离开结点、J1 文字离开地线；J2/J3 分别标注「J2 负载 A 0.5 A」「J3 负载 B 1.5 A」
+   （由 spec 负载生成）；共 46 导线段 / 17 条网络折线 / 3 处预期交叉，21 号引脚集合与 6 网络不变。
+3. **输出误差口径**：统一为 **5 V ±3%（4.85–5.15 V）**，与 `spec.json`/`sch_spec.py` 一致；分压与基准
+   极限 4.866011–5.135330 V 在 ±3% 内、超出 ±2% 的 4.90–5.10 V；`SKILL.md` 已改 ±3%，22 号报告末段
+   「±2%」笔误在 24 号报告勘误，22 号原始记录不改。无源器件仍为「参数待选型」，不称可生产 BOM。
+
+### 实测与回归
+
+- 新隔离工程 `VoltReach V0.3.1 排版定稿可见自测`：`visible` PASS（`same_session_after_save`，ERC 0，
+  窗口保持打开，输出 `schematic_full.png` 与局部图见桌面 `V0.3.1-证据/`）。
+- 新隔离工程 `VoltReach V0.3.1 排版定稿验收自测`：`acceptance` PASS（`verification_basis=reopen`，
+  写会话/重开会话均由本程序保存后关闭，ERC 0，属性/几何/网表比较全 PASS）。
+- 回归：`unittest discover` 172 项 OK；`node tests/test_widen.js` 27/27；桌面 `18-check.py`、
+  `16-buck-checks.py`、`audit_checks.py`、`11-extra_checks.py`、`23-session-check.py` 均退出 0。
+- 环境说明：进入本轮时 EDA 客户端已断开（旧展示窗口 `f0156f99` 不在存活列表）；重启客户端后恢复，
+  客户端曾出现 GPU 子进程崩溃，清理残留进程并以后台任务方式重启后正常。本轮新建的定稿可见窗口
+  `0172bebd…` 保持打开；中间版面测试窗口 `056c41c8…` 已按 owned 归属关闭。
+
+### 已知限制
+
+- 同上：仅 TPS54302 受控拓扑；无源器件参数待选型；不构成可生产 BOM；不做 PCB、不进 V0.4。
+- 错误/拒绝场景的零写入计数来自主流程模拟（替身 CLI），真实 EDA 实测覆盖 visible 连续保存与
+  acceptance 保存关闭重开复验，未对外部真实窗口试写。
+
 ## 1. 在哪里
 
 | 项 | 值 |
