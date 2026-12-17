@@ -555,3 +555,18 @@ lceda-pro session close --session <id> --destroy        # 必须，否则泄漏�
 - 不修改外部 `audit_checks.py`、不篡改历史运行输出/原始快照；不为了通过测试降低判定标准。
 - 不主动推 GitHub，需用户确认。
 - 不要改 `.workbuddy/` 目录。
+
+## 9. V0.4 原理图转 PCB 与供电/回流布线（2026-12-17 追加；不改上文 V0.1–V0.3.1 记录）
+
+- **状态**：V0.4 已开发并自测完成，等待技术负责人独立验收；未 push，不进入 V0.5。
+- **代码提交**：`6b8e313`（`verify/pcb_plan.py`、`verify/pcb_compare.py`、`verify/pcb_gen.py`、`verify/pcb_verify.py`、`verify/pcb_render.py`、`verify/pcb_js/*`）、`6da6163`（`tests/test_v04.py`，14 项）；文档提交见 `git log --oneline -3`。
+- **交付物**：桌面 `27-V0.4开发与自测报告.md` 与 `V0.4-证据/`（含同步/布局/走线/过孔/映射/板图/验收工程副本/回归输出）。
+- **复测命令**（均在 `eda-power-agent` 目录）：
+  - 离线计划：`python verify/pcb_plan.py --out-dir DIR`
+  - 正式验收流程（需自建隔离空工程，先 `sch_gen.py generate --run-mode acceptance`）：`python verify/pcb_gen.py generate --project <.eprj3> --out-dir DIR --run-mode acceptance`
+  - 离线复核：`python verify/pcb_verify.py --snapshot <snapshot_03_after_reopen.json> --presave <snapshot_02_presave.json> --out-dir DIR`
+  - 渲染：`python verify/pcb_render.py --snapshot <snapshot> --out-dir DIR`
+  - 离线回归：`python -m unittest discover -s tests`（186 项）、`node tests/test_widen.js`（27 项）
+- **实测要点**：隔离验收工程 `VoltReach V0.4 TPS54302 验收默认自测`（`f4821ffd…`）：先原理图 acceptance PASS（ERC 0）→ PCB 同步 11 器件/26 焊盘 → 51 段铜（顶 33/底 18）+ 7 通孔 + 板框层 11 → 保存关闭重开后 DRC passed/0、飞线 0、6 条必做路径全通；保存前/重开 51 段同 ID 几何一致。
+- **实测坑**：同一会话 DRC/飞线缓存不刷新 → 必须保存→关闭自建会话→重开；预保存快照 `skipDrc=true` 明确记录未运行 DRC；`clean_zero_violations` 要求 executed/passed/0/0 四项同时成立。
+- **未完成/限制**：占位封装非真实选型；线宽/间距/过孔/板框/铜厚为草稿假设；无铺铜平面；未做电流、压降、热签核；不做 V0.5 分流/压降反查/K01；`background` 模式未单独实测（流程继承 V0.3.1 会话管理，仅 `acceptance` 与 `visible` 实测）。

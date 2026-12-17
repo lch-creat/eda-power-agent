@@ -363,3 +363,23 @@ python verify/sch_gen.py generate --spec spec.json --project <新建隔离工程
   与 `V0.3.1-证据/`。回归测试 `tests/test_v03.py`（全部离线，不启动 EDA，37 项）。
 - **限制**：仅 TPS54302 受控拓扑；无源器件为数学输入（图中「参数待选型」），非可生产 BOM；
   不在 V0.3 范围内做 PCB、不进入 V0.4。
+
+---
+
+## V0.4 原理图转 PCB 与供电/回流布线（2026-12-17，本地提交 `6b8e313` / `6da6163`）
+
+在 V0.3.1 原理图草稿之上，新增「同步到 PCB → 关键器件布局 → 显式铜段与过孔布线 → 保存/重开回读 → 几何连通与 DRC 核验 → 确定性 SVG/PNG 板图」链路（`verify/pcb_plan.py`、`verify/pcb_js/`、`verify/pcb_gen.py`、`verify/pcb_compare.py`、`verify/pcb_verify.py`、`verify/pcb_render.py`）。核心判定只用官方 API 回读数据与确定性几何，不依赖图片识别。
+
+```bash
+python verify/pcb_gen.py plan --out-dir DIR
+python verify/pcb_gen.py generate --project <新建隔离工程.eprj3> --out-dir DIR \
+    [--spec spec.json] [--run-mode acceptance|visible|background] [--reset] [--keep-open]
+python verify/pcb_verify.py --snapshot snapshot.json [--presave snapshot.json] --out-dir DIR
+python verify/pcb_render.py --snapshot snapshot.json --out-dir DIR
+```
+
+- **流程**：先用 V0.3.1 `sch_gen.py generate` 在新建隔离工程生成原理图 → `pcb_gen.py generate`（`acceptance` 默认）读同步前快照（0 器件/0 焊盘）→ `pcb_Document.importChanges(undefined, true)` 同步 → 核对 11 器件 / 26 焊盘 / 6 网 25 个接入引脚 + U1.5 空网络（与 21 号引脚集合一致）→ 应用布局、板框（层 11，3000×1500 mil）、51 段显式铜段与 7 个通孔 → 预保存快照（`skipDrc`，不宣称零违规）→ 保存 → 关闭自建写会话 → 新会话重开 → 回读 DRC/飞线与几何 → 关闭重开会话。
+- **实测数据（工程 `VoltReach V0.4 TPS54302 验收默认自测`，`acceptance` 模式）**：同步后 11 器件 / 26 焊盘；铜段 51（顶层 33 + 底层 18；功率 30 mil、信号 12 mil、SW 支路 20 mil），通孔 7（孔径 12 / 焊盘 24 mil）；重开后 DRC `passed`、`totalCount=0`、`failedItems=0`、飞线 0；必做路径全通——VOUT L1.2→J2.1（公共 725.6 + J2 分支 700.0 mil）、L1.2→J3.1（公共 725.6 + J3 分支 510.0 mil）；GND J2.2/J3.2→C3.2/C4.2 全通（返回公共 1474.8 mil，J2 分支 820.0、J3 分支 170.0 mil）。保存前与重开 51 段同 ID、几何一致。
+- **实测注意**：同一会话内新建走线后 DRC/飞线缓存不刷新（出现假 `No Connection` 与 0 长飞线），必须保存、关闭自建会话、重开再读；`drc_summary` 仅在 `executed=true & state=passed & totalCount=0 & failedItems=0` 时才记为 clean，未运行/不完整/失败绝不写作零违规。
+- **限制**：无源器件与封装是占位临时封装（C0603 / R0603 / SOT-23-6 / IND-SMD / HDR-TH_2P），不是已验证生产选型；板框、线宽、间距、过孔尺寸与铜厚为草稿假设；全板无铺铜/铜平面，未做载流、压降或热签核；仅 TPS54302 双负载受控拓扑；不含 V0.5 分流求解、压降反查或 K01。
+- **证据**：桌面 `27-V0.4开发与自测报告.md` 与 `V0.4-证据/`；离线回归 `tests/test_v04.py`（14 项，不启动 EDA），全套 `unittest discover` 186 项。

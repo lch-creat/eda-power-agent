@@ -481,3 +481,43 @@ J1 输入接口、J2/J3 输出负载接口。6 个电气网络（VIN/GND/SW/BOOT
 - 仅支持 TPS54302 12 V→5 V 双负载（±3% 输出窗口，4.85–5.15 V；项目约束）受控拓扑；生成时只允许写入新建隔离空工程。
 - `visible` 模式为开发调试/展示口径，最终验收请用默认 `acceptance`（或 `background`）。
 - 无源器件参数为数学输入（参数待选型），不构成可生产 BOM；EN 悬空依据手册允许条件。
+
+---
+
+## 十、V0.4 原理图转 PCB 与供电/回流布线（TPS54302 草稿）
+
+V0.4 在 V0.3.1 原理图基础上增加「同步 PCB → 布局 → 显式铜段/过孔 → 保存重开回读 → 连通/路径/DRC 核验 → 板图渲染」链路。**核心判定全部来自官方 API 回读与确定性几何，不依赖图片识别或视觉模型**；SVG/PNG 仅作人工看图。本地提交 `6b8e313`（代码）/ `6da6163`（测试）。
+
+### 命令
+
+```bash
+python verify/pcb_plan.py --out-dir DIR                        # 纯离线：计划 + 几何自检
+python verify/pcb_plan.py --spec spec.json --out-dir DIR
+python verify/pcb_gen.py generate --project <新建隔离工程.eprj3> --out-dir DIR \
+    [--spec spec.json] [--run-mode acceptance|visible|background] \
+    [--session SID] [--registry FILE] [--reset] [--keep-open]
+python verify/pcb_verify.py --snapshot snapshot.json [--presave snapshot.json] --out-dir DIR
+python verify/pcb_render.py --snapshot snapshot.json --out-dir DIR [--report verify_report.json]
+```
+
+前提：工程须先由 `sch_gen.py generate` 生成原理图（隔离新建工程）；`--reset` 会清空 PCB 现有 Line/Via 与层 11 板框后重建，只能用于自建草稿工程。
+
+### 判定口径
+
+| 项目 | 依据 | 说明 |
+|---|---|---|
+| 同步 | `sync_report.json` | 同步前 0 器件/0 焊盘；同步后 11 器件/26 焊盘、6 网引脚集合与 21 号一致、U1.5 空网 |
+| 布局 | `verify_report.layout` | 11 器件 x/y/rotation/layer 与计划一致；焊盘 26 个逐一映射（网络/坐标/层/形状） |
+| 铜段 | `verify_report.copper` | 真实回读 `pcb_PrimitiveLine` 51 段（顶 33/底 18）、过孔 7；宽度/层/网络/长度均记录 |
+| 连通 | `connectivity` + `required_paths` | 同网几何接触构图，全部网络单连通块；必做 6 条路径（VOUT 2 条、GND 4 条）全通 |
+| DRC | `drc.verdict` | `clean` 仅在 executed && state=passed && totalCount=0 && failedItems=0；`skipped/not_executed/incomplete/failed` 均非零违规结论 |
+| 飞线 | `ratlines` | 重开后 `getRatlines` 全量分页，count=0 才通过 |
+| 前后比较 | `compare_report.json` | 按网络/层/宽度区间并集比较，不依赖 ID；同 ID 数、几何变化、拆分说明均输出 |
+
+必做路径（实测 acceptance）：VOUT L1.2→J2.1 公共 725.6 + 分支 700.0 mil；L1.2→J3.1 公共 725.6 + 分支 510.0 mil。GND 返回（以 C3.2 为参考负端）：公共 1474.8 mil，J2 分支 820.0、J3 分支 170.0 mil；J2.2/J3.2 至 C3.2/C4.2 四条路径长度分别为 2294.8 / 2134.8 / 1644.8 / 1484.8 mil（公共段与分支口径详见 `verify_report.json`）。
+
+### 已知限制
+
+- 器件封装均为同步得到的占位临时封装，**不是已验证选型**；板框 3000×1500 mil、线宽 30/12/20 mil、间距 4/6 mil、过孔 12/24 mil、铜厚 ~1 oz 为草稿假设。
+- 无铺铜/地平面；不走 V0.5 分流求解、压降反查、K01；不覆盖 DRC 之外的生产规则（热、载流、EMC 等）。
+- 同一可见会话内 DRC/飞线缓存不刷新，验证前必须保存→关闭自建会话→重开；`acceptance`/`background` 仅在本轮自建会话上执行关闭，禁止清理 `lceda-pro.exe` 整批进程，禁止操作用户原有工程。
