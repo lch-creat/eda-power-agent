@@ -278,10 +278,15 @@ def validate_empty_target(readback, plan, project_uuid=None, pcb_uuid=None):
     """同步前只读门禁：采集完整、目标唯一、工程/PCB 身份一致、PCB 全空（器件/焊盘/线/孔/板框均为 0）。"""
     errors = []
     if readback.get("ok") is not True:
-        errors.append("同步前采集未成功（ok=%r）" % (readback.get("ok"),))
-    raw_errors = readback.get("errors")
-    if raw_errors:
-        errors.append("同步前采集报告错误：%s" % (raw_errors,))
+        errors.append("同步前采集未成功（ok=%r，须为布尔 true）" % (readback.get("ok"),))
+    if "errors" not in readback:
+        errors.append("同步前采集缺少 errors 字段（须为已知空数组）")
+    else:
+        raw_errors = readback.get("errors")
+        if not isinstance(raw_errors, list):
+            errors.append("同步前采集 errors 字段类型无效（须为数组，实际 %s）" % type(raw_errors).__name__)
+        elif len(raw_errors) > 0:
+            errors.append("同步前采集报告错误：%s" % (raw_errors,))
     keys = ("components", "pads", "lines", "vias", "polylines")
     counts = {}
     for k in keys:
@@ -290,8 +295,8 @@ def validate_empty_target(readback, plan, project_uuid=None, pcb_uuid=None):
             counts[k] = None
         else:
             counts[k] = len(readback[k])
-    if readback.get("docReady") is False:
-        errors.append("PCB 文档未就绪（docReady=false）")
+    if readback.get("docReady") is not True:
+        errors.append("PCB 文档未就绪或缺少 docReady=true（实际 %r，须为布尔 true）" % (readback.get("docReady"),))
     proj = readback.get("project") or {}
     pcb = readback.get("pcb") or {}
     if not proj.get("uuid"):
@@ -642,12 +647,19 @@ def analyze_paths(readback, graph):
 # ---------------------------------------------------------------------------
 def drc_summary(readback):
     d = readback.get("drc") or {}
-    executed = bool(d.get("executed"))
+    executed_raw = d.get("executed")
+    executed = executed_raw is True  # 只接受布尔真
     state = d.get("state")
     total = d.get("totalCount")
     failed = d.get("failedItems")
-    skipped = bool(d.get("skipped"))
+    skipped = d.get("skipped") is True
     c_errors = []
+    if "executed" in d and not isinstance(executed_raw, bool):
+        c_errors.append("executed 不是布尔值（实际 %r，类型 %s），只接受布尔 true" % (executed_raw, type(executed_raw).__name__))
+    elif executed_raw is False:
+        pass
+    elif "executed" not in d:
+        c_errors.append("缺少 executed 布尔字段")
     total_n = _finite_number(total)
     if total is not None and (total_n is None or total_n < 0 or int(total_n) != total_n):
         c_errors.append("totalCount 取值/类型无效：%r" % (total,))
@@ -677,13 +689,29 @@ def drc_summary(readback):
                 c_errors.append("failedItems=0 但分组计数非零 %s" % nonzero)
             if total is not None and total_n is not None and int(total_n) > 0 and sum(group_counts.values()) == 0:
                 c_errors.append("totalCount=%s 但所有分组计数为 0" % total)
+    violations = d.get("violations")
+    v_list = violations if isinstance(violations, list) else None
+    if violations is not None and v_list is None:
+        c_errors.append("violations 字段类型无效：%s" % type(violations).__name__)
+    if v_list is not None and len(v_list) > 0:
+        if total is not None and total_n is not None and int(total_n) == 0:
+            c_errors.append("violations 明细 %d 条但 totalCount=0" % len(v_list))
+    err_raw = d.get("error")
+    execution_error = None
+    if err_raw not in (None, ""):
+        execution_error = str(err_raw)
+        c_errors.append("DRC 采集/执行错误：%s" % execution_error)
     consistent = not c_errors
-    clean = bool(executed and not skipped and state == "passed" and failed is not None and failed_n == 0
-                 and total is not None and total_n == 0 and consistent)
+    clean = bool(executed and not skipped and state == "passed"
+                 and failed is not None and failed_n == 0
+                 and total is not None and total_n == 0
+                 and execution_error is None and consistent)
     if skipped:
         verdict = "not_run_pre_save"
     elif not executed:
         verdict = "not_executed"
+    elif execution_error is not None:
+        verdict = "execution_error"
     elif not consistent:
         verdict = "inconsistent"
     elif state != "passed" or (failed_n or 0) > 0:
@@ -699,17 +727,19 @@ def drc_summary(readback):
     return {
         "executed": executed, "skipped": skipped, "state": state,
         "totalCount": total, "failedItems": failed,
-        "violations": d.get("violations") or [],
+        "violations": violations if v_list is not None else [],
         "violations_truncated": bool(d.get("violations_truncated")),
+        "violation_details_count": len(v_list) if v_list is not None else None,
         "groups": groups, "checkedAt": d.get("checkedAt"),
-        "error": d.get("error"),
+        "error": err_raw,
+        "execution_error": execution_error,
         "groups_consistent": consistent,
         "consistency_errors": c_errors,
         "groups_total": (sum(group_counts.values()) if groups_list is not None else None),
         "clean_zero_violations": clean,
         "verdict": verdict,
-        "note": ("只有 executed=true 且 state=passed 且 totalCount=0 且 failedItems=0 且分组计数一致才判定为零违规；"
-                 "未运行/不完整/失败/证据矛盾绝不写作零违规"),
+        "note": ("只有 executed 为布尔 true、skipped 非真、state=passed、totalCount=0、failedItems=0、"
+                 "无采集错误且 violations/分组计数一致才判定为零违规；未运行/失败/错误/矛盾/未知绝不写作零违规"),
     }
 
 
@@ -732,10 +762,16 @@ def verify_snapshot(readback, plan, drc_required=True):
     # 0) 采集完整性：ok=false/errors 非空/缺字段/身份缺失一律不得 PASS
     cap_errors = []
     if readback.get("ok") is not True:
-        cap_errors.append("采集未成功（ok=%r）" % (readback.get("ok"),))
-    raw_errors = readback.get("errors")
-    if raw_errors:
-        cap_errors.append("采集报告错误：%s" % (raw_errors,))
+        cap_errors.append("采集未成功（ok=%r，须为布尔 true）" % (readback.get("ok"),))
+    if "errors" not in readback:
+        cap_errors.append("采集缺少 errors 数组字段")
+        raw_errors = None
+    else:
+        raw_errors = readback.get("errors")
+        if not isinstance(raw_errors, list):
+            cap_errors.append("采集 errors 字段类型无效（须为数组，实际 %s）" % type(raw_errors).__name__)
+        elif raw_errors:
+            cap_errors.append("采集报告错误：%s" % (raw_errors,))
     missing = [k for k in ("components", "pads", "lines", "vias", "polylines") if not isinstance(readback.get(k), list)]
     if missing:
         cap_errors.append("采集字段缺失或类型无效：%s" % missing)
@@ -743,8 +779,8 @@ def verify_snapshot(readback, plan, drc_required=True):
         cap_errors.append("采集缺少工程 UUID")
     if not isinstance(readback.get("pcb"), dict) or not pcb.get("uuid"):
         cap_errors.append("采集缺少 PCB UUID")
-    if readback.get("docReady") is False:
-        cap_errors.append("PCB 文档未就绪（docReady=false）")
+    if readback.get("docReady") is not True:
+        cap_errors.append("PCB 文档未就绪或缺少 docReady=true（实际 %r）" % (readback.get("docReady"),))
     pcbs = readback.get("pcbs")
     pcb_count = None
     if isinstance(pcbs, list):
@@ -1090,8 +1126,14 @@ def _capture_usable(snap):
         return False, ["快照不是对象"]
     if snap.get("ok") is not True:
         errs.append("ok=%r" % (snap.get("ok"),))
-    if snap.get("errors"):
+    if "errors" not in snap:
+        errs.append("缺少 errors 数组字段")
+    elif not isinstance(snap.get("errors"), list):
+        errs.append("errors 字段类型无效")
+    elif snap.get("errors"):
         errs.append("errors=%s" % (snap.get("errors"),))
+    if snap.get("docReady") is not True:
+        errs.append("docReady 非 true：%r" % (snap.get("docReady"),))
     for k in ("components", "pads", "lines", "vias", "polylines"):
         if not isinstance(snap.get(k), list):
             errs.append("缺少列表字段 %s" % k)

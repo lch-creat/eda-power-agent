@@ -123,7 +123,14 @@ def sync_project(cli, sid, project_uuid, pcb_uuid, out_dir):
         sg.write_json(os.path.join(out_dir, "pcb_sync_result.json"), env)
     v = _val(env)
     if not env.get("ok") or not isinstance(v, dict) or not v.get("ok"):
-        raise sg.EdaCliError("PCB 同步失败：%s" % json.dumps(env, ensure_ascii=False)[:500])
+        detail = ""
+        if isinstance(v, dict):
+            detail = " | stage=%s imported=%r import_attempted=%r write_attempted=%r save_attempted=%r saved=%r rollback_performed=%r partial_write_possible=%r reason=%r" % (
+                v.get("stage"), v.get("imported"), v.get("import_attempted"), v.get("write_attempted"),
+                v.get("save_attempted"), v.get("saved"), v.get("rollback_performed"),
+                v.get("partial_write_possible"), v.get("reason"))
+        raise sg.EdaCliError("PCB 同步失败（不得继续后续布局/保存）%s：%s" % (
+            detail, json.dumps(v if isinstance(v, dict) else env, ensure_ascii=False)[:400]))
     if v.get("projectUuid") != project_uuid or v.get("pcbUuid") != pcb_uuid:
         raise sg.EdaCliError("PCB 同步返回的目标身份不一致：project=%r pcb=%r" % (v.get("projectUuid"), v.get("pcbUuid")))
     return v
@@ -136,8 +143,13 @@ def save_pcb(cli, sid, pcb_uuid, out_dir=None, project_uuid=None):
     if out_dir:
         sg.write_json(os.path.join(out_dir, "pcb_save_result.json"), env)
     v = _val(env)
-    if not env.get("ok") or not isinstance(v, dict) or not v.get("ok"):
-        raise sg.EdaCliError("PCB 保存失败：%s" % json.dumps(env, ensure_ascii=False)[:400])
+    if not env.get("ok") or not isinstance(v, dict) or not v.get("ok") or v.get("saved") is not True:
+        detail = ""
+        if isinstance(v, dict):
+            detail = " | stage=%s saved=%r save_attempted=%r rollback_performed=%r reason=%r" % (
+                v.get("stage"), v.get("saved"), v.get("save_attempted"), v.get("rollback_performed"), v.get("reason"))
+        raise sg.EdaCliError("PCB 保存失败（不得继续重开/校验）%s：%s" % (
+            detail, json.dumps(v if isinstance(v, dict) else env, ensure_ascii=False)[:400]))
     if v.get("projectUuid") != project_uuid or v.get("pcbUuid") != pcb_uuid:
         raise sg.EdaCliError("PCB 保存返回的目标身份不一致：project=%r pcb=%r" % (v.get("projectUuid"), v.get("pcbUuid")))
     return v
@@ -323,10 +335,18 @@ def cmd_generate(args):
         run_log["target"]["pcbId"] = pcb_uuid
         run_log["target"]["pcbCount"] = target["pcb_count"]
 
-        # 2) 原理图 -> PCB 同步（固定 projectUuid + pcbUuid）
-        sres = sync_project(cli, sid, project_uuid, pcb_uuid, out_dir)
-        step("sync", "imported=%s saved=%s comps=%s pads=%s" % (
-            sres.get("imported"), sres.get("saved"), sres.get("componentCount"), sres.get("padCount")))
+        # 2) 原理图 -> PCB 同步（固定 projectUuid + pcbUuid；失败立即停止，不布局不保存）
+        try:
+            sres = sync_project(cli, sid, project_uuid, pcb_uuid, out_dir)
+        except sg.EdaCliError as e:
+            run_log["step_failure"] = {"stage": "sync", "message": str(e), "rollback_performed": False,
+                                       "partial_write_possible": True}
+            raise
+        if not isinstance(sres, dict) or sres.get("ok") is not True:
+            raise FlowStop(6, "PCB 同步返回失败，停止后续布局/保存：%s" % json.dumps(sres, ensure_ascii=False)[:400],
+                           stage="sync_failed", details=sres if isinstance(sres, dict) else {})
+        step("sync", "stage=%s imported=%s saved=%s comps=%s pads=%s" % (
+            sres.get("stage"), sres.get("imported"), sres.get("saved"), sres.get("componentCount"), sres.get("padCount")))
         time.sleep(0.6)
         snap_sync_after = readback_session(cli, sid, out_dir, "snapshot_01_sync_after.json", timeout_ms=90000,
                                            skip_drc=True, project_uuid=project_uuid, pcb_uuid=pcb_uuid)
@@ -355,8 +375,15 @@ def cmd_generate(args):
             len(snap_presave.get("lines") or []), len(snap_presave.get("vias") or []),
             len(snap_presave.get("polylines") or []), (snap_presave.get("drc") or {}).get("verdict", "skipped")))
 
-        # 5) 保存
-        sv = save_pcb(cli, sid, pcb_uuid, out_dir, project_uuid=project_uuid)
+        # 5) 保存（失败立即停止，不重开不复验）
+        try:
+            sv = save_pcb(cli, sid, pcb_uuid, out_dir, project_uuid=project_uuid)
+        except sg.EdaCliError as e:
+            run_log["step_failure"] = {"stage": "save", "message": str(e), "rollback_performed": False}
+            raise
+        if not isinstance(sv, dict) or sv.get("saved") is not True:
+            raise FlowStop(6, "PCB 保存未确认成功，停止后续重开/校验：%s" % json.dumps(sv, ensure_ascii=False)[:400],
+                           stage="save_failed", details=sv if isinstance(sv, dict) else {})
         manifest_save = sg.tree_manifest(project_dir)
         sg.write_json(os.path.join(out_dir, "project_manifest_after_save.json"), manifest_save)
         step("save", "saved=%s docReady=%s pcb_file_changed=%s" % (

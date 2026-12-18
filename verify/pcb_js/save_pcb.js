@@ -2,7 +2,7 @@
 // 入参：projectUuid(必填), pcbUuid(必填)；精确目标，不回退首板。
 const A = __ARGS__ || {};
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-const norm = x => (x && x.value) || x || [];
+const strictList = (r) => Array.isArray(r) ? r : ((r && typeof r === 'object' && Array.isArray(r.value)) ? r.value : null);
 function refuse(why) {
   return { ok: false, refused: true, reason: why, saved: false, err: why, docReady: false,
            projectUuid: A.projectUuid || null, pcbUuid: A.pcbUuid || null, state: null };
@@ -19,7 +19,10 @@ if (state !== 'ready') return refuse('工程未就绪: ' + state);
 const proj = await eda.dmt_Project.getCurrentProjectInfo();
 const projectUuid = proj && (proj.uuid || proj.projectUuid);
 if (projectUuid !== A.projectUuid) return refuse('工程 UUID 不符，拒绝保存：' + projectUuid);
-const pcbs = norm(await eda.dmt_Pcb.getAllPcbsInfo());
+let rawPcbs = null;
+try { rawPcbs = await eda.dmt_Pcb.getAllPcbsInfo(); } catch (e) { return refuse('工程 PCB 列表读取异常：' + String((e && e.message) || e)); }
+const pcbs = strictList(rawPcbs);
+if (pcbs === null) return refuse('工程 PCB 列表返回非数组，拒绝保存');
 if (pcbs.length !== 1) return refuse('工程内 PCB 不唯一（' + pcbs.length + ' 块），拒绝保存');
 const pcb = pcbs.find(p => p.uuid === A.pcbUuid);
 if (!pcb) return refuse('目标 PCB 不存在（uuid=' + A.pcbUuid + '），拒绝保存');
