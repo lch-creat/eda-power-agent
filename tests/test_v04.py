@@ -43,7 +43,8 @@ def _good_snapshot(plan):
         poly.extend([pt[0], pt[1]])
     poly.extend(["L", outline[0][0], outline[0][1]])
     snap = {
-        "ok": True, "project": {"uuid": "proj-uuid", "friendlyName": "Synthetic V0.4", "name": "/Synthetic V0.4"},
+        "ok": True, "errors": [], "docReady": True,
+        "project": {"uuid": "proj-uuid", "friendlyName": "Synthetic V0.4", "name": "/Synthetic V0.4"},
         "pcb": {"uuid": "pcb-uuid", "name": "PCB1"},
         "components": comps, "pads": pads,
         "lines": [{"id": "L" + t["id"], "net": t["net"], "layer": t["layer"], "x1": t["x1"], "y1": t["y1"],
