@@ -220,8 +220,14 @@ class V04VerifyTests(unittest.TestCase):
         rep = pc.verify_snapshot(snap, self.plan, drc_required=False)
         self.assertFalse(rep["drc"]["clean_zero_violations"])
         self.assertEqual(rep["drc"]["verdict"], "not_run_pre_save")
-        self.assertTrue(rep["checks"]["drc_clean"] is True)  # 仅表示本次不要求 DRC
-        self.assertTrue(any("不得表述为零违规" in w for w in rep["warnings"]))
+        # V0.4.1 收紧口径：未执行 DRC 时不得显示“已检查且干净”
+        self.assertTrue(rep["checks"]["drc_clean"] is False)
+        self.assertTrue(rep["checks"]["drc_executed"] is False)
+        self.assertTrue(rep["overall"]["drc_required"] is False)
+        self.assertTrue(rep["overall"]["drc_checked"] is False)
+        self.assertFalse(rep["overall"]["drc_claimed_clean"])
+        self.assertTrue(rep["overall"]["ok"])  # 本次不要求 DRC，其余项可判定
+        self.assertTrue(any("不得表述为已检查或零违规" in w for w in rep["warnings"]))
 
     def test_split_or_merged_lines_compare_ok_and_explain_ids(self):
         pre = copy.deepcopy(self.good)
