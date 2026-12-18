@@ -12,14 +12,28 @@ for (let i = 0; i < 80; i++) {
   await sleep(250);
 }
 const out = { ok: true, state, errors: [], capturedAt: Date.now() };
+if (state !== 'ready') out.errors.push('工程未就绪: ' + state);
 const proj = await safe(() => eda.dmt_Project.getCurrentProjectInfo());
 out.project = proj.ok ? proj.value : null;
+if (A.projectUuid) {
+  const pu = out.project && (out.project.uuid || out.project.projectUuid);
+  if (pu !== A.projectUuid) { out.ok = false; out.errors.push('工程 UUID 不符，拒绝回读：' + pu + ' vs ' + A.projectUuid); return out; }
+}
 const boards = await safe(() => eda.dmt_Board.getAllBoardsInfo());
 out.boards = boards.ok ? norm(boards.value) : null;
 const pcbs = await safe(() => eda.dmt_Pcb.getAllPcbsInfo());
 out.pcbs = pcbs.ok ? norm(pcbs.value) : null;
 if (!out.pcbs || !out.pcbs.length) { out.ok = false; out.errors.push('工程内没有 PCB'); return out; }
-const pcb = out.pcbs.find(p => p.uuid === A.pcbUuid) || out.pcbs[0];
+// V0.4.1：固定目标，不回退首板；未指定 pcbUuid 时必须唯一
+let pcb = null;
+if (A.pcbUuid) {
+  if (out.pcbs.length !== 1) { out.ok = false; out.errors.push('工程内 PCB 不唯一（' + out.pcbs.length + ' 块），拒绝回读'); return out; }
+  pcb = out.pcbs.find(p => p.uuid === A.pcbUuid);
+  if (!pcb) { out.ok = false; out.errors.push('目标 PCB 不存在（uuid=' + A.pcbUuid + '），拒绝回读（不回退首板）'); return out; }
+} else {
+  if (out.pcbs.length !== 1) { out.ok = false; out.errors.push('未指定 pcbUuid 且工程内 PCB 不唯一（' + out.pcbs.length + ' 块），拒绝回退首板'); return out; }
+  pcb = out.pcbs[0];
+}
 out.pcb = pcb;
 const tabId = await eda.dmt_EditorControl.openDocument(pcb.uuid);
 out.docReady = !!(tabId && await eda.dmt_EditorControl.waitForDocumentReady(tabId));

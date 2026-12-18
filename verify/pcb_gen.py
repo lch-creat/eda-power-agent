@@ -65,15 +65,19 @@ def _val(env):
     return env.get("value") if isinstance(env, dict) else None
 
 
-def apply_plan_session(cli, sid, plan, project_uuid, reset=False, save=True, out_dir=None, timeout_ms=240000):
+def apply_plan_session(cli, sid, plan, project_uuid, pcb_uuid, save=True, out_dir=None, timeout_ms=240000):
+    """应用布局/板框/铜段/过孔；V0.4.1 要求明确 projectUuid+pcbUuid（禁止回退首板、禁止破坏性重置）。"""
+    if not project_uuid or not pcb_uuid:
+        raise sg.EdaCliError("apply_plan_session 需要明确的 projectUuid 与 pcbUuid，拒绝回退首板")
     args = {
         "projectUuid": project_uuid,
+        "pcbUuid": pcb_uuid,
         "placements": {k: {"x": v["x"], "y": v["y"], "rotation": v["rotation"]} for k, v in plan["placement"].items()},
         "outline": plan["board"]["outline"],
         "outlineWidth": plan["board"]["outline_width"],
         "tracks": plan["tracks"],
         "vias": plan["vias"],
-        "reset": bool(reset),
+        "reset": False,  # V0.4.1：--reset 已停用，永不删除既有对象
         "save": bool(save),
     }
     env, _ = invoke_js(cli, sid, "apply_plan.js", args, timeout_ms=timeout_ms, tag="apply")
@@ -82,24 +86,37 @@ def apply_plan_session(cli, sid, plan, project_uuid, reset=False, save=True, out
     v = _val(env)
     if not env.get("ok") or not isinstance(v, dict) or not v.get("ok"):
         raise sg.EdaCliError("PCB 应用失败：%s" % json.dumps(env, ensure_ascii=False)[:500])
+    if v.get("projectUuid") != project_uuid or v.get("pcbUuid") != pcb_uuid:
+        raise sg.EdaCliError("PCB 应用返回的目标身份不一致：project=%r pcb=%r（期望 %r/%r）" % (
+            v.get("projectUuid"), v.get("pcbUuid"), project_uuid, pcb_uuid))
     return v
 
 
-def readback_session(cli, sid, out_dir=None, name="pcb_snapshot.json", timeout_ms=120000, skip_drc=False):
-    env, _ = invoke_js(cli, sid, "readback_pcb.js", {"skipDrc": bool(skip_drc)}, timeout_ms=timeout_ms, tag="read")
+def readback_session(cli, sid, out_dir=None, name="pcb_snapshot.json", timeout_ms=120000, skip_drc=False,
+                     project_uuid=None, pcb_uuid=None):
+    args = {"skipDrc": bool(skip_drc), "projectUuid": project_uuid, "pcbUuid": pcb_uuid}
+    env, _ = invoke_js(cli, sid, "readback_pcb.js", args, timeout_ms=timeout_ms, tag="read")
     v = _val(env)
     if out_dir and name:
-        sg.write_json(os.path.join(out_dir, name + ".envelope.json") if False else os.path.join(out_dir, "_" + name + ".envelope.json"), env)
+        sg.write_json(os.path.join(out_dir, "_" + name + ".envelope.json"), env)
     if not env.get("ok") or not isinstance(v, dict):
         raise sg.EdaCliError("PCB 回读失败：%s" % json.dumps(env, ensure_ascii=False)[:500])
     if not v.get("ok"):
         raise sg.EdaCliError("PCB 回读业务失败：%s" % json.dumps(v.get("errors"), ensure_ascii=False)[:300])
+    got_proj = (v.get("project") or {}).get("uuid")
+    got_pcb = (v.get("pcb") or {}).get("uuid")
+    if project_uuid and got_proj != project_uuid:
+        raise sg.EdaCliError("PCB 回读工程身份不符：%r vs %r" % (got_proj, project_uuid))
+    if pcb_uuid and got_pcb != pcb_uuid:
+        raise sg.EdaCliError("PCB 回读目标 PCB 身份不符：%r vs %r" % (got_pcb, pcb_uuid))
     if out_dir and name:
         sg.write_json(os.path.join(out_dir, name), v)
     return v
 
 
 def sync_project(cli, sid, project_uuid, pcb_uuid, out_dir):
+    if not project_uuid or not pcb_uuid:
+        raise sg.EdaCliError("sync_project 需要明确的 projectUuid 与 pcbUuid")
     env, _ = invoke_js(cli, sid, "sync_pcb.js", {"projectUuid": project_uuid, "pcbUuid": pcb_uuid},
                        timeout_ms=120000, tag="sync")
     if out_dir:
@@ -107,28 +124,36 @@ def sync_project(cli, sid, project_uuid, pcb_uuid, out_dir):
     v = _val(env)
     if not env.get("ok") or not isinstance(v, dict) or not v.get("ok"):
         raise sg.EdaCliError("PCB 同步失败：%s" % json.dumps(env, ensure_ascii=False)[:500])
+    if v.get("projectUuid") != project_uuid or v.get("pcbUuid") != pcb_uuid:
+        raise sg.EdaCliError("PCB 同步返回的目标身份不一致：project=%r pcb=%r" % (v.get("projectUuid"), v.get("pcbUuid")))
     return v
 
 
-def save_pcb(cli, sid, pcb_uuid, out_dir=None):
-    env, _ = invoke_js(cli, sid, "save_pcb.js", {"pcbUuid": pcb_uuid}, timeout_ms=60000, tag="save")
+def save_pcb(cli, sid, pcb_uuid, out_dir=None, project_uuid=None):
+    if not project_uuid or not pcb_uuid:
+        raise sg.EdaCliError("save_pcb 需要明确的 projectUuid 与 pcbUuid")
+    env, _ = invoke_js(cli, sid, "save_pcb.js", {"projectUuid": project_uuid, "pcbUuid": pcb_uuid}, timeout_ms=60000, tag="save")
     if out_dir:
         sg.write_json(os.path.join(out_dir, "pcb_save_result.json"), env)
     v = _val(env)
     if not env.get("ok") or not isinstance(v, dict) or not v.get("ok"):
         raise sg.EdaCliError("PCB 保存失败：%s" % json.dumps(env, ensure_ascii=False)[:400])
+    if v.get("projectUuid") != project_uuid or v.get("pcbUuid") != pcb_uuid:
+        raise sg.EdaCliError("PCB 保存返回的目标身份不一致：project=%r pcb=%r" % (v.get("projectUuid"), v.get("pcbUuid")))
     return v
 
 
 class FlowStop(Exception):
-    def __init__(self, code, message):
+    def __init__(self, code, message, stage="flow_stop", details=None):
         super().__init__(message)
         self.code = int(code)
+        self.stage = stage
+        self.details = details or {}
 
 
 def _write_summary(out_dir, rep, sync_rep, cmp_rep, run_log):
     lines = []
-    lines.append("VoltReach V0.4 原理图转 PCB 与供电/回流布线自检摘要（%s）" % sg._now())
+    lines.append("VoltReach V0.4.1 原理图转 PCB 与供电/回流布线自检摘要（%s）" % sg._now())
     lines.append("工程: %s | PCB: %s | 单元: mil | 运行模式: %s" % (
         (rep.get("project") or {}).get("friendlyName"), (rep.get("pcb") or {}).get("name"),
         run_log.get("run_mode")))
@@ -161,8 +186,13 @@ def _write_summary(out_dir, rep, sync_rep, cmp_rep, run_log):
     r = rep.get("ratlines") or {}
     lines.append("飞线: %s 条%s" % (r.get("count"), "" if r.get("ok") else "（未清零/不可读）"))
     d = rep.get("drc") or {}
-    lines.append("DRC: %s | executed=%s state=%s totalCount=%s failedItems=%s" % (
-        d.get("verdict"), d.get("executed"), d.get("state"), d.get("totalCount"), d.get("failedItems")))
+    if not (rep.get("overall") or {}).get("drc_required", True):
+        lines.append("DRC: 未检查（调试/预保存口径 drc_required=false，不判定零违规）| executed=%s state=%s" % (
+            d.get("executed"), d.get("state")))
+    else:
+        lines.append("DRC: %s | executed=%s state=%s totalCount=%s failedItems=%s | groups_consistent=%s" % (
+            d.get("verdict"), d.get("executed"), d.get("state"), d.get("totalCount"), d.get("failedItems"),
+            d.get("groups_consistent")))
     if cmp_rep:
         lines.append("保存前/重开后比较: %s | %s" % ("PASS" if cmp_rep.get("ok") else "FAIL", cmp_rep.get("checks")))
         li = (cmp_rep.get("details") or {}).get("lines") or {}
@@ -178,6 +208,15 @@ def cmd_generate(args):
     ok, geom = pp.offline_checks(plan)
     out_dir = os.path.abspath(args.out_dir)
     os.makedirs(out_dir, exist_ok=True)
+    if getattr(args, "reset", False):
+        msg = "--reset 在 V0.4.1 已停用：破坏性重置/删除既有板框与铜对象不得绕过写入前保护；请使用新建隔离空工程"
+        ref = {"code": 12, "stage": "reset_disabled", "message": msg}
+        rl = {"schema": "voltreach.pcb.run.v1", "started_at": sg._now(), "project_file": os.path.abspath(args.project),
+              "out_dir": out_dir, "run_mode": args.run_mode, "steps": [], "sessions": [], "errors": [msg],
+              "refusal": ref, "overall": "REFUSED"}
+        sg.write_json(os.path.join(out_dir, "run_manifest.json"), rl)
+        print("拒绝写入：%s" % msg)
+        return 12
     sg.write_json(os.path.join(out_dir, "pcb_plan.json"), plan)
     sg.write_json(os.path.join(out_dir, "pcb_geometry_report.json"), geom)
     if not ok:
@@ -233,6 +272,29 @@ def cmd_generate(args):
         step("session", "mode=%s session=%s origin=%s headless=%s owned=%s reused=%s opened_this_run=%s" % (
             run_mode, sid, write_sess.get("origin"), write_sess.get("headless"), write_sess.get("owned_by_tool"),
             write_sess.get("reused"), write_sess.get("opened_this_run")))
+        # ---- V0.4.1 写入前会话保护（在同步/布局/保存等任何可能写入之前）----
+        owned_ok = bool(write_sess.get("owned_by_tool")) and bool(registry.is_owned(sid))
+        is_new = bool(write_sess.get("opened_this_run"))
+        current_owned = bool(owned_ok and is_new)
+        if run_mode in ("acceptance", "background"):
+            if not (owned_ok and is_new):
+                raise FlowStop(10, "写入前保护拒绝：%s 模式要求本轮新建且归属工具的会话；当前会话 %s "
+                                   "(owned_by_tool=%s, owned_in_registry=%s, opened_this_run=%s, reused=%s) "
+                                   "历史/外部会话不写、不关" % (
+                                       run_mode, sid, write_sess.get("owned_by_tool"), bool(registry.is_owned(sid)),
+                                       is_new, write_sess.get("reused")),
+                               stage="session_guard",
+                               details={"owned_by_tool": owned_ok, "opened_this_run": is_new,
+                                        "reused": write_sess.get("reused"), "origin": write_sess.get("origin")})
+        elif run_mode == "visible":
+            if not getattr(args, "isolated_debug_target", False):
+                raise FlowStop(11, "写入前保护拒绝：visible 模式写入必须显式 --isolated-debug-target 声明隔离调试目标，"
+                                   "禁止自动接管用户/其它工程", stage="visible_target_guard",
+                               details={"isolated_debug_target": False})
+            if not owned_ok:
+                raise FlowStop(10, "写入前保护拒绝：visible 模式仅允许本程序持有(owned)的隔离调试会话，"
+                                   "外部会话不写、不关：%s" % sid, stage="session_guard",
+                               details={"owned_by_tool": owned_ok, "origin": write_sess.get("origin")})
         st = (st_env.get("value") or {}) if st_env.get("ok") else {}
         if not (st.get("ok") and st.get("project", {}).get("uuid")):
             raise sg.EdaCliError("工程状态探测失败：%s" % json.dumps(st_env, ensure_ascii=False)[:300])
@@ -243,20 +305,31 @@ def cmd_generate(args):
         run_log["target"] = {"projectId": project_uuid, "friendlyName": st.get("project", {}).get("friendlyName"),
                              "page": pages[0].get("name"), "editorVersion": st.get("editorVersion")}
 
-        # 1) 同步前快照
-        snap_sync_before = readback_session(cli, sid, out_dir, "snapshot_00_sync_before.json", timeout_ms=90000, skip_drc=True)
+        # 1) 同步前只读快照 + 目标唯一/身份一致/空目标/采集完整门禁（不通过则零写入停止）
+        snap_sync_before = readback_session(cli, sid, out_dir, "snapshot_00_sync_before.json", timeout_ms=90000,
+                                            skip_drc=True, project_uuid=project_uuid)
         pcb_uuid = (snap_sync_before.get("pcb") or {}).get("uuid")
         step("sync_before", "components=%d pads=%d lines=%d vias=%d polys=%d pcb=%s" % (
             len(snap_sync_before.get("components") or []), len(snap_sync_before.get("pads") or []),
             len(snap_sync_before.get("lines") or []), len(snap_sync_before.get("vias") or []),
             len(snap_sync_before.get("polylines") or []), pcb_uuid))
+        target = pc.validate_empty_target(snap_sync_before, plan, project_uuid=project_uuid)
+        sg.write_json(os.path.join(out_dir, "target_precheck.json"), target)
+        step("target_precheck", "ok=%s pcb=%s pcbs=%s empty=%s counts=%s" % (
+            target["ok"], target["pcb_uuid"], target["pcb_count"], target["empty"], target["counts"]), ok=target["ok"])
+        if not target["ok"]:
+            raise FlowStop(13, "同步前目标校验拒绝（不唯一/身份不符/非空/采集不完整）：%s" % "；".join(target["errors"]),
+                           stage="target_precheck", details=target)
+        run_log["target"]["pcbId"] = pcb_uuid
+        run_log["target"]["pcbCount"] = target["pcb_count"]
 
-        # 2) 原理图 -> PCB 同步
+        # 2) 原理图 -> PCB 同步（固定 projectUuid + pcbUuid）
         sres = sync_project(cli, sid, project_uuid, pcb_uuid, out_dir)
         step("sync", "imported=%s saved=%s comps=%s pads=%s" % (
             sres.get("imported"), sres.get("saved"), sres.get("componentCount"), sres.get("padCount")))
         time.sleep(0.6)
-        snap_sync_after = readback_session(cli, sid, out_dir, "snapshot_01_sync_after.json", timeout_ms=90000, skip_drc=True)
+        snap_sync_after = readback_session(cli, sid, out_dir, "snapshot_01_sync_after.json", timeout_ms=90000,
+                                           skip_drc=True, project_uuid=project_uuid, pcb_uuid=pcb_uuid)
         sync_rep = pc.verify_sync(snap_sync_before, snap_sync_after, plan,
                                   meta={"editor": {"editorVersion": st.get("editorVersion"),
                                                    "bridgeVersion": dv.get("bridgeVersion")}})
@@ -268,21 +341,22 @@ def cmd_generate(args):
             raise FlowStop(6, "同步核对失败（缺件/错网/封装或映射异常），停止布线并保留诊断：%s" % sync_rep["errors"][:4])
 
         # 3) 布局 + 板框 + 显式铜段 + 通孔（先不保存）
-        app = apply_plan_session(cli, sid, plan, project_uuid, reset=bool(args.reset), save=False, out_dir=out_dir)
+        app = apply_plan_session(cli, sid, plan, project_uuid, pcb_uuid, save=False, out_dir=out_dir)
         step("apply", "placed=%d tracks_created=%d vias_created=%d outline=%s" % (
             len(app.get("placed") or []), len(app.get("tracksCreated") or []),
             len(app.get("viasCreated") or []), app.get("outlineCreated")))
         time.sleep(0.6)
 
         # 4) 保存前快照（不执行 DRC，避免把未重算缓存当结论）
-        snap_presave = readback_session(cli, sid, out_dir, "snapshot_02_presave.json", timeout_ms=90000, skip_drc=True)
+        snap_presave = readback_session(cli, sid, out_dir, "snapshot_02_presave.json", timeout_ms=90000,
+                                        skip_drc=True, project_uuid=project_uuid, pcb_uuid=pcb_uuid)
         step("presave_snapshot", "comps=%d pads=%d lines=%d vias=%d polys=%d drc=%s" % (
             len(snap_presave.get("components") or []), len(snap_presave.get("pads") or []),
             len(snap_presave.get("lines") or []), len(snap_presave.get("vias") or []),
             len(snap_presave.get("polylines") or []), (snap_presave.get("drc") or {}).get("verdict", "skipped")))
 
         # 5) 保存
-        sv = save_pcb(cli, sid, pcb_uuid, out_dir)
+        sv = save_pcb(cli, sid, pcb_uuid, out_dir, project_uuid=project_uuid)
         manifest_save = sg.tree_manifest(project_dir)
         sg.write_json(os.path.join(out_dir, "project_manifest_after_save.json"), manifest_save)
         step("save", "saved=%s docReady=%s pcb_file_changed=%s" % (
@@ -291,7 +365,8 @@ def cmd_generate(args):
 
         if run_mode == "visible":
             # 可见调试口径：不关闭会话、保持窗口打开；DRC 不在此模式宣称（需保存-关闭-重开复验）
-            snap_post = readback_session(cli, sid, out_dir, "snapshot_after_save_same_session.json", timeout_ms=90000, skip_drc=True)
+            snap_post = readback_session(cli, sid, out_dir, "snapshot_after_save_same_session.json", timeout_ms=90000,
+                                         skip_drc=True, project_uuid=project_uuid, pcb_uuid=pcb_uuid)
             ver = pc.verify_snapshot(snap_post, plan, drc_required=False)
             cmp = pc.compare_snapshots(snap_presave, snap_post, plan)
             sg.write_json(os.path.join(out_dir, "verify_report.json"), ver)
@@ -329,7 +404,8 @@ def cmd_generate(args):
         step("reopen", "session=%s headless=%s project=%s" % (sid, reopen_rec.get("headless"), project_uuid))
         time.sleep(0.4)
 
-        snap_post = readback_session(cli, sid, out_dir, "snapshot_03_after_reopen.json", timeout_ms=120000, skip_drc=False)
+        snap_post = readback_session(cli, sid, out_dir, "snapshot_03_after_reopen.json", timeout_ms=120000,
+                                     skip_drc=False, project_uuid=project_uuid, pcb_uuid=pcb_uuid)
         step("readback_after_reopen", "comps=%d pads=%d lines=%d vias=%d polys=%d ratlines=%s drc=%s/%s" % (
             len(snap_post.get("components") or []), len(snap_post.get("pads") or []),
             len(snap_post.get("lines") or []), len(snap_post.get("vias") or []),
@@ -381,6 +457,9 @@ def cmd_generate(args):
     except FlowStop as e:
         print("流程停止：%s" % e)
         run_log["errors"].append(str(e))
+        run_log["refusal"] = {"code": e.code, "stage": getattr(e, "stage", "flow_stop"),
+                              "message": str(e), "details": getattr(e, "details", {})}
+        run_log["overall"] = "REFUSED"
         if sid and registry.is_owned(sid) and current_owned:
             try:
                 rec = sg.close_owned_session(cli, registry, sid, "error_cleanup", "流程停止，仅清理本轮自建 owned 会话")
@@ -429,7 +508,9 @@ def main(argv=None):
     g.add_argument("--run-mode", choices=list(RUN_MODES), default="acceptance")
     g.add_argument("--session", default=None)
     g.add_argument("--registry", default=None)
-    g.add_argument("--reset", action="store_true", help="应用前清理本隔离 PCB 已有走线/过孔/板框（仅调试）")
+    g.add_argument("--reset", action="store_true", help="已停用（V0.4.1）：传入即拒绝，禁止破坏性重置")
+    g.add_argument("--isolated-debug-target", action="store_true",
+                   help="visible 写入必填：显式声明目标为本工具专用的隔离调试空工程")
     g.add_argument("--keep-open", action="store_true")
     args = ap.parse_args(argv)
     if args.cmd == "plan":

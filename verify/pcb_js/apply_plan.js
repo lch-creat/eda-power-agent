@@ -1,11 +1,24 @@
-// VoltReach V0.4：在隔离工程的 PCB 内应用布局、板框、显式铜段与通孔（仅当前会话，不触碰工程外文件）
+// VoltReach V0.4/V0.4.1：在隔离工程的 PCB 内应用布局、板框、显式铜段与通孔（仅当前会话，不触碰工程外文件）
 // 入参由调用方注入 const __ARGS__ = {...}：
-//   projectUuid, placements{des:{x,y,rotation}}, outline[[x,y]...], outlineWidth,
-//   tracks[{id,net,layer,width,x1,y1,x2,y2}], vias[{id,net,x,y,hole,diameter}], reset(bool), save(bool)
+//   projectUuid(必填), pcbUuid(必填), placements{des:{x,y,rotation}}, outline[[x,y]...], outlineWidth,
+//   tracks[{id,net,layer,width,x1,y1,x2,y2}], vias[{id,net,x,y,hole,diameter}], save(bool)
+// V0.4.1 保护：
+//   * 目标 PCB 必须由 pcbUuid 精确指定且工程内唯一，绝不回退首板；
+//   * --reset 已停用，任何情况下不删除既有走线/过孔/板框；
+//   * 写入前只读检查：已有走线/过孔/层 11 板框或缺少器件 -> 直接拒绝，零修改。
 const A = __ARGS__ || {};
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const norm = x => (x && x.value) || x || [];
 const safe = async (fn) => { try { return { ok: true, value: await fn() }; } catch (e) { return { ok: false, err: String((e && e.message) || e), code: e && e.code }; } };
+
+function refuse(errors, extra) {
+  return Object.assign({ ok: false, projectUuid: A.projectUuid || null, pcbUuid: A.pcbUuid || null,
+    reset: {}, placed: [], tracksCreated: [], viasCreated: [], outlineCreated: [], saved: false, errors: errors }, extra || {});
+}
+
+if (A.reset) return refuse(['--reset 已停用：拒绝破坏性重置/删除既有板框与铜对象']);
+if (!A.projectUuid) return refuse(['缺少目标 projectUuid，拒绝写入']);
+if (!A.pcbUuid) return refuse(['缺少目标 pcbUuid，拒绝写入（禁止回退首板）']);
 
 let state = null;
 for (let i = 0; i < 80; i++) {
@@ -17,52 +30,47 @@ if (state !== 'ready') throw new Error('工程未就绪: ' + state);
 const proj = await eda.dmt_Project.getCurrentProjectInfo();
 const projectUuid = proj && (proj.uuid || proj.projectUuid);
 if (!projectUuid) throw new Error('无法读取工程 UUID');
-if (A.projectUuid && projectUuid !== A.projectUuid) throw new Error('工程 UUID 不符，拒绝写入：' + projectUuid + ' vs ' + A.projectUuid);
+if (projectUuid !== A.projectUuid) return refuse(['工程 UUID 不符，拒绝写入：' + projectUuid + ' vs ' + A.projectUuid]);
 
 const pcbs = norm(await eda.dmt_Pcb.getAllPcbsInfo());
-if (!pcbs.length) throw new Error('工程内没有 PCB');
-const pcb = pcbs.find(p => p.uuid === A.pcbUuid) || pcbs[0];
+if (!pcbs.length) return refuse(['工程内没有 PCB']);
+if (pcbs.length !== 1) return refuse(['工程内 PCB 不唯一（' + pcbs.length + ' 块），拒绝写入']);
+const pcb = pcbs.find(p => p.uuid === A.pcbUuid);
+if (!pcb) return refuse(['目标 PCB 不存在（uuid=' + A.pcbUuid + '），拒绝回退首板']);
 const tabId = await eda.dmt_EditorControl.openDocument(pcb.uuid);
-if (!tabId || !(await eda.dmt_EditorControl.waitForDocumentReady(tabId))) throw new Error('PCB 文档未就绪');
+if (!tabId || !(await eda.dmt_EditorControl.waitForDocumentReady(tabId))) return refuse(['PCB 文档未就绪']);
 
-const out = { ok: true, projectUuid, pcbUuid: pcb.uuid, pcbName: pcb.name, reset: {}, placed: [], tracksCreated: [], viasCreated: [], outlineCreated: [], errors: [] };
+// 写入前只读检查：已有走线/过孔/板框/器件不符 -> 零修改拒绝
+const preLines = norm(await eda.pcb_PrimitiveLine.getAll());
+const preVias = norm(await eda.pcb_PrimitiveVia.getAll());
+const prePolys = norm(await eda.pcb_PrimitivePolyline.getAll());
+const oldOutline = prePolys.filter(p => p.getState_Layer() === 11);
+if (preLines.length) return refuse(['目标 PCB 已有 ' + preLines.length + ' 段走线/线段，拒绝覆盖', ], { guard: 'existing_lines', count: preLines.length });
+if (preVias.length) return refuse(['目标 PCB 已有 ' + preVias.length + ' 个过孔，拒绝覆盖'], { guard: 'existing_vias', count: preVias.length });
+if (oldOutline.length || prePolys.length) return refuse(['目标 PCB 已有 ' + (oldOutline.length || prePolys.length) + ' 个板框/折线（层 11 共 ' + oldOutline.length + ' 个），拒绝删除或覆盖'], { guard: 'existing_outline', count: oldOutline.length, polylines: prePolys.length });
 
-// 0) 可选重置：仅清理当前隔离 PCB 的走线、过孔、板框（不删除器件/焊盘）
-if (A.reset) {
-  for (const [label, getter, deleter] of [
-    ['lines', () => eda.pcb_PrimitiveLine.getAll(), (ids) => eda.pcb_PrimitiveLine.delete(ids)],
-    ['vias', () => eda.pcb_PrimitiveVia.getAll(), (ids) => eda.pcb_PrimitiveVia.delete(ids)],
-  ]) {
-    const arr = norm(await getter());
-    const ids = arr.map(p => p.getState_PrimitiveId());
-    if (ids.length) await deleter(ids);
-    out.reset[label] = ids.length;
-  }
-  const polys = norm(await eda.pcb_PrimitivePolyline.getAll());
-  const oids = polys.filter(p => p.getState_Layer() === 11).map(p => p.getState_PrimitiveId());
-  if (oids.length) await eda.pcb_PrimitivePolyline.delete(oids);
-  out.reset.outlines = oids.length;
-}
-
-// 1) 器件布局
 const comps = norm(await eda.pcb_PrimitiveComponent.getAll());
 const byDes = {};
 for (const c of comps) byDes[c.getState_Designator()] = c;
 const placements = A.placements || {};
-for (const des of Object.keys(placements).sort()) {
+const need = Object.keys(placements).sort();
+const missing = need.filter(des => !byDes[des]);
+if (missing.length) return refuse(['缺少器件 ' + missing.join(',') + '，拒绝布局写入'], { guard: 'missing_components', missing: missing });
+if (comps.length !== need.length) return refuse(['PCB 器件数 ' + comps.length + ' 与计划 ' + need.length + ' 不符，拒绝布局写入'], { guard: 'component_count', actual: comps.length, expected: need.length });
+
+const out = { ok: true, projectUuid, pcbUuid: pcb.uuid, pcbName: pcb.name, reset: {}, placed: [], tracksCreated: [], viasCreated: [], outlineCreated: [], errors: [], guards: { pre_lines: 0, pre_vias: 0, pre_outline: 0 } };
+
+// 1) 器件布局
+for (const des of need) {
   const c = byDes[des];
-  if (!c) { out.errors.push('缺少器件 ' + des); continue; }
   const p = placements[des];
   await eda.pcb_PrimitiveComponent.modify(c.getState_PrimitiveId(), { x: p.x, y: p.y, rotation: p.rotation });
   out.placed.push(des);
 }
-if (out.errors.length) { out.ok = false; return out; }
 await sleep(200);
 
-// 2) 板框（层 11，必须用 Polyline）
+// 2) 板框（层 11，必须用 Polyline；不删除既有对象）
 if (A.outline && A.outline.length >= 3) {
-  const old = norm(await eda.pcb_PrimitivePolyline.getAll()).filter(p => p.getState_Layer() === 11);
-  if (old.length) await eda.pcb_PrimitivePolyline.delete(old.map(p => p.getState_PrimitiveId()));
   const polyArr = [];
   for (let i = 0; i < A.outline.length; i++) {
     const pt = A.outline[i];
@@ -86,7 +94,7 @@ for (const t of (A.tracks || [])) {
 }
 
 // 4) 通孔
-for (const v of (A.vias || [])) {
+if (out.ok) for (const v of (A.vias || [])) {
   const r = await safe(() => eda.pcb_PrimitiveVia.create(v.net, v.x, v.y, v.hole, v.diameter));
   if (!r.ok) { out.errors.push('过孔创建失败 ' + v.id + ': ' + r.err); out.ok = false; break; }
   const val = r.value || {};

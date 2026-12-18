@@ -19,11 +19,27 @@ SCHEMA_SYNC = "voltreach.pcb.sync.v1"
 EPS = 1e-6
 
 
+def _finite_number(v):
+    """仅接受有限实数（排除 bool/str/None/NaN/Inf）；无效返回 None。"""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    f = float(v)
+    return f if math.isfinite(f) else None
+
+
 # ---------------------------------------------------------------------------
 # 基础几何
 # ---------------------------------------------------------------------------
 def rot_norm(r):
-    return int(round(float(r or 0))) % 360
+    f = _finite_number(r if r is not None else 0)
+    if f is None:
+        return None
+    return int(round(f)) % 360
+
+
+def _int_or_none(v):
+    f = _finite_number(v)
+    return int(f) if f is not None and int(f) == f else None
 
 
 def _pad_size(p):
@@ -100,10 +116,211 @@ def _line_len(l):
 
 
 def _line_dict(l):
-    d = {"id": l.get("id"), "net": l.get("net"), "layer": int(l.get("layer")), "width": float(l.get("width")),
-         "x1": float(l.get("x1")), "y1": float(l.get("y1")), "x2": float(l.get("x2")), "y2": float(l.get("y2"))}
-    d["length"] = round(_line_len(d), 4)
+    x1, y1, x2, y2, w = (_finite_number(l.get(k)) for k in ("x1", "y1", "x2", "y2", "width"))
+    layer = _finite_number(l.get("layer"))
+    d = {"id": l.get("id"), "net": l.get("net"),
+         "layer": int(layer) if layer is not None else l.get("layer"),
+         "width": w if w is not None else l.get("width"),
+         "x1": x1 if x1 is not None else l.get("x1"), "y1": y1 if y1 is not None else l.get("y1"),
+         "x2": x2 if x2 is not None else l.get("x2"), "y2": y2 if y2 is not None else l.get("y2")}
+    d["length"] = round(math.hypot(x2 - x1, y2 - y1), 4) if None not in (x1, y1, x2, y2) else None
     return d
+
+
+def validate_geometry(readback):
+    """建图前几何合法性检查：非有限/非正/类型无效的线宽、坐标、孔径、外径等一律拦截。"""
+    errors = []
+    comps = readback.get("components") or []
+    pads = readback.get("pads") or []
+    lines = readback.get("lines") or []
+    vias = readback.get("vias") or []
+    for c in comps:
+        if not isinstance(c, dict):
+            errors.append("器件记录类型无效：%r" % (type(c).__name__,)); continue
+        if _finite_number(c.get("x")) is None or _finite_number(c.get("y")) is None:
+            errors.append("器件 %s 坐标无效：x=%r y=%r" % (c.get("designator"), c.get("x"), c.get("y")))
+        if c.get("rotation") is not None and _finite_number(c.get("rotation")) is None:
+            errors.append("器件 %s 旋转值无效：%r" % (c.get("designator"), c.get("rotation")))
+    for p in pads:
+        if not isinstance(p, dict):
+            errors.append("焊盘记录类型无效：%r" % (type(p).__name__,)); continue
+        if _finite_number(p.get("x")) is None or _finite_number(p.get("y")) is None:
+            errors.append("焊盘 %s 坐标无效：x=%r y=%r" % (p.get("id"), p.get("x"), p.get("y")))
+        shape = p.get("pad")
+        if isinstance(shape, (list, tuple)) and len(shape) >= 3:
+            sw, sh = _finite_number(shape[1]), _finite_number(shape[2])
+            if sw is None or sh is None or sw <= 0 or sh <= 0:
+                errors.append("焊盘 %s 尺寸无效：%r" % (p.get("id"), shape))
+    for l in lines:
+        if not isinstance(l, dict):
+            errors.append("线段记录类型无效：%r" % (type(l).__name__,)); continue
+        lid = l.get("id")
+        for k in ("x1", "y1", "x2", "y2"):
+            if _finite_number(l.get(k)) is None:
+                errors.append("线段 %s 坐标 %s 无效：%r" % (lid, k, l.get(k)))
+        wv = _finite_number(l.get("width"))
+        if wv is None or wv <= 0:
+            errors.append("线段 %s 宽度无效（须为有限正数）：%r" % (lid, l.get("width")))
+        lv = _finite_number(l.get("layer"))
+        if lv is None or int(lv) != lv:
+            errors.append("线段 %s 层无效：%r" % (lid, l.get("layer")))
+    for v in vias:
+        if not isinstance(v, dict):
+            errors.append("过孔记录类型无效：%r" % (type(v).__name__,)); continue
+        vid = v.get("id")
+        for k in ("x", "y"):
+            if _finite_number(v.get(k)) is None:
+                errors.append("过孔 %s 坐标 %s 无效：%r" % (vid, k, v.get(k)))
+        hole = _finite_number(v.get("hole"))
+        dia = _finite_number(v.get("diameter"))
+        if hole is None or hole <= 0:
+            errors.append("过孔 %s 孔径无效（须为有限正数）：%r" % (vid, v.get("hole")))
+        if dia is None or dia <= 0:
+            errors.append("过孔 %s 外径无效（须为有限正数）：%r" % (vid, v.get("diameter")))
+        if hole is not None and dia is not None and hole > 0 and dia > 0 and hole >= dia:
+            errors.append("过孔 %s 几何无效：孔径 %g >= 外径 %g" % (vid, hole, dia))
+    return {"ok": not errors, "errors": errors,
+            "checked": {"components": len(comps), "pads": len(pads), "lines": len(lines), "vias": len(vias)}}
+
+
+def _poly_layer(pl):
+    lv = _finite_number((pl or {}).get("layer"))
+    return int(lv) if lv is not None and int(lv) == lv else None
+
+
+def raw_polygon_points(poly):
+    """按数字对提取多边形原始顶点序列（保留是否显式闭合，不去重）。"""
+    if not poly:
+        return []
+    if isinstance(poly, dict):
+        poly = poly.get("polygon") or poly.get("source") or []
+    if not isinstance(poly, (list, tuple)):
+        return []
+    pts = []
+    i = 0
+    while i < len(poly):
+        v = poly[i]
+        if isinstance(v, str):
+            i += 1
+            continue
+        a = _finite_number(v)
+        b = _finite_number(poly[i + 1]) if i + 1 < len(poly) else None
+        if a is not None and b is not None:
+            pts.append((a, b)); i += 2
+        else:
+            i += 1
+    return pts
+
+
+def validate_outline(readback, board):
+    """校验层 11 板框：唯一、显式闭合、四个角点与四条边均等于期望矩形、线宽有效。"""
+    w, h = float(board["width"]), float(board["height"])
+    errors = []
+    outline = [pl for pl in (readback.get("polylines") or []) if _poly_layer(pl) == 11]
+    info = {"ok": False, "count": len(outline), "bbox": None, "expected": [0.0, 0.0, w, h],
+            "width_mil": outline[0].get("width") if outline and isinstance(outline[0], dict) else None,
+            "closed": False, "corners": None, "corners_ok": False, "edges_ok": False, "width_ok": False,
+            "errors": errors}
+    if len(outline) != 1:
+        errors.append("板框层(11)应恰有 1 个多边形，实际 %d 个" % len(outline))
+        return info
+    pl = outline[0]
+    raw = raw_polygon_points(pl.get("polygon"))
+    if raw:
+        xs = [p[0] for p in raw]; ys = [p[1] for p in raw]
+        info["bbox"] = [min(xs), min(ys), max(xs), max(ys)]
+    if len(raw) < 4:
+        errors.append("板框点数不足：%d" % len(raw))
+        return info
+    closed = abs(raw[0][0] - raw[-1][0]) < 0.01 and abs(raw[0][1] - raw[-1][1]) < 0.01
+    info["closed"] = closed
+    if not closed:
+        errors.append("板框未闭合：缺少回到起点的闭合边（首点 %s 末点 %s）" % (raw[0], raw[-1]))
+    seq = raw[:-1] if closed else raw
+    pts = []
+    for p in seq:
+        if not pts or abs(pts[-1][0] - p[0]) > 0.01 or abs(pts[-1][1] - p[1]) > 0.01:
+            pts.append(p)
+    exp_corners = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]
+
+    def corner_ok(p):
+        return any(abs(p[0] - c[0]) < 0.01 and abs(p[1] - c[1]) < 0.01 for c in exp_corners)
+    corners_ok = (len(pts) == 4 and all(corner_ok(p) for p in pts)
+                  and len({(round(p[0], 2), round(p[1], 2)) for p in pts}) == 4)
+    info["corners"] = pts
+    info["corners_ok"] = corners_ok
+    if len(pts) != 4:
+        errors.append("板框应恰为 4 个角点，实际 %d 个：%s" % (len(pts), pts))
+    elif not corners_ok:
+        errors.append("板框角点与期望矩形 (0,0)-(%g,%g) 不符：%s" % (w, h, pts))
+    exp_sides = [((0.0, 0.0), (w, 0.0)), ((w, 0.0), (w, h)), ((w, h), (0.0, h)), ((0.0, h), (0.0, 0.0))]
+
+    def norm_edge(a, b):
+        return tuple(sorted(((round(a[0], 2), round(a[1], 2)), (round(b[0], 2), round(b[1], 2)))))
+    exp_edges = {norm_edge(a, b) for a, b in exp_sides}
+    actual_edges = {norm_edge(pts[i], pts[(i + 1) % 4]) for i in range(4)} if len(pts) == 4 else set()
+    edges_ok = len(pts) == 4 and actual_edges == exp_edges
+    info["edges_ok"] = edges_ok
+    if len(pts) == 4 and not edges_ok:
+        errors.append("板框四边与期望矩形不符（缺边/错边/对角/重边）")
+    wv = _finite_number(pl.get("width"))
+    width_ok = wv is not None and wv > 0
+    if board.get("outline_width") is not None:
+        width_ok = width_ok and abs(wv - float(board["outline_width"])) < 0.01
+    info["width_ok"] = width_ok
+    if not width_ok:
+        errors.append("板框线宽无效或与计划不符：%r vs %r" % (pl.get("width"), board.get("outline_width")))
+    info["ok"] = not errors
+    return info
+
+
+def validate_empty_target(readback, plan, project_uuid=None, pcb_uuid=None):
+    """同步前只读门禁：采集完整、目标唯一、工程/PCB 身份一致、PCB 全空（器件/焊盘/线/孔/板框均为 0）。"""
+    errors = []
+    if readback.get("ok") is not True:
+        errors.append("同步前采集未成功（ok=%r）" % (readback.get("ok"),))
+    raw_errors = readback.get("errors")
+    if raw_errors:
+        errors.append("同步前采集报告错误：%s" % (raw_errors,))
+    keys = ("components", "pads", "lines", "vias", "polylines")
+    counts = {}
+    for k in keys:
+        if not isinstance(readback.get(k), list):
+            errors.append("同步前采集缺少字段或类型无效：%s" % k)
+            counts[k] = None
+        else:
+            counts[k] = len(readback[k])
+    if readback.get("docReady") is False:
+        errors.append("PCB 文档未就绪（docReady=false）")
+    proj = readback.get("project") or {}
+    pcb = readback.get("pcb") or {}
+    if not proj.get("uuid"):
+        errors.append("同步前快照缺少工程 UUID")
+    elif project_uuid and proj.get("uuid") != project_uuid:
+        errors.append("同步前快照工程 UUID 与会话工程不一致：%s vs %s" % (proj.get("uuid"), project_uuid))
+    pcbs = readback.get("pcbs")
+    pcb_count = None
+    if not isinstance(pcbs, list):
+        errors.append("同步前采集缺少工程 PCB 列表，无法确认目标唯一")
+    else:
+        pcb_count = len(pcbs)
+        if pcb_count != 1:
+            errors.append("工程内 PCB 数量不唯一（%d 块）：拒绝回退首板并停止写入" % pcb_count)
+        else:
+            if not pcb.get("uuid"):
+                errors.append("当前 PCB 缺少 UUID")
+            elif pcbs[0].get("uuid") != pcb.get("uuid"):
+                errors.append("当前 PCB 与工程 PCB 列表不一致：%s vs %s" % (pcb.get("uuid"), pcbs[0].get("uuid")))
+            parent = pcbs[0].get("parentProjectUuid")
+            if parent and proj.get("uuid") and parent != proj.get("uuid"):
+                errors.append("PCB 所属工程 UUID 与当前工程不一致：%s vs %s" % (parent, proj.get("uuid")))
+    if pcb_uuid and pcb.get("uuid") != pcb_uuid:
+        errors.append("PCB UUID 与指定目标不一致：%s vs %s" % (pcb.get("uuid"), pcb_uuid))
+    if counts and all(v is not None for v in counts.values()) and any(v != 0 for v in counts.values()):
+        errors.append("目标 PCB 非空（器件/焊盘/走线/过孔/板框=%s）：默认拒绝写入；--reset 已停用" % counts)
+    empty = all(v == 0 for v in counts.values()) if counts and all(v is not None for v in counts.values()) else False
+    return {"ok": not errors, "errors": errors, "project_uuid": proj.get("uuid"), "pcb_uuid": pcb.get("uuid"),
+            "pcb_count": pcb_count, "counts": counts, "empty": empty}
 
 
 # ---------------------------------------------------------------------------
@@ -430,16 +647,52 @@ def drc_summary(readback):
     total = d.get("totalCount")
     failed = d.get("failedItems")
     skipped = bool(d.get("skipped"))
-    clean = bool(executed and not skipped and state == "passed" and failed == 0 and total == 0)
+    c_errors = []
+    total_n = _finite_number(total)
+    if total is not None and (total_n is None or total_n < 0 or int(total_n) != total_n):
+        c_errors.append("totalCount 取值/类型无效：%r" % (total,))
+        total_n = None
+    failed_n = _finite_number(failed)
+    if failed is not None and (failed_n is None or failed_n < 0 or int(failed_n) != failed_n):
+        c_errors.append("failedItems 取值/类型无效：%r" % (failed,))
+        failed_n = None
+    groups = d.get("groups")
+    group_counts = {}
+    groups_list = groups if isinstance(groups, list) else None
+    if groups is not None and groups_list is None:
+        c_errors.append("groups 字段类型无效：%s" % type(groups).__name__)
+    if groups_list is not None:
+        for g in groups_list:
+            if not isinstance(g, dict):
+                c_errors.append("DRC 分组项类型无效：%r" % (g,)); continue
+            c = _finite_number(g.get("count"))
+            if c is None or c < 0 or int(c) != c:
+                c_errors.append("DRC 分组 %r 计数无效：%r" % (g.get("name"), g.get("count"))); continue
+            group_counts[str(g.get("name"))] = int(c)
+        if groups_list:
+            nonzero = {k: v for k, v in group_counts.items() if v > 0}
+            if total is not None and total_n is not None and int(total_n) == 0 and nonzero:
+                c_errors.append("totalCount=0 但分组计数非零 %s" % nonzero)
+            if failed is not None and failed_n is not None and int(failed_n) == 0 and nonzero:
+                c_errors.append("failedItems=0 但分组计数非零 %s" % nonzero)
+            if total is not None and total_n is not None and int(total_n) > 0 and sum(group_counts.values()) == 0:
+                c_errors.append("totalCount=%s 但所有分组计数为 0" % total)
+    consistent = not c_errors
+    clean = bool(executed and not skipped and state == "passed" and failed is not None and failed_n == 0
+                 and total is not None and total_n == 0 and consistent)
     if skipped:
         verdict = "not_run_pre_save"
     elif not executed:
         verdict = "not_executed"
-    elif state != "passed" or (failed or 0) > 0:
-        verdict = "incomplete" if (failed or 0) > 0 or state == "incomplete" else "failed"
+    elif not consistent:
+        verdict = "inconsistent"
+    elif state != "passed" or (failed_n or 0) > 0:
+        verdict = "incomplete" if ((failed_n or 0) > 0 or state == "incomplete") else "failed"
     elif total is None:
         verdict = "unknown_count"
-    elif total > 0:
+    elif total_n is None:
+        verdict = "inconsistent"
+    elif total_n > 0:
         verdict = "violations"
     else:
         verdict = "clean"
@@ -448,12 +701,15 @@ def drc_summary(readback):
         "totalCount": total, "failedItems": failed,
         "violations": d.get("violations") or [],
         "violations_truncated": bool(d.get("violations_truncated")),
-        "groups": d.get("groups"), "checkedAt": d.get("checkedAt"),
+        "groups": groups, "checkedAt": d.get("checkedAt"),
         "error": d.get("error"),
+        "groups_consistent": consistent,
+        "consistency_errors": c_errors,
+        "groups_total": (sum(group_counts.values()) if groups_list is not None else None),
         "clean_zero_violations": clean,
         "verdict": verdict,
-        "note": ("只有 executed=true 且 state=passed 且 totalCount=0 且 failedItems=0 才判定为零违规；"
-                 "未运行/不完整/失败绝不写作零违规"),
+        "note": ("只有 executed=true 且 state=passed 且 totalCount=0 且 failedItems=0 且分组计数一致才判定为零违规；"
+                 "未运行/不完整/失败/证据矛盾绝不写作零违规"),
     }
 
 
@@ -461,8 +717,9 @@ def drc_summary(readback):
 # 单次回读校验
 # ---------------------------------------------------------------------------
 def verify_snapshot(readback, plan, drc_required=True):
+    readback = readback if isinstance(readback, dict) else {}
     errors, warnings = [], []
-    report = {"schema": SCHEMA_REPORT, "errors": errors, "warnings": warnings}
+    report = {"schema": SCHEMA_REPORT, "errors": errors, "warnings": warnings, "drc_required": bool(drc_required)}
     proj = readback.get("project") or {}
     pcb = readback.get("pcb") or {}
     report["project"] = {"uuid": proj.get("uuid"), "friendlyName": proj.get("friendlyName"), "name": proj.get("name")}
@@ -472,6 +729,46 @@ def verify_snapshot(readback, plan, drc_required=True):
     report["ruleName"] = readback.get("ruleName")
     report["net_names"] = readback.get("net_names")
 
+    # 0) 采集完整性：ok=false/errors 非空/缺字段/身份缺失一律不得 PASS
+    cap_errors = []
+    if readback.get("ok") is not True:
+        cap_errors.append("采集未成功（ok=%r）" % (readback.get("ok"),))
+    raw_errors = readback.get("errors")
+    if raw_errors:
+        cap_errors.append("采集报告错误：%s" % (raw_errors,))
+    missing = [k for k in ("components", "pads", "lines", "vias", "polylines") if not isinstance(readback.get(k), list)]
+    if missing:
+        cap_errors.append("采集字段缺失或类型无效：%s" % missing)
+    if not isinstance(readback.get("project"), dict) or not proj.get("uuid"):
+        cap_errors.append("采集缺少工程 UUID")
+    if not isinstance(readback.get("pcb"), dict) or not pcb.get("uuid"):
+        cap_errors.append("采集缺少 PCB UUID")
+    if readback.get("docReady") is False:
+        cap_errors.append("PCB 文档未就绪（docReady=false）")
+    pcbs = readback.get("pcbs")
+    pcb_count = None
+    if isinstance(pcbs, list):
+        pcb_count = len(pcbs)
+        if pcb_count != 1:
+            cap_errors.append("工程内 PCB 数量不唯一：%d" % pcb_count)
+        elif pcb and pcbs[0].get("uuid") != pcb.get("uuid"):
+            cap_errors.append("当前 PCB 与工程 PCB 列表不一致")
+        elif pcbs[0].get("parentProjectUuid") and proj.get("uuid") and pcbs[0].get("parentProjectUuid") != proj.get("uuid"):
+            cap_errors.append("PCB 所属工程与当前工程 UUID 不一致")
+    capture = {"ok": not cap_errors, "errors": cap_errors, "readback_ok": readback.get("ok"),
+               "readback_errors": raw_errors, "missing_fields": missing, "pcb_count": pcb_count,
+               "identity": {"project_uuid": proj.get("uuid"), "pcb_uuid": pcb.get("uuid")}}
+    report["capture"] = capture
+    if cap_errors:
+        errors.extend("采集完整性：" + e for e in cap_errors)
+
+    # 0b) 几何合法性（建图前拦截）
+    geom = validate_geometry(readback)
+    geom_ok = geom["ok"]
+    report["geometry"] = geom
+    if not geom_ok:
+        errors.extend("几何无效：" + e for e in geom["errors"])
+
     # 1) 布局核对
     comps = readback.get("components") or []
     expect_place = plan["placement"]
@@ -479,16 +776,24 @@ def verify_snapshot(readback, plan, drc_required=True):
     layout = {"ok": True, "components": []}
     seen = {}
     for c in comps:
+        if not isinstance(c, dict):
+            layout["ok"] = False
+            errors.append("器件记录类型无效：%r" % (c,))
+            continue
         des = c.get("designator")
         seen[des] = seen.get(des, 0) + 1
         want = expect_place.get(des)
+        try:
+            cx, cy = float(c.get("x")), float(c.get("y"))
+        except (TypeError, ValueError):
+            cx = cy = float("nan")
         row = {"designator": des, "actual": {"x": c.get("x"), "y": c.get("y"), "rotation": rot_norm(c.get("rotation")),
                                               "layer": c.get("layer")},
                "expected": ({"x": want["x"], "y": want["y"], "rotation": rot_norm(want["rotation"]), "layer": 1} if want else None),
                "footprint": (c.get("footprint") or {}).get("name") if isinstance(c.get("footprint"), dict) else c.get("footprint"),
                "name": c.get("name")}
-        ok = bool(want) and abs(float(c.get("x") or 0) - want["x"]) <= 0.05 and abs(float(c.get("y") or 0) - want["y"]) <= 0.05 \
-             and rot_norm(c.get("rotation")) == rot_norm(want["rotation"]) and int(c.get("layer") or 0) == 1
+        ok = bool(want) and abs(cx - want["x"]) <= 0.05 and abs(cy - want["y"]) <= 0.05 \
+            and rot_norm(c.get("rotation")) == rot_norm(want["rotation"]) and _int_or_none(c.get("layer")) == 1
         if want and exp_fp.get(des) and row["footprint"] != exp_fp[des]:
             ok = False
             row["footprint_error"] = "期望 %s" % exp_fp[des]
@@ -508,7 +813,11 @@ def verify_snapshot(readback, plan, drc_required=True):
 
     # 2) 引脚-焊盘映射（按位号、引脚号、焊盘号）
     pads = readback.get("pads") or []
-    pmap, unmapped = pad_map(readback)
+    try:
+        pmap, unmapped = pad_map(readback)
+    except Exception as e:  # 采集畸形时给出明确失败字段，不用崩溃代替判定
+        pmap, unmapped = {}, ["<pad_map error: %s>" % e]
+        errors.append("焊盘映射解析失败：%s" % e)
     if unmapped:
         errors.append("存在无法归属器件的焊盘：%s" % unmapped)
     mapping = {"ok": True, "pad_count": len(pmap), "unmapped": unmapped, "pins": []}
@@ -549,90 +858,109 @@ def verify_snapshot(readback, plan, drc_required=True):
         errors.append("U1.5 应有意未连接（空网络）")
     report["pin_pad_mapping"] = mapping
 
-    # 3) 板框/叠层
-    outline = []
-    for pl in readback.get("polylines") or []:
-        if int(pl.get("layer") or 0) == 11:
-            outline.append(pl)
+    # 3) 板框/叠层：必须显式闭合且四角四边等于期望矩形（只看包围盒会漏掉缺闭合边）
     board = plan["board"]
-    outline_ok = False
-    obb = None
-    if len(outline) == 1:
-        pts = parse_polygon_points(outline[0].get("polygon"))
-        if pts:
-            xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
-            obb = [min(xs), min(ys), max(xs), max(ys)]
-            outline_ok = abs(obb[0]) < 0.01 and abs(obb[1]) < 0.01 and abs(obb[2] - board["width"]) < 0.01 and abs(obb[3] - board["height"]) < 0.01
-    report["board_outline"] = {"ok": outline_ok, "count": len(outline), "bbox": obb,
-                               "expected": [0, 0, board["width"], board["height"]],
-                               "width_mil": outline[0].get("width") if outline else None}
+    outline_info = validate_outline(readback, board)
+    outline_ok = outline_info["ok"]
+    report["board_outline"] = {"ok": outline_ok, "count": outline_info["count"], "bbox": outline_info.get("bbox"),
+                               "expected": outline_info["expected"], "width_mil": outline_info.get("width_mil"),
+                               "closed": outline_info.get("closed"), "corners": outline_info.get("corners"),
+                               "corners_ok": outline_info.get("corners_ok"), "edges_ok": outline_info.get("edges_ok"),
+                               "width_ok": outline_info.get("width_ok"), "errors": outline_info["errors"]}
     if not outline_ok:
-        errors.append("板框缺失或范围不符：%s" % obb)
+        errors.append("板框校验失败：%s" % "; ".join(outline_info["errors"]))
 
-    # 4) 铜对象与独立连通性
-    graph = build_graph(readback)
-    conn, conflicts = net_connectivity(readback, graph, plan["expected_pin_nets"])
-    conn_ok = all(v["ok"] for v in conn.values())
-    if not conn_ok:
-        for n, v in conn.items():
-            if not v["ok"]:
-                errors.append("网络 %s 实际铜几何未连成一体/引脚不符：%s" % (n, v.get("diagnostics")))
-    if conflicts:
-        errors.append("发现不同网络铜对象交叉/重叠 %d 处" % len(conflicts))
+    # 4) 铜对象与独立连通性（几何无效时建图前拦截，不进行图计算）
     lines = readback.get("lines") or []
     vias = readback.get("vias") or []
+    if geom_ok:
+        graph = build_graph(readback)
+        conn, conflicts = net_connectivity(readback, graph, plan["expected_pin_nets"])
+        conn_ok = bool(conn) and all(v["ok"] for v in conn.values())
+        if not conn_ok:
+            for n, v in conn.items():
+                if not v["ok"]:
+                    errors.append("网络 %s 实际铜几何未连成一体/引脚不符：%s" % (n, v.get("diagnostics")))
+        if conflicts:
+            errors.append("发现不同网络铜对象交叉/重叠 %d 处" % len(conflicts))
+        paths = analyze_paths(readback, graph)
+    else:
+        graph = None
+        conn, conflicts, conn_ok = {}, [], False
+        paths = {"vout_branches": {}, "gnd_returns": {}, "graph_skipped": True,
+                 "graph_skip_reason": "几何无效，建图前拦截（未计算连通与路径）"}
     layer_counts = {}
     width_by_net = {}
     for l in lines:
-        layer_counts[str(l.get("layer"))] = layer_counts.get(str(l.get("layer")), 0) + 1
-        width_by_net.setdefault(l.get("net"), set()).add(float(l.get("width")))
+        if not isinstance(l, dict):
+            continue
+        lv = _finite_number(l.get("layer"))
+        if lv is not None:
+            layer_counts[str(int(lv))] = layer_counts.get(str(int(lv)), 0) + 1
+        wv = _finite_number(l.get("width"))
+        if wv is not None:
+            width_by_net.setdefault(l.get("net"), set()).add(wv)
     report["copper"] = {
-        "ok": bool(conn_ok and not conflicts),
+        "ok": bool(geom_ok and conn_ok and not conflicts),
+        "geometry_valid": geom_ok,
+        "connectivity_checked": geom_ok,
         "line_count": len(lines), "via_count": len(vias),
         "lines_by_layer": layer_counts,
         "widths_by_net": {k: sorted(v) for k, v in width_by_net.items()},
         "connectivity": conn, "conflicts": conflicts,
-        "vias": [{"id": v["id"], "net": v.get("net"), "x": v["x"], "y": v["y"], "hole": v["hole"],
-                  "diameter": v["diameter"], "viaType": v.get("viaType")} for v in vias],
-        "lines": [_line_dict(l) for l in lines],
+        "vias": [{"id": v.get("id"), "net": v.get("net"), "x": v.get("x"), "y": v.get("y"), "hole": v.get("hole"),
+                  "diameter": v.get("diameter"), "viaType": v.get("viaType")} if isinstance(v, dict) else v for v in vias],
+        "lines": [_line_dict(l) if isinstance(l, dict) else l for l in lines],
     }
 
     # 5) 必做路径与公共/分支
-    paths = analyze_paths(readback, graph)
     req = {}
-    for name, plist in (("VOUT_L1.2_J2.1", [paths["vout_branches"]["L1.2_to_J2.1"]]),
-                        ("VOUT_L1.2_J3.1", [paths["vout_branches"]["L1.2_to_J3.1"]])):
-        req[name] = bool(plist[0].get("ok"))
-    for k, p in paths["gnd_returns"].items():
-        req["GND_" + k] = bool(p.get("ok"))
-    paths_ok = all(req.values())
-    if not paths_ok:
-        errors.append("必做路径未全部连通：%s" % [k for k, v in req.items() if not v])
+    if geom_ok:
+        for name, plist in (("VOUT_L1.2_J2.1", [paths["vout_branches"]["L1.2_to_J2.1"]]),
+                            ("VOUT_L1.2_J3.1", [paths["vout_branches"]["L1.2_to_J3.1"]])):
+            req[name] = bool(plist[0].get("ok"))
+        for k, p in paths["gnd_returns"].items():
+            req["GND_" + k] = bool(p.get("ok"))
+        paths_ok = all(req.values())
+        if not paths_ok:
+            errors.append("必做路径未全部连通：%s" % [k for k, v in req.items() if not v])
+    else:
+        req = {"VOUT_L1.2_J2.1": False, "VOUT_L1.2_J3.1": False, "GND_J2.2_to_C3.2": False,
+               "GND_J2.2_to_C4.2": False, "GND_J3.2_to_C3.2": False, "GND_J3.2_to_C4.2": False}
+        paths_ok = False
     report["required_paths"] = {"ok": paths_ok, "checks": req}
     report["paths"] = paths
 
-    # 6) 飞线、DRC
+    # 6) 飞线、DRC：读取失败/证据矛盾不得宣称零飞线或零违规
     rats = readback.get("ratlines")
-    rat_ok = isinstance(rats, list) and len(rats) == 0
-    if not isinstance(rats, list):
-        warnings.append("飞线数量不可读：%s" % readback.get("ratlinesError"))
+    rat_error = readback.get("ratlinesError")
+    rat_read_ok = isinstance(rats, list) and not rat_error
+    rat_ok = bool(rat_read_ok and len(rats) == 0)
+    if rat_error:
+        errors.append("飞线读取失败（ratlinesError=%s）：不得宣称零飞线" % (rat_error,))
+    elif not isinstance(rats, list):
+        errors.append("飞线字段缺失或类型无效：%r" % (type(rats).__name__,))
     elif len(rats) > 0:
         errors.append("存在 %d 条飞线（未完成连接）" % len(rats))
-    report["ratlines"] = {"ok": rat_ok if isinstance(rats, list) else None, "count": len(rats) if isinstance(rats, list) else None,
-                          "items": rats if isinstance(rats, list) else None, "error": readback.get("ratlinesError")}
+    report["ratlines"] = {"ok": rat_ok, "read_ok": rat_read_ok,
+                          "count": len(rats) if isinstance(rats, list) else None,
+                          "items": rats if isinstance(rats, list) else None, "error": rat_error}
     drc = drc_summary(readback)
     report["drc"] = drc
     if drc_required:
+        if not drc["groups_consistent"]:
+            errors.append("DRC 证据矛盾：%s" % "; ".join(drc["consistency_errors"]))
         if not drc["clean_zero_violations"]:
             errors.append("DRC 未达到明确零违规（verdict=%s, executed=%s, state=%s, totalCount=%s, failedItems=%s）" % (
                 drc["verdict"], drc["executed"], drc["state"], drc["totalCount"], drc["failedItems"]))
     else:
-        report["warnings"].append("本次未要求 DRC（预保存/同步前快照）：不得表述为零违规")
+        report["warnings"].append("本次未要求 DRC（预保存/调试快照）：不得表述为已检查或零违规")
 
     # 7) 网络名集合/多余网络
     expected_net_names = set(plan["expected_pin_nets"].keys())
     actual_nets = set(p["net"] for p in pmap.values() if p["net"])
-    copper_nets = set((l.get("net") or "") for l in lines) | set((v.get("net") or "") for v in vias)
+    copper_nets = set((l.get("net") or "") for l in lines if isinstance(l, dict)) | set(
+        (v.get("net") or "") for v in vias if isinstance(v, dict))
     copper_nets.discard("")
     report["net_checks"] = {
         "expected": sorted(expected_net_names), "pad_nets": sorted(actual_nets), "copper_nets": sorted(copper_nets),
@@ -647,14 +975,22 @@ def verify_snapshot(readback, plan, drc_required=True):
 
     # 8) 总判定
     checks = {
+        "capture_ok": capture["ok"],
+        "geometry_valid": geom_ok,
         "layout_ok": layout["ok"], "pin_pad_mapping_ok": mapping["ok"], "board_outline_ok": outline_ok,
-        "physical_connectivity_ok": conn_ok, "no_net_conflicts": not conflicts,
+        "physical_connectivity_ok": bool(geom_ok and conn_ok), "no_net_conflicts": bool(geom_ok and not conflicts),
         "required_paths_ok": paths_ok, "ratlines_zero": rat_ok,
-        "drc_clean": drc["clean_zero_violations"] if drc_required else True,
+        "drc_clean": bool(drc["clean_zero_violations"]) if drc_required else False,
+        "drc_executed": bool(drc["executed"] and not drc["skipped"]) if drc_required else False,
         "pin_count_26": len(pmap) == 26, "components_11": len(comps) == 11,
     }
+    gating = {k: v for k, v in checks.items() if not (not drc_required and k in ("drc_clean", "drc_executed"))}
+    overall_ok = bool(all(gating.values()) and not errors)
     report["checks"] = checks
-    report["overall"] = {"ok": all(checks.values()) and not errors, "status": "PASS" if (all(checks.values()) and not errors) else "FAIL"}
+    report["overall"] = {"ok": overall_ok, "status": "PASS" if overall_ok else "FAIL",
+                         "drc_required": bool(drc_required),
+                         "drc_checked": bool(drc["executed"] and not drc["skipped"]),
+                         "drc_claimed_clean": bool(drc_required and drc["clean_zero_violations"])}
     return report
 
 
@@ -747,51 +1083,121 @@ def _outline_set(snap):
     return sorted(out)
 
 
+def _capture_usable(snap):
+    """比较用快照可用性：ok=true、errors 空、五类列表与工程/PCB 身份齐全。"""
+    errs = []
+    if not isinstance(snap, dict):
+        return False, ["快照不是对象"]
+    if snap.get("ok") is not True:
+        errs.append("ok=%r" % (snap.get("ok"),))
+    if snap.get("errors"):
+        errs.append("errors=%s" % (snap.get("errors"),))
+    for k in ("components", "pads", "lines", "vias", "polylines"):
+        if not isinstance(snap.get(k), list):
+            errs.append("缺少列表字段 %s" % k)
+    if not ((snap.get("project") or {}).get("uuid") if isinstance(snap.get("project"), dict) else None):
+        errs.append("缺少工程 UUID")
+    if not ((snap.get("pcb") or {}).get("uuid") if isinstance(snap.get("pcb"), dict) else None):
+        errs.append("缺少 PCB UUID")
+    return not errs, errs
+
+
 def compare_snapshots(pre, post, plan):
-    """比较保存前与重开后的结构与几何；解释 ID/拆段变化。"""
-    res = {"schema": "voltreach.pcb.compare.v1", "ok": True, "details": {}}
+    """比较保存前与重开后的结构与几何；先核对采集可用性、工程/PCB 身份与几何合法性。"""
+    pre = pre if isinstance(pre, dict) else {}
+    post = post if isinstance(post, dict) else {}
+    errors = []
+    res = {"schema": "voltreach.pcb.compare.v1", "ok": False, "errors": errors, "details": {}, "checks": {}}
     checks = {}
-    checks["placement_equal"] = _placement_set(pre) == _placement_set(post)
-    checks["pad_nets_equal"] = _pad_net_set(pre) == _pad_net_set(post)
-    checks["vias_equal"] = _via_set(pre) == _via_set(post)
-    checks["outline_equal"] = _outline_set(pre) == _outline_set(post)
-    cpre, cpost = canonical_copper(pre), canonical_copper(post)
-    checks["copper_geometry_union_equal"] = cpre == cpost
-    if cpre != cpost:
-        diffs = []
-        for k in sorted(set(cpre) | set(cpost)):
-            if cpre.get(k) != cpost.get(k):
-                diffs.append({"key": k, "pre": cpre.get(k), "post": cpost.get(k)})
-        res["geometry_diffs"] = diffs[:20]
-    # 线段 ID / 拆分合并解释
-    pre_lines = {str(l["id"]): l for l in (pre.get("lines") or [])}
-    post_lines = {str(l["id"]): l for l in (post.get("lines") or [])}
-    same_ids = set(pre_lines) & set(post_lines)
-    changed_geom_same_id = [i for i in same_ids
-                            if (round(pre_lines[i]["x1"], 3), round(pre_lines[i]["y1"], 3), round(pre_lines[i]["x2"], 3), round(pre_lines[i]["y2"], 3),
-                                pre_lines[i].get("layer"), round(float(pre_lines[i]["width"]), 3), pre_lines[i].get("net"))
-                            != (round(post_lines[i]["x1"], 3), round(post_lines[i]["y1"], 3), round(post_lines[i]["x2"], 3), round(post_lines[i]["y2"], 3),
-                                post_lines[i].get("layer"), round(float(post_lines[i]["width"]), 3), post_lines[i].get("net"))]
-    pre_multiset = sorted((l.get("net"), int(l["layer"]), round(float(l["width"]), 3),
-                           tuple(sorted(((round(l["x1"], 3), round(l["y1"], 3)), (round(l["x2"], 3), round(l["y2"], 3))))))
-                          for l in pre_lines.values())
-    post_multiset = sorted((l.get("net"), int(l["layer"]), round(float(l["width"]), 3),
-                            tuple(sorted(((round(l["x1"], 3), round(l["y1"], 3)), (round(l["x2"], 3), round(l["y2"], 3))))))
-                           for l in post_lines.values())
-    res["details"]["lines"] = {
-        "pre_count": len(pre_lines), "post_count": len(post_lines),
-        "pre_ids_absent_after_reopen": len(set(pre_lines) - set(post_lines)),
-        "post_ids_new_after_reopen": len(set(post_lines) - set(pre_lines)),
-        "same_ids": len(same_ids),
-        "same_ids_but_geometry_changed": len(changed_geom_same_id),
-        "pre_geometry_multiset_equal_post": pre_multiset == post_multiset,
-        "explanation": (
-            "保存前与重开后铜段数量/ID/几何一致（%d 段同 ID）；按网络/层/宽度的铜几何区间并集、连通性、焊盘映射、过孔集合与器件布局逐一比较" % len(pre_lines)
-            if (pre_multiset == post_multiset and len(pre_lines) == len(post_lines) and len(set(pre_lines) - set(post_lines)) == 0)
-            else ("重开后铜段 ID/数量或拆段发生变化（EDA 在交点/端点处拆分或合并同网线段）；按网络/层/宽度的铜几何区间并集、连通性、焊盘映射、过孔集合与器件布局逐一比较（不依赖 ID）")),
+    pre_ok, pre_errs = _capture_usable(pre)
+    post_ok, post_errs = _capture_usable(post)
+    checks["pre_capture_ok"] = pre_ok
+    checks["post_capture_ok"] = post_ok
+    if not pre_ok:
+        errors.append("保存前快照采集不完整：%s" % pre_errs)
+    if not post_ok:
+        errors.append("重开后快照采集不完整：%s" % post_errs)
+    pre_proj, post_proj = pre.get("project") or {}, post.get("project") or {}
+    pre_pcb, post_pcb = pre.get("pcb") or {}, post.get("pcb") or {}
+    pre_project_uuid, post_project_uuid = pre_proj.get("uuid"), post_proj.get("uuid")
+    pre_pcb_uuid, post_pcb_uuid = pre_pcb.get("uuid"), post_pcb.get("uuid")
+    res["details"]["identity"] = {
+        "pre_project_uuid": pre_project_uuid, "post_project_uuid": post_project_uuid,
+        "pre_pcb_uuid": pre_pcb_uuid, "post_pcb_uuid": post_pcb_uuid,
     }
+    project_same = bool(pre_project_uuid) and pre_project_uuid == post_project_uuid
+    pcb_same = bool(pre_pcb_uuid) and pre_pcb_uuid == post_pcb_uuid
+    checks["project_uuid_equal"] = project_same
+    checks["pcb_uuid_equal"] = pcb_same
+    if not project_same:
+        errors.append("工程身份不一致：保存前 %r vs 重开后 %r" % (pre_project_uuid, post_project_uuid))
+    if not pcb_same:
+        errors.append("PCB 身份不一致（重开前后 PCB UUID 变化）：保存前 %r vs 重开后 %r" % (pre_pcb_uuid, post_pcb_uuid))
+    g_pre = validate_geometry(pre)
+    g_post = validate_geometry(post)
+    geom_ok = bool(g_pre["ok"] and g_post["ok"])
+    checks["geometry_valid"] = geom_ok
+    if not geom_ok:
+        errors.append("几何无效：保存前=%s 重开后=%s" % (g_pre["errors"], g_post["errors"]))
+    res["details"]["geometry"] = {"pre": g_pre, "post": g_post}
+    can_compare = bool(pre_ok and post_ok and geom_ok)
+
+    if can_compare:
+        checks["placement_equal"] = _placement_set(pre) == _placement_set(post)
+        checks["pad_nets_equal"] = _pad_net_set(pre) == _pad_net_set(post)
+        checks["vias_equal"] = _via_set(pre) == _via_set(post)
+        pre_outline = validate_outline(pre, plan["board"])
+        post_outline = validate_outline(post, plan["board"])
+        checks["outline_valid"] = bool(pre_outline["ok"] and post_outline["ok"])
+        res["details"]["outline"] = {"pre": pre_outline, "post": post_outline}
+        if not checks["outline_valid"]:
+            errors.append("板框无效：保存前=%s 重开后=%s" % (pre_outline["errors"], post_outline["errors"]))
+        checks["outline_equal"] = _outline_set(pre) == _outline_set(post)
+        cpre, cpost = canonical_copper(pre), canonical_copper(post)
+        checks["copper_geometry_union_equal"] = cpre == cpost
+        if cpre != cpost:
+            diffs = []
+            for k in sorted(set(cpre) | set(cpost)):
+                if cpre.get(k) != cpost.get(k):
+                    diffs.append({"key": k, "pre": cpre.get(k), "post": cpost.get(k)})
+            res["geometry_diffs"] = diffs[:20]
+        # 线段 ID / 拆分合并解释
+        pre_lines = {str(l["id"]): l for l in (pre.get("lines") or [])}
+        post_lines = {str(l["id"]): l for l in (post.get("lines") or [])}
+        same_ids = set(pre_lines) & set(post_lines)
+        changed_geom_same_id = [i for i in same_ids
+                                if (round(pre_lines[i]["x1"], 3), round(pre_lines[i]["y1"], 3), round(pre_lines[i]["x2"], 3), round(pre_lines[i]["y2"], 3),
+                                    pre_lines[i].get("layer"), round(float(pre_lines[i]["width"]), 3), pre_lines[i].get("net"))
+                                != (round(post_lines[i]["x1"], 3), round(post_lines[i]["y1"], 3), round(post_lines[i]["x2"], 3), round(post_lines[i]["y2"], 3),
+                                    post_lines[i].get("layer"), round(float(post_lines[i]["width"]), 3), post_lines[i].get("net"))]
+        pre_multiset = sorted((l.get("net"), int(l["layer"]), round(float(l["width"]), 3),
+                               tuple(sorted(((round(l["x1"], 3), round(l["y1"], 3)), (round(l["x2"], 3), round(l["y2"], 3))))))
+                              for l in pre_lines.values())
+        post_multiset = sorted((l.get("net"), int(l["layer"]), round(float(l["width"]), 3),
+                                tuple(sorted(((round(l["x1"], 3), round(l["y1"], 3)), (round(l["x2"], 3), round(l["y2"], 3))))))
+                               for l in post_lines.values())
+        res["details"]["lines"] = {
+            "pre_count": len(pre_lines), "post_count": len(post_lines),
+            "pre_ids_absent_after_reopen": len(set(pre_lines) - set(post_lines)),
+            "post_ids_new_after_reopen": len(set(post_lines) - set(pre_lines)),
+            "same_ids": len(same_ids),
+            "same_ids_but_geometry_changed": len(changed_geom_same_id),
+            "pre_geometry_multiset_equal_post": pre_multiset == post_multiset,
+            "explanation": (
+                "保存前与重开后铜段数量/ID/几何一致（%d 段同 ID）；按网络/层/宽度的铜几何区间并集、连通性、焊盘映射、过孔集合与器件布局逐一比较" % len(pre_lines)
+                if (pre_multiset == post_multiset and len(pre_lines) == len(post_lines) and len(set(pre_lines) - set(post_lines)) == 0)
+                else ("重开后铜段 ID/数量或拆段发生变化（EDA 在交点/端点处拆分或合并同网线段）；按网络/层/宽度的铜几何区间并集、连通性、焊盘映射、过孔集合与器件布局逐一比较（不依赖 ID）")),
+        }
+    else:
+        for k in ("placement_equal", "pad_nets_equal", "vias_equal", "outline_equal", "copper_geometry_union_equal"):
+            checks[k] = False
+        checks["outline_valid"] = bool(validate_outline(pre, plan["board"])["ok"] and validate_outline(post, plan["board"])["ok"])
+        res["details"]["lines"] = {"pre_count": None, "post_count": None, "pre_ids_absent_after_reopen": None,
+                                   "post_ids_new_after_reopen": None, "same_ids": None,
+                                   "same_ids_but_geometry_changed": None, "pre_geometry_multiset_equal_post": None,
+                                   "explanation": "采集不完整或几何无效：未进行线段/布局等值比较"}
     res["checks"] = checks
-    res["ok"] = all(checks.values())
+    res["ok"] = bool(all(checks.values()) and not errors)
     return res
 
 
@@ -801,28 +1207,56 @@ def compare_snapshots(pre, post, plan):
 def verify_sync(before, after, plan, meta=None):
     """核对 PCB importChanges 同步前后：11 器件、26 焊盘、6 网、25 接入引脚 + U1.5 空。"""
     meta = meta or {}
+    before = before if isinstance(before, dict) else {}
+    after = after if isinstance(after, dict) else {}
     errors, warnings = [], []
     pb, pa = before.get("project") or {}, after.get("project") or {}
     pcb_b, pcb_a = before.get("pcb") or {}, after.get("pcb") or {}
+
     def cnt(s, key):
         v = s.get(key)
         return len(v) if isinstance(v, list) else None
+
     counts_b = {k: cnt(before, k) for k in ("components", "pads", "lines", "vias", "polylines")}
     counts_a = {k: cnt(after, k) for k in ("components", "pads", "lines", "vias", "polylines")}
-    if pb.get("uuid") != pa.get("uuid"):
+    cap_b_ok, cap_b_errs = _capture_usable(before)
+    cap_a_ok, cap_a_errs = _capture_usable(after)
+    if not cap_b_ok:
+        errors.append("同步前快照采集不完整：%s" % cap_b_errs)
+    if not cap_a_ok:
+        errors.append("同步后快照采集不完整：%s" % cap_a_errs)
+    if not pb.get("uuid") or not pa.get("uuid"):
+        errors.append("同步前后工程 UUID 缺失")
+    elif pb.get("uuid") != pa.get("uuid"):
         errors.append("同步前后工程 UUID 不同")
-    if pcb_b.get("uuid") != pcb_a.get("uuid"):
+    if not pcb_b.get("uuid") or not pcb_a.get("uuid"):
+        errors.append("同步前后 PCB UUID 缺失")
+    elif pcb_b.get("uuid") != pcb_a.get("uuid"):
         errors.append("同步前后 PCB UUID 不同")
-    if counts_b["components"] != 0 or counts_b["pads"] != 0:
-        errors.append("同步前 PCB 非空（器件/焊盘不为 0）：%s" % counts_b)
-    if counts_a["components"] != 11:
-        errors.append("同步后器件数 %s != 11" % counts_a["components"])
-    if counts_a["pads"] != 26:
-        errors.append("同步后焊盘数 %s != 26" % counts_a["pads"])
-    if counts_a["lines"] or counts_a["vias"] or counts_a["polylines"]:
-        errors.append("同步后出现走线/过孔/板框（不应由 importChanges 生成）：%s" % counts_a)
+    # 目标唯一性（若快照带 pcbs 列表）
+    for label, snap in (("同步前", before), ("同步后", after)):
+        pcbs = snap.get("pcbs")
+        if isinstance(pcbs, list):
+            if len(pcbs) != 1:
+                errors.append("%s快照工程内 PCB 数量不唯一：%d" % (label, len(pcbs)))
+            elif (snap.get("pcb") or {}).get("uuid") != pcbs[0].get("uuid"):
+                errors.append("%s快照当前 PCB 与工程 PCB 列表不一致" % label)
+    # 同步前必须全空（器件/焊盘/走线/过孔/板框）
+    if counts_b and any(v is None for v in counts_b.values()):
+        errors.append("同步前字段缺失：%s" % counts_b)
+    elif counts_b and any(v != 0 for v in counts_b.values()):
+        errors.append("同步前 PCB 非空（应全为 0）：%s" % counts_b)
+    if counts_a and any(v is None for v in counts_a.values()):
+        errors.append("同步后字段缺失：%s" % counts_a)
+    else:
+        if counts_a["components"] != 11:
+            errors.append("同步后器件数 %s != 11" % counts_a["components"])
+        if counts_a["pads"] != 26:
+            errors.append("同步后焊盘数 %s != 26" % counts_a["pads"])
+        if counts_a["lines"] or counts_a["vias"] or counts_a["polylines"]:
+            errors.append("同步后出现走线/过孔/板框（不应由 importChanges 生成）：%s" % counts_a)
     # 位号 / 封装
-    comps = sorted(after.get("components") or [], key=lambda c: c.get("designator"))
+    comps = sorted([c for c in (after.get("components") or []) if isinstance(c, dict)], key=lambda c: str(c.get("designator")))
     exp_fp = plan.get("expected_footprints") or {}
     comp_rows = []
     seen = set()
@@ -838,7 +1272,11 @@ def verify_sync(before, after, plan, meta=None):
         if des not in seen:
             errors.append("同步后缺器件 %s" % des)
     # 焊盘映射
-    pmap, unmapped = pad_map(after)
+    try:
+        pmap, unmapped = pad_map(after)
+    except Exception as e:
+        pmap, unmapped = {}, ["<pad_map error: %s>" % e]
+        errors.append("同步后焊盘映射解析失败：%s" % e)
     if unmapped:
         errors.append("同步后存在未归属焊盘：%s" % unmapped)
     exp_keys = {"%s.%s" % (p["designator"], p["pin"]): p for p in plan["expected_pads"]}
@@ -896,6 +1334,7 @@ def verify_sync(before, after, plan, meta=None):
         "schema": SCHEMA_SYNC,
         "ok": not errors,
         "errors": errors, "warnings": warnings,
+        "capture": {"before": {"ok": cap_b_ok, "errors": cap_b_errs}, "after": {"ok": cap_a_ok, "errors": cap_a_errs}},
         "project": {"before": pb, "after": pa},
         "pcb": {"before": pcb_b, "after": pcb_a},
         "editor": meta.get("editor"),
