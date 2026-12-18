@@ -570,3 +570,18 @@ lceda-pro session close --session <id> --destroy        # 必须，否则泄漏�
 - **实测要点**：隔离验收工程 `VoltReach V0.4 TPS54302 验收默认自测`（`f4821ffd…`）：先原理图 acceptance PASS（ERC 0）→ PCB 同步 11 器件/26 焊盘 → 51 段铜（顶 33/底 18）+ 7 通孔 + 板框层 11 → 保存关闭重开后 DRC passed/0、飞线 0、6 条必做路径全通；保存前/重开 51 段同 ID 几何一致。
 - **实测坑**：同一会话 DRC/飞线缓存不刷新 → 必须保存→关闭自建会话→重开；预保存快照 `skipDrc=true` 明确记录未运行 DRC；`clean_zero_violations` 要求 executed/passed/0/0 四项同时成立。
 - **未完成/限制**：占位封装非真实选型；线宽/间距/过孔/板框/铜厚为草稿假设；无铺铜平面；未做电流、压降、热签核；不做 V0.5 分流/压降反查/K01；`background` 模式未单独实测（流程继承 V0.3.1 会话管理，仅 `acceptance` 与 `visible` 实测）。
+
+## 10. V0.4.1 补修记录（2026-12-18，追加；不改上文 V0.1–V0.4 记录）
+
+- **依据**：桌面 `28-V0.4独立验收与V0.4.1补修单.md`、`28-pcb-checks.py`；基线 `8e3c3fc`（V0.4，全部保留）。
+- **代码改动**：
+  - `verify/pcb_gen.py`：会话/模式写入前保护（10/11）、`--reset` 停用（12）、`target_precheck` 同步前只读门禁（13）、全部调用固定 `projectUuid+pcbUuid`、`--isolated-debug-target`、可见/预保存 summary 的 DRC 未检查口径。
+  - `verify/pcb_js/{apply_plan,sync_pcb,save_pcb,readback_pcb}.js`：去掉回退首板；拒绝 reset/删除旧板框/非空/多板/身份不符；写入前只读检查；返回并校验 projectUuid/pcbUuid。
+  - `verify/pcb_compare.py`：采集完整性、ratlinesError、DRC 分组一致性（verdict=inconsistent）、板框闭合/角点/四边/线宽、建图前几何合法性、比较前身份/几何/板框校验、verify_sync 同步前全空与采集完整性。
+  - `verify/pcb_verify.py`：打印与退出码/字段明确化（0/1/2）。
+- **测试**：新增 `tests/test_v041.py`（33 项）；`tests/test_v04.py` 仅收紧一条旧断言（预保存 `drc_clean` 由 True 改为 False，符合“未执行 DRC 不得显示已检查且干净”）；全套 `unittest discover` 219 项 OK，node 27，18/16/audit/11/23 与 28 全部退出 0（`28-pcb-checks.py` Review 0）。
+- **真实 EDA 实测（仅新建隔离工程）**：
+  - `VoltReach V0.4.1 补修验收 隔离工程`（uuid `e48731fc…`，PCB `6fc63453fed23962`）：原理图 acceptance PASS → PCB acceptance PASS（51 段/7 通孔/飞线 0/DRC passed 0/必做路径全通；保存前与重开 51 段同 ID）；同工程二次运行被 `target_precheck` 拒绝（退出 13，工程文件未变）；`--reset` 退出 12。
+  - `VoltReach V0.4.1 补修验收 可见调试 隔离工程`（uuid `e8febb1c…`，PCB `148bcbba7524eea1`）：`visible --isolated-debug-target` 正常写入并保存，报告 DRC 未检查（drc_required=false）、同会话飞线 7 条缓存 → 总体 FAIL（退出 7）；会话 `b6142825…` 为自建 owned，检查后由本程序关闭并登记 `closed_after_visible_capture`。
+  - 用户空白窗口 `5a8a3171…` 未触碰；未批量结束进程；未改动原 V0.4 工程/证据/外部脚本。
+- **交付**：桌面 `29-V0.4.1补修与自测报告.md`、`V0.4.1-证据/`；本地提交（不 push），不进入 V0.5，不处理 K01。

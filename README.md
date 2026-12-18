@@ -383,3 +383,26 @@ python verify/pcb_render.py --snapshot snapshot.json --out-dir DIR
 - **实测注意**：同一会话内新建走线后 DRC/飞线缓存不刷新（出现假 `No Connection` 与 0 长飞线），必须保存、关闭自建会话、重开再读；`drc_summary` 仅在 `executed=true & state=passed & totalCount=0 & failedItems=0` 时才记为 clean，未运行/不完整/失败绝不写作零违规。
 - **限制**：无源器件与封装是占位临时封装（C0603 / R0603 / SOT-23-6 / IND-SMD / HDR-TH_2P），不是已验证生产选型；板框、线宽、间距、过孔尺寸与铜厚为草稿假设；全板无铺铜/铜平面，未做载流、压降或热签核；仅 TPS54302 双负载受控拓扑；不含 V0.5 分流求解、压降反查或 K01。
 - **证据**：桌面 `27-V0.4开发与自测报告.md` 与 `V0.4-证据/`；离线回归 `tests/test_v04.py`（14 项，不启动 EDA），全套 `unittest discover` 186 项。
+
+---
+
+## V0.4.1 补修（2026-12-18，依据桌面 28 号补修单）
+
+针对独立验收脚本 `28-pcb-checks.py` 暴露的 10 项问题做定向补修，未改动判定标准以外的业务结论；未 push、不进入 V0.5、不处理 K01。
+
+- **A 写入前保护**（`verify/pcb_gen.py`、`verify/pcb_js/*.js`）
+  - `acceptance`/`background` 在首次可能写入前（读板之后、同步之前）要求会话为**本轮新建且归属工具**；历史 owned/外部会话**不写、不关**。拒绝退出码 `10`。
+  - `visible` 写入必须显式 `--isolated-debug-target` 且会话必须是本程序持有（owned）的隔离调试会话；禁止自动接管用户/外部工程。未给参数退出码 `11`，非 owned 退出码 `10`。
+  - **`--reset` 已停用**：传入即在创建 EDA 会话前拒绝，退出码 `12`；`apply_plan.js`/`sync_pcb.js` 不再包含任何删除旧板框/旧铜的路径。
+  - 同步前只读门禁 `target_precheck`：采集 `ok=true`、五类列表完整、工程 UUID 与会话一致、工程内 PCB 唯一（`pcbs==1`）、当前 PCB 与列表/所属工程一致、器件/焊盘/走线/过孔/板框全为 0；否则退出码 `13` 零写入停止。
+  - 同步/布局/保存/回读全部固定 `projectUuid` + `pcbUuid`，JS 端 `pcbUuid` 缺失或不匹配直接拒绝，不再 `|| pcbs[0]` 回退首板；`apply_plan.js` 写入前再加一层只读检查（已有走线/过孔/层 11 板框/器件数不符 → 零修改拒绝）。
+- **B 七类离线误通过**（`verify/pcb_compare.py`、`verify/pcb_verify.py`）
+  - 采集 `ok=false` 或 `errors` 非空、缺列表/身份 → `checks.capture_ok=false`，整体 FAIL；
+  - `ratlinesError` 非空即使数组为空 → `ratlines_zero=false`，不宣称零飞线；
+  - DRC 分组计数与 totalCount/failedItems 矛盾（如单组 1 而总数 0）→ `drc.verdict="inconsistent"`、`groups_consistent=false`、不 clean；
+  - 板框校验 `closed`（显式闭合边）+ 四角点 + 四条边集合 + 线宽，缺闭合边即使包围盒不变也拒绝；
+  - 过孔 `hole >= diameter`（含 30>24）在建图前拦截；线段宽度非正/非有限/类型无效同样拦截（`checks.geometry_valid=false`，`copper.connectivity_checked=false`，不建图）；
+  - `compare_snapshots` 前置核对采集可用性、工程/PCB UUID 一致、几何与板框合法；PCB UUID 改变直接拒绝。
+  - **可见调试 vs 正式验收**：`drc_required=false` 时 `checks.drc_clean=false`、`checks.drc_executed=false`，summary 写“DRC: 未检查”，`overall.drc_claimed_clean=false`；未执行 DRC 绝不显示已检查且干净。
+- **实测（新建隔离工程 `VoltReach V0.4.1 补修验收 隔离工程`，uuid `e48731fc…`）**：V0.3.1 原理图 acceptance PASS（ERC 0）→ PCB acceptance：target_precheck 0/0/0/0/0 → 11 器件/26 焊盘 → 51 段/7 过孔 → 重开 DRC passed/0、飞线 0、路径与 V0.4 一致（725.6/700/510；1474.8/820/170）→ 总体 PASS；同一工程二次运行被 `target_precheck` 拒绝（退出 13，工程文件哈希未变）；`--reset` 退出 12。另新建隔离工程 `…可见调试 隔离工程` 实测 `visible --isolated-debug-target`：报告 `drc_required=false`、DRC 未检查、同会话飞线缓存 7 条 → 总体 FAIL（退出 7），诚实反映未重开刷新。
+- **验证**：`28-pcb-checks.py` → `Review: 0` 退出 0；`tests/test_v041.py` 新增 33 项；全套 `unittest discover` **219 项** OK；node 27/27；18/16/audit/11/23 全部退出 0。证据见桌面 `29-V0.4.1补修与自测报告.md` 与 `V0.4.1-证据/`。

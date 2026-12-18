@@ -521,3 +521,17 @@ python verify/pcb_render.py --snapshot snapshot.json --out-dir DIR [--report ver
 - 器件封装均为同步得到的占位临时封装，**不是已验证选型**；板框 3000×1500 mil、线宽 30/12/20 mil、间距 4/6 mil、过孔 12/24 mil、铜厚 ~1 oz 为草稿假设。
 - 无铺铜/地平面；不走 V0.5 分流求解、压降反查、K01；不覆盖 DRC 之外的生产规则（热、载流、EMC 等）。
 - 同一可见会话内 DRC/飞线缓存不刷新，验证前必须保存→关闭自建会话→重开；`acceptance`/`background` 仅在本轮自建会话上执行关闭，禁止清理 `lceda-pro.exe` 整批进程，禁止操作用户原有工程。
+
+---
+
+## 十一、V0.4.1 写入前保护与离线判定补修（2026-12-18）
+
+依据 28 号补修单，V0.4 的 PCB 入口与校验器新增以下硬约束（不改变 V0.4 正常路径结论）：
+
+- **模式与归属**：`acceptance`/`background` 仅允许本轮新建且 owned 的会话；历史/外部会话不写不关。`visible` 必须显式 `--isolated-debug-target` 且会话 owned（隔离调试目标），否则拒绝。拒绝退出码：`10` 会话归属、`11` visible 未声明隔离目标、`12` 使用已停用的 `--reset`、`13` 同步前目标门禁不通过。
+- **同步前只读门禁** `target_precheck.json`：采集完整 + 工程 UUID 匹配 + 工程内 PCB 唯一 + PCB 所属工程匹配 + 器件/焊盘/线/孔/板框全 0；任一不满足零写入停止（不调用 importChanges/布局/保存/关闭外部会话）。
+- **固定目标**：同步/布局/保存/回读均需 `projectUuid` + `pcbUuid` 精确匹配，不回退首板；`--reset` 永久停用，`apply_plan.js` 不再删除任何既有对象。
+- **校验器新增字段**：`capture.ok/errors`、`geometry.ok/errors`、`board_outline.closed/corners_ok/edges_ok/width_ok`、`drc.groups_consistent/consistency_errors/verdict='inconsistent'`、`checks.capture_ok/geometry_valid/drc_executed`、`overall.drc_required/drc_checked/drc_claimed_clean`。
+- **调试口径**：`drc_required=false` 时 `checks.drc_clean=false`、`checks.drc_executed=false`，摘要写“DRC: 未检查（调试/预保存口径…）”，绝不显示已检查且干净；`visible` 模式同会话飞线/DRC 缓存可能未刷新，报告按实际只读值如实给出（可能 FAIL），正式判定请用 `acceptance`。
+- **离线复核**：`python verify/pcb_verify.py --snapshot … [--presave …] --out-dir …`；失败/证据不足退出 1、输入不可读 2，错误含明确字段与原因。
+- **测试**：`tests/test_v041.py` 33 项离线（七类反例 + 门禁/多板/错目标/已有板框/已有铜/--reset 拒绝 + 模拟计数 + 正常新板 mock 全流程）；`28-pcb-checks.py` 应为 `Review: 0` 退出 0。
