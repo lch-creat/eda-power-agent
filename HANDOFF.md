@@ -585,3 +585,16 @@ lceda-pro session close --session <id> --destroy        # 必须，否则泄漏�
   - `VoltReach V0.4.1 补修验收 可见调试 隔离工程`（uuid `e8febb1c…`，PCB `148bcbba7524eea1`）：`visible --isolated-debug-target` 正常写入并保存，报告 DRC 未检查（drc_required=false）、同会话飞线 7 条缓存 → 总体 FAIL（退出 7）；会话 `b6142825…` 为自建 owned，检查后由本程序关闭并登记 `closed_after_visible_capture`。
   - 用户空白窗口 `5a8a3171…` 未触碰；未批量结束进程；未改动原 V0.4 工程/证据/外部脚本。
 - **交付**：桌面 `29-V0.4.1补修与自测报告.md`、`V0.4.1-证据/`；本地提交（不 push），不进入 V0.5，不处理 K01。
+
+## 11. V0.4.2 补修记录（2026-12-18，追加；不改上文记录）
+
+- **依据**：桌面 `30-V0.4.1复核与V0.4.2补修单.md`、`30-sync-checks.js`、`30-evidence-checks.py`；基线 `2e1e1c6`（V0.4.1）。
+- **代码改动**：
+  - `verify/pcb_js/sync_pcb.js`：严格列表（去 `norm` 兜底）、import 非 true/抛错立即结构化失败不保存、等待超时、save 非真失败、保存后回读失败、`import_attempted/write_attempted/save_attempted/saved/partial_write_possible/rollback_performed/stage`。
+  - `verify/pcb_js/readback_pcb.js`：严格列表（null 即错误）；飞线 `items`/`hasMore`/`nextCursor`/30 页完整性校验。
+  - `verify/pcb_js/apply_plan.js`、`save_pcb.js`：列表严格化，读取失败零修改拒绝。
+  - `verify/pcb_gen.py`：同步/保存失败即停并记 `step_failure`/`refusal`，不再继续布局/保存/重开。
+  - `verify/pcb_compare.py`：`validate_empty_target` 严格 `docReady===true`、`errors=[]` 存在；`drc_summary` 严格布尔 `executed`、`violations` 明细与总数矛盾、`error`→`execution_error`；`verify_snapshot`/`compare_snapshots` 采集字段同步严格。
+- **测试**：新增 `tests/test_v042.py`（13 项）、`tests/test_v042_js.js`（25 项模拟计数与失败路径）；`tests/test_v04.py` 仅给合成快照补上真实采集字段 `errors=[]`、`docReady=true`；全套 unittest 232 项、node 27 + 25、28/30 两脚本、外部 5 脚本全部通过。
+- **真实 EDA 冒烟（新建隔离工程 `VoltReach V0.4.2 补修验收 隔离工程`，uuid `6132c413…`，PCB `d0b542c9d9c433e0`）**：原理图 acceptance PASS → PCB acceptance PASS（0/0/0/0/0 门禁 → 11 器件/26 焊盘 → 51 段/7 孔 → 重开 DRC passed/0、飞线 0；写会话 `87ef2862…`、重开会话 `8a98a74f…` 均本轮新建并关闭）。
+- **交付**：桌面 `31-V0.4.2补修与自测报告.md`、`V0.4.2-证据/`；不 push，不处理 K01，暂不进入 V0.5。

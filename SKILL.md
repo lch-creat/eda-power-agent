@@ -535,3 +535,15 @@ python verify/pcb_render.py --snapshot snapshot.json --out-dir DIR [--report ver
 - **调试口径**：`drc_required=false` 时 `checks.drc_clean=false`、`checks.drc_executed=false`，摘要写“DRC: 未检查（调试/预保存口径…）”，绝不显示已检查且干净；`visible` 模式同会话飞线/DRC 缓存可能未刷新，报告按实际只读值如实给出（可能 FAIL），正式判定请用 `acceptance`。
 - **离线复核**：`python verify/pcb_verify.py --snapshot … [--presave …] --out-dir …`；失败/证据不足退出 1、输入不可读 2，错误含明确字段与原因。
 - **测试**：`tests/test_v041.py` 33 项离线（七类反例 + 门禁/多板/错目标/已有板框/已有铜/--reset 拒绝 + 模拟计数 + 正常新板 mock 全流程）；`28-pcb-checks.py` 应为 `Review: 0` 退出 0。
+
+---
+
+## 十二、V0.4.2 同步/保存失败与证据判定补修（2026-12-18）
+
+- **列表严格化**：`pcb_js` 中 `getAll`/飞线返回只接受真实数组或 `{value:数组}`；`null`/缺字段不再被 `norm` 吞成空数组。
+- **同步阶段失败结构**（`sync_pcb.js`）：`importChanges` 非 `true`/抛错 → `ok=false, stage=import, imported=false/null, import_attempted=true, write_attempted=true, save_attempted=false, saved=false, partial_write_possible=true, rollback_performed=false`，不保存；等待就绪超时 `stage=wait_timeout` 不保存；`save()` 非真 → `stage=save`；保存后回读失败 → `stage=post_read`。成功才 `ok=true, stage=done, imported=true, saved=true`。工具不承诺自动回滚。
+- **飞线分页**（`readback_pcb.js`）：缺 `items`、`hasMore` 非布尔、`hasMore=true` 无 `nextCursor`、超过 30 页 → `ratlines=null` + `ratlinesError`，不当作 0 条。
+- **Python 主流程**：`sync_project` / `save_pcb` 失败带结构化信息；同步失败不进入布局/保存；保存失败不进入重开/复验（退出 6/8，`step_failure`/`refusal` 记录阶段）。
+- **空目标门禁**（`validate_empty_target`）：`ok===True`、`errors` 字段存在且为 `[]`、`docReady===True`；缺字段/非布尔/非空均拒绝。快照校验与比较同样要求 `docReady===True` 与 `errors` 数组。
+- **DRC 判定**：`executed` 仅布尔 `true`；`error` 非空 → `verdict="execution_error"`；`violations` 非空明细且 `totalCount=0` → `verdict="inconsistent"`；新增 `execution_error`、`violation_details_count`、`consistency_errors`；`clean` 需全部证据一致。
+- **验收脚本**：`node 30-sync-checks.js` 与 `python 30-evidence-checks.py` 均应 `Review: 0` 退出 0；`tests/test_v042_js.js`（模拟计数 25 项）与 `tests/test_v042.py`（13 项）补充回归。

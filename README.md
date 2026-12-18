@@ -406,3 +406,21 @@ python verify/pcb_render.py --snapshot snapshot.json --out-dir DIR
   - **可见调试 vs 正式验收**：`drc_required=false` 时 `checks.drc_clean=false`、`checks.drc_executed=false`，summary 写“DRC: 未检查”，`overall.drc_claimed_clean=false`；未执行 DRC 绝不显示已检查且干净。
 - **实测（新建隔离工程 `VoltReach V0.4.1 补修验收 隔离工程`，uuid `e48731fc…`）**：V0.3.1 原理图 acceptance PASS（ERC 0）→ PCB acceptance：target_precheck 0/0/0/0/0 → 11 器件/26 焊盘 → 51 段/7 过孔 → 重开 DRC passed/0、飞线 0、路径与 V0.4 一致（725.6/700/510；1474.8/820/170）→ 总体 PASS；同一工程二次运行被 `target_precheck` 拒绝（退出 13，工程文件哈希未变）；`--reset` 退出 12。另新建隔离工程 `…可见调试 隔离工程` 实测 `visible --isolated-debug-target`：报告 `drc_required=false`、DRC 未检查、同会话飞线缓存 7 条 → 总体 FAIL（退出 7），诚实反映未重开刷新。
 - **验证**：`28-pcb-checks.py` → `Review: 0` 退出 0；`tests/test_v041.py` 新增 33 项；全套 `unittest discover` **219 项** OK；node 27/27；18/16/audit/11/23 全部退出 0。证据见桌面 `29-V0.4.1补修与自测报告.md` 与 `V0.4.1-证据/`。
+
+---
+
+## V0.4.2 补修（2026-12-18，依据桌面 30 号补修单）
+
+仅修同步/保存失败处理与缺失/矛盾证据判定，不重画样板、不扩展功能。
+
+- **A 同步/保存出错即停**（`verify/pcb_js/sync_pcb.js`、`apply_plan.js`、`save_pcb.js`、`readback_pcb.js`、`verify/pcb_gen.py`）
+  - 所有 `getAll` 列表只接受真实数组或 `{value:数组}`；`null`/缺字段/类型无效记为读取失败并拒绝（不再 `norm` 转空数组）。`sync_pcb.js` 已移除 `norm`。
+  - `importChanges` 非 `true` 或抛错 → 立即返回结构化失败（`stage=import/import_attempted=true/write_attempted=true/save_attempted=false/saved=false/partial_write_possible=true/rollback_performed=false`），**不保存**；等待就绪超时 `stage=wait_timeout` 同样不保存；`save()` 非真 → `stage=save` 失败；保存后回读失败 → `stage=post_read` 失败。成功才 `ok=true, stage=done`。
+  - `readback_pcb.js`：飞线必须 `items` 为数组、`hasMore` 为布尔；`hasMore=true` 必须有 `nextCursor`；超过 30 页仍未结束或任一页异常 → `ratlines=null`、`ratlinesError` 非空，不得当作 0 条。
+  - `apply_plan.js`/`save_pcb.js` 同类列表严格化，读取失败零修改拒绝。
+  - `pcb_gen.py`：`sync_project`/`save_pcb` 失败信息含结构化字段；主流程同步或保存失败即停（不再布局/保存/重开），退出 6/8 并记录 `step_failure`/`refusal`。
+- **B 缺失或矛盾证据**（`verify/pcb_compare.py`）
+  - `validate_empty_target`：`ok` 必须布尔 `true`、`errors` 必须存在且为 `[]`、`docReady` 必须布尔 `true`；缺字段即拒绝。
+  - `drc_summary`：`executed` 只接受布尔 `true`（字符串 `"false"` 判未执行并记原因）；`violations` 非空明细但 `totalCount=0` 判 `inconsistent`；`error` 非空判 `execution_error`；分别保留 `execution_error`、`violation_details_count`、`consistency_errors`，真实违规/未知(`unknown_count`)/执行失败/未执行/跳过语义分开，均不得 clean。
+  - `verify_snapshot` 与 `compare_snapshots` 的快照可用性同样要求 `docReady===true` 与 `errors` 数组。
+- **验证**：`node 30-sync-checks.js` 基线 Review 4 → **Review 0**；`python 30-evidence-checks.py` 基线 Review 5 → **Review 0**；新增 `tests/test_v042.py`（13 项）与 `tests/test_v042_js.js`（25 项模拟）；全套 `unittest discover` 232 项 OK；`28-pcb-checks.py` 仍 `Review: 0`；新建隔离工程 `VoltReach V0.4.2 补修验收 隔离工程` acceptance 冒烟 **PASS**（11 器件/26 焊盘、51 段/7 孔、重开 DRC passed/0、飞线 0）。证据见桌面 `31-V0.4.2补修与自测报告.md` 与 `V0.4.2-证据/`。
