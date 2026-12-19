@@ -1,0 +1,54 @@
+{
+  "sources": [
+    {
+      "id": "SRC",
+      "positive": "L1.2",
+      "negative": "J1.2"
+    }
+  ],
+  "loads": [
+    {
+      "id": "A",
+      "positive": "J2.1",
+      "negative": "J2.2"
+    },
+    {
+      "id": "B",
+      "positive": "J3.1",
+      "negative": "J3.2"
+    }
+  ],
+  "feedback": {
+    "method": "local_pad",
+    "note": "V0.4.2 归档 TPS54302 样机：FB 为 VOUT 经 R1/R2 本地分压（local_pad）；本轮只复用归档几何做兼容性复测，不把该样机解释为双负载恒流源"
+  },
+  "conditions": [
+    {
+      "name": "仅A",
+      "currents_A": {
+        "A": 0.5,
+        "B": 0.0
+      }
+    },
+    {
+      "name": "仅B",
+      "currents_A": {
+        "A": 0.0,
+        "B": 1.5
+      }
+    },
+    {
+      "name": "双开",
+      "currents_A": {
+        "A": 0.5,
+        "B": 1.5
+      }
+    }
+  ],
+  "parameters": {
+    "source": "V0.4.2 兼容性复测：沿用 33 号案例 B 演示假设（20°C、铜厚 35µm、电阻率 1.75e-8 Ω·m），仅平面铜，非该样机实测",
+    "temperature_C": 20,
+    "copper_thickness_um": 35,
+    "resistivity_ohm_m": 1.75e-08
+  }
+}
