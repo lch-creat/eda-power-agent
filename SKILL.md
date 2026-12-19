@@ -9,7 +9,8 @@ description: >-
   "检查这块电源板", "载流够不够", "线宽够不够", "走线会发热吗",
   "这板子能过 1A 吗", "IPC-2221", "电源走线核算", "PCB 体检",
   "网络有没有断", "死铜", "悬空走线", "trace width", "ampacity", "power integrity",
-  "TPS54302 原理图", "自动生成原理图", "EDA 原理图".
+  "TPS54302 原理图", "自动生成原理图", "EDA 原理图",
+  "负载端电压", "电压余量", "最大负载电流", "电流反求", "电流上限反查", "源端稳压窗口", "负载电压范围".
 ---
 
 # EDA Power Agent —— 把抽象的网络变成实体
@@ -611,3 +612,88 @@ python -B verify/v05_case_matrix.py --snapshot tests/fixtures/v05_case_b_snapsho
 - **接触判定不靠容差**：圆焊盘（`ELLIPSE/OVAL/ROUND` 且 `w==h`）按真实半径 `max(0, dist(center,seg)-r) <= width/2`；轴向 `RECT` 用精确外接矩形；过孔按 `r + width/2`（`r=0` 时只认中心点）；非圆椭圆/非 90° 倍旋转焊盘退化为外接矩形并在该侧记 `pad_shape_contact_unverified` → `partial`（单列未定，不宣称 `ok`）。
 - **独立联调**：33B 合成 111 用例对照 `Review: 0`；33B `centerline.py` 参考引擎直接跑真实案例 B 快照，三工况环路压降/已知损耗与主程序一致（≤7.1e-15 mV）。
 - **测试**：`tests/test_v05.py` 46 项（含 `TopoPatch33BTests` 4 项）；全套 278 项 OK。
+
+---
+
+## 十四、V0.6 负载端电压与单变量电流反求（复用 36A voltage.py）
+
+### 何时用
+
+用户问“某工况下 A/B 两端到底还有多少伏？余量多少？哪个先超限？保持 A 不变，B 最多能加到多少/必须减多少？改哪段共用铜影响谁？”且已有通过 V0.5 的真实回读快照 + 端点配置时使用。
+
+### 自然语言演示（离线、只读）
+
+> “用案例 B 的真实快照算一下：源端 4.950 V、A/B 允许 4.85–5.15 V，A 单开、B 单开、双开时 A/B 端电压各多少？保持 A=0.5 A，B 现在 1.5 A，最多能到多少？不够的话至少减多少？”
+
+对应命令（在 `eda-power-agent` 目录；不操作 EDA、不写工程）：
+
+```bash
+python -B verify/power_tree_cli.py \
+  --snapshot tests/fixtures/v05_case_b_snapshot.json \
+  --config tests/fixtures/v05_case_b_config.json \
+  --load-spec tests/fixtures/v06_case_b_load_spec.json \
+  --project-dir "C:/嘉立创/工程路径/VoltReach V0.5 案例B 最终验收工程" --text
+# 退出码 1（COMPUTED 但工程 FAIL）；stdout 先 V0.5 摘要，再 [V0.6 负载电压与电流反求] 段与新手摘要
+```
+
+返回要点：仅A A=4.9075 V PASS（正线压降 20 mV、回流地抬升 22.5 mV），B 关断；仅B B=4.8420 V 低于下限 8 mV FAIL；双开 A=4.8775 V PASS（B 经共用铜使 A 多掉 30 mV）、B=4.8320 V 低于下限 18 mV FAIL（A 经共用铜使 B 多掉 10 mV）；保持 A=0.5 A：仅A 时 B 上限 1.25 A（A 限制 2.875 A、B 自身 1.25 A，B 先触限）；双开当前 1.5 A 超上限，**至少减 0.25 A** 才回到 4.850 V 边界（此时余量 0）；仅电压约束的条件上限，**不是安全载流值**。
+
+### 命令、退出码与产物
+
+```bash
+python -B verify/power_tree_cli.py --snapshot SNAP.json --config CFG.json \
+  --load-spec SPEC.json --out-dir DIR [--project-dir 工程目录] [--text]
+```
+
+- 带 `--load-spec`：退出码 `0`=工程 PASS、`1`=COMPUTED 但有超限 FAIL、`2`=INPUT_ERROR/UNDETERMINED（请求未完整评估）。`COMPUTED` 只表示求解完成，**工程结论看 `verdict.engineering`**。
+- 新增产物：`voltage_report.json`、`voltage_summary.txt`、`voltage_load_table.csv`、`voltage_inverse_table.csv`、`voltage_constraints.csv`、`voltage_shared_segments.csv`（`result.json` 增 `voltage_assessment` 字段）。
+- 不带 `--load-spec`：保持 V0.5 行为与退出码 0/2/3/4/5/6/7。
+
+### SPEC 输入（`--load-spec`）
+
+```json
+{
+  "feedback": "none",                          // none | local_pad；remote_sense → UNDETERMINED
+  "source_v": [4.95, 4.95],                    // 源正负参考点间稳压窗口 [低, 高]（V），非负载端
+  "limits_v": {"A": [4.85, 5.15], "B": [4.85, 5.15]},  // 各负载自身端子允许范围（V），须覆盖全部负载
+  "vary": "B",                                 // 反求目标（固定其他负载电流）
+  "source_max_a": 2.0,                         // 可选：已知源总电流上限（A），仅纳入交集并核对当前违规
+  "edge_max_a": {"NE0001": 1.2},               // 可选：已知分段电流上限（键为 V0.5 径向模型边 ID，如 PE0001/NE0001）
+  "provenance": {                              // 必填：记录来源，缺项/不一致 → INPUT_ERROR
+    "source_v": "explicit_assumption 或 v0.2 说明（字符串或非空对象）",
+    "feedback_location": "none",               // 必须与 feedback 一致
+    "conditions": "适用条件（恒流/温度/工况等）",
+    "temperature_C": 20,
+    "resistance_scope": "电阻覆盖范围（例如仅平面铜；未计孔壁/焊盘扩散/接触/导线）"
+  }
+}
+```
+
+- 源窗口施加在源参考点之间；已经扣过的损耗不重复扣除（每条边沿正/回路径各计一次）。
+- `limits_v` 键集合必须等于模型负载集合；`vary` 必须是已知负载；数值须有限（布尔/字符串/负数非法）；`edge_max_a` 未知边 ID 报错并列出。
+- `remote_sense` 或 V0.5 配置 `feedback.method` 非 `none/local_pad` → UNDETERMINED（停止完整反求）；两侧反馈方式不一致 → INPUT_ERROR。
+
+### API（Python）
+
+- `verify/volt_assess.py`
+  - `assess_v06(result, spec, spec_path=None, spec_sha256=None)`：要求 `result` 为 V0.5 同一次分析结果（含 `meta.config_sha256` 与 `input.snapshot_sha256`），执行门禁后返回评估字典（`status` ∈ COMPUTED/UNDETERMINED/INPUT_ERROR、`verdict`、`cases`、`engineering_summary`、`binding`、`spec`、`local_evidence`、`notes`、`newbie_summary`）。
+  - `assess_model(model, spec)`：解析/合成径向模型直接用（白皮书样例、共用电阻为零等）。
+  - `summarize_v06(a)` 文本摘要；`voltage_tables(a)` CSV 行。
+- `verify/v06_whitepaper.py [--out-dir DIR]`：白皮书 §5 五组解析工况 + 反查基准（合成网络、独立手算期望），`WHITEPAPER 5/5 PASS`。
+- `verify/vendor/voltage36a/voltage.py`：36A 原字节（`evaluate(report, model, spec)`），不修改；`radial_dc` 沿用 `verify/vendor/radial_dc/`。运行其自带测试：`PYTHONPATH=verify/vendor/radial_dc python -B verify/vendor/voltage36a/test_voltage.py`（8 项，含 100 组随机边界）。
+
+### 结果解释
+
+- 每工况每负载：`status`（PASS/FAIL/OFF）、`terminal_window_v`（源窗口两端对应端电压）、`positive_drop_v`（正线压降）、`return_rise_v`（回流地抬升）、`drop_v`、`margin_low_v`（最低端电压减下限）、`margin_high_v`（上限减最高端电压）、`drop_by_load_v` / `other_loads_effect_v`（哪一路负载经哪些共用铜贡献多少压降）、`shared_segments`（共用边清单）。余量为负即超限；接近 0 时仅有模型精度含义。
+- 每工况反求 `on_interval`：`status` = `CONDITIONAL`（有有限上限）/ `NO_FINITE_BOUND`（无有限上限，不代表无限/安全）/ `NO_FEASIBLE_ON`（无可行正电流，如固定支路已违规或上限过低）；`min_a`/`max_a`、`binding`（先触上限的约束标签）、`lower_binding`（形成最低电流的下限标签，如源窗口上限过高触发 `B:max_v`）、`constraints`（全部解码）、`delta_to_max_a`、`delta_to_min_a`、`increase_available_a`、`reduce_required_a`、`need_increase_to_min_a`。`min_a=0` 仅表示正电流可趋近 0，不表示“减到 0 总能解决”。
+- `current_limits`：给出 `source_max_a`/`edge_max_a` 时逐工况核对当前电流；违规（超出 +1e-12 容差）计入 `verdict.current_limit_violations` 并使该工况/工程 FAIL。仅有电压约束时 `bound_basis=voltage_only_conditional`，报告/摘要明确“条件上限（仅电压约束；不是安全载流值）”；给上限时为 `voltage_plus_known_current_limits`，已知上限仍是外部输入、非热/载流签核。
+- 证据不足（主分析 partial/open/unsupported/conflict/unknown、径向核对失败、模型不完整、缺 `parameters.source`/快照绑定、远端采样、报告与模型不一致）→ `UNDETERMINED` 退出 2，`cases` 为空，`local_evidence` 保留 V0.5 可核实的分支聚合/环路压降与原因；禁止用 `radial_report=OK` 覆盖主分析问题。
+- 输入不合法（spec 字段/范围/负载集合/边 ID/来源 provenance 缺失等）→ `INPUT_ERROR` 退出 2，`errors` 指明字段。
+
+### 离线复测
+
+```bash
+python -B verify/v06_whitepaper.py --out-dir .tmp/v06/whitepaper
+python -B -m unittest tests.test_v06
+python -B -m unittest discover -s tests       # 全套 306 项
+```
