@@ -1,0 +1,13 @@
+{
+  "reserve_mv": 5,
+  "widths_mil": [
+    30,
+    35,
+    40,
+    45,
+    50
+  ],
+  "max_width_mil": 50,
+  "max_edits": 2,
+  "protected_ids": []
+}

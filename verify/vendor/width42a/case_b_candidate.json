@@ -1,0 +1,98 @@
+{
+  "snapshot_sha256": "f78a86b63dcef02285504e3aebb9db7dcc3302b68492ad3008ac82e06eb158dd",
+  "project": "ff87f8e7ad17cde4af3d0c386706d4ab8ec21eed338a802476cc3a03c4535b82",
+  "pcb": "b39c5fa9eb444517",
+  "before": [
+    {
+      "case": "仅A",
+      "load": "A",
+      "low_v": 4.9075,
+      "high_v": 4.9075,
+      "margin_mv": 57.50000000000011
+    },
+    {
+      "case": "仅B",
+      "load": "B",
+      "low_v": 4.8420000000000005,
+      "high_v": 4.8420000000000005,
+      "margin_mv": -7.999999999999119
+    },
+    {
+      "case": "双开",
+      "load": "A",
+      "low_v": 4.8775,
+      "high_v": 4.8775,
+      "margin_mv": 27.500000000000746
+    },
+    {
+      "case": "双开",
+      "load": "B",
+      "low_v": 4.832,
+      "high_v": 4.832,
+      "margin_mv": -17.999999999999794
+    }
+  ],
+  "required_margin_mv": 5,
+  "geometry_checked": false,
+  "write_authorized": false,
+  "status": "PREVIEW_ONLY",
+  "tested": 994,
+  "options": [
+    {
+      "edits": [
+        {
+          "id": "98fadfac86941945",
+          "edge_ids": [
+            "NE0005"
+          ],
+          "net": "GND",
+          "layer": 2,
+          "was_mil": 25,
+          "target_mil": 50
+        },
+        {
+          "id": "e4c7fd2d298189f4",
+          "edge_ids": [
+            "PE0005"
+          ],
+          "net": "VIN",
+          "layer": 1,
+          "was_mil": 25,
+          "target_mil": 50
+        }
+      ],
+      "added_strip_mil2": 40000.0,
+      "worst_margin_mv": 6.000000000000227,
+      "after": [
+        {
+          "case": "仅A",
+          "load": "A",
+          "low_v": 4.9075,
+          "high_v": 4.9075,
+          "margin_mv": 57.50000000000011
+        },
+        {
+          "case": "仅B",
+          "load": "B",
+          "low_v": 4.8660000000000005,
+          "high_v": 4.8660000000000005,
+          "margin_mv": 16.000000000000902
+        },
+        {
+          "case": "双开",
+          "load": "A",
+          "low_v": 4.8775,
+          "high_v": 4.8775,
+          "margin_mv": 27.500000000000746
+        },
+        {
+          "case": "双开",
+          "load": "B",
+          "low_v": 4.856,
+          "high_v": 4.856,
+          "margin_mv": 6.000000000000227
+        }
+      ]
+    }
+  ]
+}
