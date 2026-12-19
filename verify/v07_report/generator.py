@@ -132,8 +132,12 @@ def _snapshot_payload(snap):
 
 
 def build_payload(result, snapshot, snapshot_sha256=None, config_sha256=None, spec_sha256=None,
-                  generated_at=None):
-    """由同一次 CLI 分析结果 + 原始快照构造脱敏、可校验的报告负载（纯函数，不写文件）。"""
+                  generated_at=None, widen=None):
+    """由同一次 CLI 分析结果 + 原始快照构造脱敏、可校验的报告负载（纯函数，不写文件）。
+
+    V0.8 扩展：widen 为可选改板对比负载（V0.8 隔离副本前后差异）；给出时作为独立键 "widen" 写入，
+    不影响 V0.7 字段/校验逻辑；未给出时负载与 V0.7 完全一致。
+    """
     if not isinstance(result, dict) or not isinstance(snapshot, dict):
         raise ValueError("result/snapshot 必须是对象")
     inp = result.get("input") or {}
@@ -203,6 +207,10 @@ def build_payload(result, snapshot, snapshot_sha256=None, config_sha256=None, sp
         "snapshot": _snapshot_payload(snapshot),
         "result": rp_out,
     }
+    if widen is not None:
+        if not isinstance(widen, dict):
+            raise ValueError("widen 必须是对象")
+        payload["widen"] = copy.deepcopy(widen)
     payload = _strip_paths(payload)
     return payload
 
@@ -217,8 +225,8 @@ def encode_payload(payload):
 
 
 def build_html(result, snapshot, snapshot_sha256=None, config_sha256=None, spec_sha256=None,
-               generated_at=None, template=None):
-    payload = build_payload(result, snapshot, snapshot_sha256, config_sha256, spec_sha256, generated_at)
+               generated_at=None, template=None, widen=None):
+    payload = build_payload(result, snapshot, snapshot_sha256, config_sha256, spec_sha256, generated_at, widen=widen)
     text, b64, digest = encode_payload(payload)
     if template is None:
         with open(TEMPLATE_PATH, "r", encoding="utf-8") as f:
@@ -237,8 +245,8 @@ def build_html(result, snapshot, snapshot_sha256=None, config_sha256=None, spec_
 
 
 def write_report(path, result, snapshot, snapshot_sha256=None, config_sha256=None, spec_sha256=None,
-                 generated_at=None):
-    html = build_html(result, snapshot, snapshot_sha256, config_sha256, spec_sha256, generated_at)
+                 generated_at=None, widen=None):
+    html = build_html(result, snapshot, snapshot_sha256, config_sha256, spec_sha256, generated_at, widen=widen)
     parent = os.path.dirname(os.path.abspath(path))
     if parent and not os.path.isdir(parent):
         os.makedirs(parent, exist_ok=True)
