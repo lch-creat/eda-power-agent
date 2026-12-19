@@ -5,7 +5,12 @@
 用法
 ----
   python -B verify/power_tree_cli.py --snapshot SNAP.json --config CFG.json \
-      [--out-dir DIR] [--project-dir 隔离工程目录] [--text]
+      [--load-spec SPEC.json] [--out-dir DIR] [--project-dir 隔离工程目录] [--text]
+
+  --load-spec 给出 V0.6 负载电压与电流反求规格（source_v / limits_v / vary / feedback / provenance 及可选
+  source_max_a / edge_max_a）：在 V0.5 结果上叠加 V0.6 评估；此时进程退出码按 V0.6 工程汇总：
+  0=全部开启负载合格(PASS)、1=完成计算但有超限(FAIL)、2=输入错误或未能判定(INPUT_ERROR/UNDETERMINED)；
+  COMPUTED 求解状态不等于工程合格，stdout 同时打印 V0.5 与 V0.6 两段摘要。
 
 说明
 ----
@@ -13,12 +18,14 @@
   * 若给出 --project-dir，会在分析前后各取一次目录清单（相对路径/大小/SHA256），证明只读未写工程；
   * 几何/网络抽取由 power_tree.py 完成；数值求解交给 33A radial_dc.py（verify/vendor/radial_dc），
     并与 power_tree 自带算术逐边/逐负载/逐工况交叉核对；不一致时状态降为 unknown（退出码 6）；
-  * 退出码：0 ok / 2 input_error / 3 unsupported / 4 open / 5 partial / 6 unknown / 7 conflict。
+  * 不带 --load-spec 时退出码（V0.5）：0 ok / 2 input_error / 3 unsupported / 4 open / 5 partial / 6 unknown / 7 conflict。
 
 输出文件（--out-dir 下）
 ----------------------
   result.json / summary.txt / branch_table.csv / edge_table.csv / conditions_summary.csv
   radial_model.json / radial_report.json（若径向求解器执行）
+  voltage_report.json / voltage_summary.txt / voltage_load_table.csv / voltage_inverse_table.csv /
+  voltage_constraints.csv / voltage_shared_segments.csv（若给出 --load-spec）
   project_manifest_before.json / project_manifest_after.json（若给出 --project-dir）
   manifest.json（输入哈希、输出文件、只读结论、状态）
 """
@@ -39,6 +46,7 @@ if HERE not in sys.path:
 import power_tree as pt  # noqa: E402
 import radial_adapter as ra  # noqa: E402
 import sch_gen as sg  # noqa: E402
+import volt_assess as va  # noqa: E402
 
 CLASS_LABEL = {"common": "共用段"}
 
@@ -148,8 +156,8 @@ COND_HEADER = ["工况", "负载", "使能", "环路压降_mV", "正侧压降_mV
                "径向环路压降_mV", "径向已知损耗合计_mW", "交叉核对"]
 
 
-def run_pipeline(snapshot_path, config_path, project_dir=None):
-    """读取快照与配置 → power_tree 抽图 → radial_dc 求解/交叉核对 → 返回 (result, meta)。"""
+def run_pipeline(snapshot_path, config_path, project_dir=None, load_spec_path=None):
+    """读取快照与配置 → power_tree 抽图 → radial_dc 求解/交叉核对 →（可选）V0.6 电压/反求评估 → (result, meta)。"""
     snap = _load_json(snapshot_path)
     cfg = _load_json(config_path)
     meta = {"snapshot_path": os.path.abspath(snapshot_path), "snapshot_sha256": _sha256(snapshot_path),
@@ -179,6 +187,22 @@ def run_pipeline(snapshot_path, config_path, project_dir=None):
         if changed:
             result["warnings"].append("分析前后工程目录清单发生变化：%s" % changed[:10])
         result["_project_manifests"] = {"before": before, "after": after}
+    if load_spec_path:
+        spec_abs = os.path.abspath(load_spec_path)
+        spec, spec_sha, spec_err = None, None, None
+        try:
+            spec = _load_json(load_spec_path)
+            spec_sha = _sha256(load_spec_path)
+        except Exception as exc:  # 非法 JSON/不可读 → 输入错误评估，不崩溃
+            spec_err = "load spec 读取失败（%s）：%s" % (load_spec_path, exc)
+        if spec_err:
+            assessment = va._input_error_from_spec([spec_err], {"provider": "v05_snapshot", "spec_path": spec_abs},
+                                                   None, "v05_snapshot")
+        else:
+            assessment = va.assess_v06(result, spec, spec_path=spec_abs, spec_sha256=spec_sha)
+        result["voltage_assessment"] = assessment
+        result["meta"]["spec_path"] = spec_abs
+        result["meta"]["spec_sha256"] = spec_sha
     return result, meta
 
 
@@ -193,10 +217,11 @@ def main(argv=None):
     ap.add_argument("--config", required=True, help="端点/工况/参数配置 JSON（不读手算 CSV）")
     ap.add_argument("--out-dir", default=None, help="输出目录（写 result.json 及各表）")
     ap.add_argument("--project-dir", default=None, help="隔离工程目录（只读分析前后清单比对）")
+    ap.add_argument("--load-spec", default=None, help="V0.6 负载电压与电流反求规格 JSON（可选；给出后进程退出码按 V0.6 工程汇总 0/1/2）")
     ap.add_argument("--text", action="store_true", help="在标准输出打印中文摘要")
     args = ap.parse_args(argv)
 
-    result, meta = run_pipeline(args.snapshot, args.config, args.project_dir)
+    result, meta = run_pipeline(args.snapshot, args.config, args.project_dir, args.load_spec)
     manifests = result.pop("_project_manifests", None)
     written = []
     out_dir = args.out_dir
@@ -220,17 +245,40 @@ def main(argv=None):
             ro = result["read_only"]
             text += "只读核对：分析前后工程目录清单%s（%d → %d 个文件）\n" % (
                 "一致，未写入工程" if ro["unchanged"] else "发生变化：%s" % ro["changed"], ro["files_before"], ro["files_after"])
+        assessment = result.get("voltage_assessment")
+        if assessment is not None:
+            vtext = va.summarize_v06(assessment)
+            written.append(_write_json(os.path.join(out_dir, "voltage_report.json"), assessment))
+            vsp = os.path.join(out_dir, "voltage_summary.txt")
+            with open(vsp, "w", encoding="utf-8") as f:
+                f.write(vtext)
+            written.append(vsp)
+            lr, ir, cr, sr = va.voltage_tables(assessment)
+            written.append(_write_csv(os.path.join(out_dir, "voltage_load_table.csv"), va.V06_LOAD_HEADER, lr))
+            written.append(_write_csv(os.path.join(out_dir, "voltage_inverse_table.csv"), va.V06_INV_HEADER, ir))
+            written.append(_write_csv(os.path.join(out_dir, "voltage_constraints.csv"), va.V06_CON_HEADER, cr))
+            written.append(_write_csv(os.path.join(out_dir, "voltage_shared_segments.csv"), va.V06_SHARED_HEADER, sr))
+            text += "\n" + vtext
         sp = os.path.join(out_dir, "summary.txt")
         with open(sp, "w", encoding="utf-8") as f:
             f.write(text)
         written.append(sp)
-        manifest = {"generated_at": _now(), "tool": "power_tree_cli.py / power_tree %s + radial_adapter" % pt.SCHEMA,
+        manifest = {"generated_at": _now(), "tool": "power_tree_cli.py / power_tree %s + radial_adapter (+ volt_assess v06)" % pt.SCHEMA,
                     "inputs": meta, "status": result["status"], "exit_code": result["exit_code"],
                     "read_only": result.get("read_only"), "outputs": [{"file": os.path.basename(p), "size": os.path.getsize(p),
                                                                        "sha256": _sha256(p)} for p in written]}
+        if assessment is not None:
+            manifest["voltage_assessment"] = {"status": assessment.get("status"),
+                                              "engineering": (assessment.get("verdict") or {}).get("engineering"),
+                                              "exit_code": (assessment.get("verdict") or {}).get("exit_code"),
+                                              "note": "带 --load-spec 时进程退出码取此 exit_code（0 PASS/1 FAIL/2 未定或输入错误）"}
         _write_json(os.path.join(out_dir, "manifest.json"), manifest)
     if args.text or not out_dir:
         sys.stdout.write(pt.summarize_text(result) + "\n")
+        if result.get("voltage_assessment") is not None:
+            sys.stdout.write("\n" + va.summarize_v06(result["voltage_assessment"]))
+    if result.get("voltage_assessment") is not None:
+        return int((result["voltage_assessment"].get("verdict") or {}).get("exit_code", 2))
     return int(result.get("exit_code", 2))
 
 
