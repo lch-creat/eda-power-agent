@@ -10,7 +10,7 @@ description: >-
   "这板子能过 1A 吗", "IPC-2221", "电源走线核算", "PCB 体检",
   "网络有没有断", "死铜", "悬空走线", "trace width", "ampacity", "power integrity",
   "TPS54302 原理图", "自动生成原理图", "EDA 原理图",
-  "负载端电压", "电压余量", "最大负载电流", "电流反求", "电流上限反查", "源端稳压窗口", "负载电压范围".
+  "负载端电压", "电压余量", "最大负载电流", "电流反求", "电流上限反查", "源端稳压窗口", "负载电压范围", "交互报告", "可点击报告", "交互式 HTML 报告", "压降交互报告", "图元定位", "交互试算".
 ---
 
 # EDA Power Agent —— 把抽象的网络变成实体
@@ -696,4 +696,51 @@ python -B verify/power_tree_cli.py --snapshot SNAP.json --config CFG.json \
 python -B verify/v06_whitepaper.py --out-dir .tmp/v06/whitepaper
 python -B -m unittest tests.test_v06
 python -B -m unittest discover -s tests       # 全套 306 项
+```
+
+## 十六、V0.7 交互式 HTML 报告（复用 39A 界面，CLI --html）
+
+用户说：
+
+> 分析这块板，找出先欠压的负载和共用回流，生成可点击报告
+
+按以下顺序执行：
+
+1. 先确认/补齐输入，不要猜：目标工程与 PCB、源正负参考点、负载 ID 及正负端点、源端稳压窗口 `source_v:[低,高]`、各负载允许电压窗口 `limits_v`、反求目标 `vary`、各工况恒流、铜厚/电阻率/温度及参数来源；可选外部已知 `source_max_a`/`edge_max_a`。缺项先问用户，不编造铜厚或端点。
+2. 用 V0.5 的只读方式回读快照（不改板、不重画、不保存工程），写配置 JSON 与 V0.6 规格 JSON（provenance 注明假设或来源）；运行 V0.6 分析并生成报告：
+
+```bash
+python -B verify/power_tree_cli.py --snapshot SNAP.json --config CFG.json \
+  --load-spec SPEC.json --out-dir OUT --html --text
+# 只写 --html（配合 --out-dir）→ OUT/voltreach_report.html；或 --html REPORT.html 指定路径
+```
+
+3. 把 `OUT/voltreach_report.html`（或指定路径）作为可打开的本地 HTML 交给用户，说明它是**同一次分析**的产物：退出码 0=PASS / 1=FAIL / 2=UNDET/输入错误，`COMPUTED` 只是计算完成；工程 FAIL 报告仍完整生成。
+4. 报告内：
+   - 顶部切「仅A / 仅B / 双开」等原工况：正式结论、卡片、颜色、约束表、逐段表、最大压降段与最先触限同步更新，不残留旧值。
+   - 点击负载卡片看该负载正线/回流/共用段与其他负载影响；再次点击取消。
+   - 在「正式判定、工况与约束」中点击约束行：边电流约束按图元定位铜段；负载电压上下限约束定位该负载及路径（不是单段）；源总电流约束解释无单段铜线。点击逐段表行按物理图元定位（`#identity` 显示图元 ID/网络/长宽/层，核对列为「一致」）。
+   - 「交互试算」只在报告允许时开启（正式 COMPUTED、无未知电阻、无已知电流上限、源端为单点）：拖目标负载滑块、改源端/最低（各负载窗口相同时）或试算加宽；横幅切换为交互试算并保留原正式结论；滑块回到原工况电流自动恢复正式报告。
+   - 报告含 `source_max_a`/`edge_max_a` 或源端为区间窗口、或正式状态为 UNDETERMINED/仅 V0.5 时，试算禁用并显示原因；`UNDETERMINED` 只显示原因与 V0.5 局部环路压降，不显示 PASS/FAIL；未知电阻边/过孔灰显不按 0 计。
+   - 右上「导入工程数据」可载入另一对快照+result（三条校验：原始快照 SHA-256、工程/PCB 身份、图元/树；导入工程带「导入」标记）；「导入改后快照和报告」仅接受同工程/同 PCB/同端点/同参数/同规格，否则报错并保留原报告。
+5. 报告绑定：内嵌 JSON 经路径脱敏（无本机绝对路径）并附快照/配置/规格 SHA-256 与数据摘要校验；摘要不一致时拒绝显示正式判定并提示重新生成。离线「EDA 定位」只给坐标与图元编号，不声称已联动 EDA。
+
+API（`verify/v07_report/generator.py`）：
+
+- `build_payload(result, snapshot, snapshot_sha256=None, config_sha256=None, spec_sha256=None, generated_at=None)` → 脱敏白名单 payload（`schema=voltreach.v07.report.v1`）。
+- `encode_payload(payload)` → `(json_text, base64, sha256)`；`build_html(...)` → 单文件 HTML 字符串；`write_report(path, result, snapshot, ...)` → `{path,size,sha256,bytes}`。
+- CLI `manifest.json` 增 `html_report{file,size,sha256,schema,note}`；HTML 写出失败时 stderr 报「交互报告生成失败：…」并退出 2（`manifest.html_report.status=error`），不静默。
+
+结果解释要点：
+
+- 正式数值直接来自同次 `voltage_assessment`（总体 `verdict.engineering`、工况 `case_verdicts`、负载 `status/margin_*/terminal_*`、`on_interval`、`current_limits` 与违规）。
+- 卡片「余量」取上下限余量较小者；欠压/过压分别显示负余量绝对值；`关断`仅表示该工况电流为 0，不参与当前工况达标；目标负载关断时按开启假设给出区间。
+- `最大单段压降` 是当前图层/负载聚焦筛选下已核算边的最大 `|ΔV|`（未知项不参与、不按 0 计），与`最先触限`（约束标签，如 `B:min_v`、`edge:NE0001`、`source`）分开标注；无可行区间/无有限上界时明确显示原因。
+
+离线复测：
+
+```bash
+python -B -m unittest tests.test_v07
+python tests/v07_browser_fixtures.py --out .tmp/v07/web
+NODE_PATH=<playwright-core node_modules> node tests/test_v07_browser.cjs .tmp/v07/web .tmp/v07/shots
 ```

@@ -642,3 +642,12 @@ lceda-pro session close --session <id> --destroy        # 必须，否则泄漏�
 - **回归**：`unittest discover` **306 项 OK**（V0.5 278 + V0.6 28）；node 27+25；`30-sync-checks.js`/`30-evidence-checks.py`/`28-pcb-checks.py` 均 `Review: 0`；18/16/audit/11/23 退出 0；36A 自带 8 项 OK（含 100 组随机边界）；33A 10 项 OK；33B 111 例对照 `Review: 0`；V0.5 无 `--load-spec` 输出与退出码保持不变。
 - **交付**：桌面 `37-V0.6开发与自测报告.md`、`V0.6-证据/`（36A 原包副本、白皮书五工况输出、案例 B CLI 产物与摘要、边界/反例/门禁输出、回归与外部检查、提交记录、SHA256SUMS）；不 push，不处理 K01，不进入 V0.7；不重画/不修改任何 PCB 工程，会话只用离线计算（不启动 EDA）。
 - **限制**：固定源端窗口、已知电阻、恒流树形模型；不建模远端采样、多源、并联/环网、铺铜、热/载流/瞬态；源窗口/负载窗口/已知电流上限均为外部输入；`COMPUTED` 非合格证明。
+
+## 16. V0.7 交互式 HTML 报告记录（2026-12-19，依据桌面 39 号开工单 + 39A 界面）
+
+- **范围**：基线 `7f7dcc6`；按 39 号开工单合入 `label.patch`，复用 39A 界面与交互逻辑，把模板/生成器收进仓库并接入 CLI `--html`，未重新设计界面；未 push、未进入 V0.8、未处理 K01；未修改 V0.5/V0.6 计算器、历史归档/快照/证据与外部验收脚本；未启动或操作 EDA（全程离线）。
+- **label 修复**：`verify/volt_assess.py::_decode_constraint` 对 `:max_v` 改为 `tag[:-len(":max_v")]`；`load` 字段不再残留冒号（`A:`/`B:`→`A`/`B`，多字符 ID 同样精确），`:min_v` 一并回归；上限形成最低电流时可按 `load` 定位对应负载。
+- **报告链**：`verify/v07_report/template.html`（由 39A layout 样式/结构数据驱动化）+ `generator.py`（白名单 payload、路径脱敏、base64 单块嵌入、SHA-256 数据摘要；`build_payload/encode_payload/build_html/write_report`）；`verify/power_tree_cli.py --html [PATH]`：`--html` 配 `--out-dir` 写 `voltreach_report.html`，或 `--html PATH` 指定路径；`manifest.json` 记 `html_report`；写出失败 stderr 报错并退出 2，不改变工程结论；`result.json` 的 V0.5 字段与退出码语义保持。
+- **界面能力**：正式报告/交互试算/未核算三者分开；正式视图直接使用同次 assessment（总体/工况/负载/约束/当前电流上限）；工况切换同步更新无残留；点击负载显示正线/回流/共用段与其他负载影响；点击约束行按物理图元定位（边约束定位边，电压约束定位负载及路径并说明，源约束说明无单段）；逐段表加层/图元 ID/核对列；最大单段压降与最先触限分别标注；含已知电流上限或源端为区间窗口/UNDETERMINED/仅 V0.5 时禁用试算并保留静态结论与原因；未知电阻边/过孔灰显不按 0 计；改后对比须同工程/同 PCB/同端点/同负载/同参数/同规格否则拒绝；导入数据做原始快照 SHA-256 与身份校验；摘要篡改停止显示正式判定；模板/生成器无案例硬编码。
+- **自测（待独立验收）**：`tests/test_v07.py` 19 项；全套 `unittest discover` 325 项；浏览器 `tests/test_v07_browser.cjs`（无头 Edge + playwright-core，离线）117 项断言（案例 B 仅A/仅B/双开/滑块恢复、目标 A、非默认窗口、源/边电流上限、多字符 ID、未知过孔/V0.4.2 partial、端点/图元变动、无 spec、错配拒绝、注入/摘要篡改/移动宽度）；原始输出与截图见桌面 `V0.7-证据/`。
+- **限制**：交互试算不重算源窗区间、已知电流上限与热/载流；仅浏览器内展示，不改板/不改文件；EDA 定位仅坐标+图元 ID，未真实联动；报告只支持单源、矩形板框、树形、本地采样（none/local_pad）模型。

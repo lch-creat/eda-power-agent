@@ -468,3 +468,40 @@ python verify/pcb_render.py --snapshot snapshot.json --out-dir DIR
 - **白皮书 §5 五组解析工况（`verify/v06_whitepaper.py`，合成网络，独立手算期望，不读真实板）**：① 仅A A=4.9125 V PASS；② 仅B B=4.8750 V PASS；③ 双开 A=4.8450 V（欠 5 mV，FAIL）、B=4.8525 V（余 2.5 mV，PASS）；④ 仅 B 支路降至 2 mΩ：A 仍 4.8450 FAIL、B 4.8570 PASS；⑤ 共享总阻降至 25 mΩ：A=4.8850、B=4.8925 均 PASS；反求（IA=0.5 A、IB=1.5 A，vary=B）：A 限制 25/18≈1.388889 A 先触限，B 自身 1.55 A，当前 IB 需至少减 1/9≈0.111111 A（零余量）。脚本 `WHITEPAPER 5/5 PASS`（电压误差 ≤1e-9 V ≪0.1 mV；反求误差 ≤1e-6 A ≪1 mA）。
 - **真实案例 B（真实回读快照 + `v06_case_b_load_spec.json`：源 4.950 V，A/B 4.850–5.150 V，vary=B）**：`COMPUTED`，工程汇总 **FAIL**（退出码 1）。仅A：A=4.907500 V PASS（正线 20.000 mV + 回流抬升 22.500 mV，余量 下限 +57.500 / 上限 +242.500 mV）；B 关断。仅B：B=4.842000 V FAIL（低于下限 8.000 mV；正 51.000 + 回 57.000 mV）；A 关断。双开：A=4.877500 V PASS（正 35.000 + 回 37.500 mV，余量 +27.500 / +272.500 mV；B 影响 30.000 mV）；B=4.832000 V FAIL（低于下限 18.000 mV；正 56.000 + 回 62.000 mV；A 影响 10.000 mV）。反求 B：仅A 当前 0 A，上限 1.25 A（约束 A:min_v=2.875 A、B:min_v=1.25 A，B 先触限），可增加 1.25 A；仅B 当前 1.5 A，上限 1.388889 A（B:min_v），需减 0.111111 A；双开 当前 1.5 A，上限 1.25 A（B:min_v；A:min_v=2.875 A），需减 **0.25 A** 到电压边界（零余量）。仅电压约束 → 条件上限，不是安全载流值。
 - **验证**：`tests/test_v06.py` 28 项（白皮书五工况/反查、案例 B 电压/余量/正回压降/共用段、±1 mA 边界、A/B 对调与端点互换、共用电阻为零、仅固定支路已违规、上限形成最低电流、源/分段电流上限交集与当前违规、关断、未知孔壁与 V0.4.2 partial、非法参数、缺失来源、远端采样、篡改/冲突主分析不被 radial OK 覆盖、CLI 退出码与产物、确定性）；全套 `unittest discover` **306 项 OK**；node 27+25；30/28 外部脚本 `Review: 0`；18/16/audit/11/23 退出 0；36A 自带 8 项（含 100 组随机边界）、33A 10 项、33B 111 例对照 `Review: 0`。未 push，不处理 K01，未进入 V0.7。
+
+## V0.7 交互式 HTML 报告（2026-12-19，依据桌面 39 号开工单 + 39A 界面）
+
+`power_tree_cli.py` 新增 `--html [PATH]`：由**同一次分析的**真实快照、树、V0.5 局部结果与 V0.6 `voltage_assessment` 生成单文件可交互 HTML（浏览器本地打开，无需联网或 Python 服务；不启动 EDA、不改板）。
+
+```bash
+# 在仓库根目录
+python -B verify/power_tree_cli.py \
+  --snapshot tests/fixtures/v05_case_b_snapshot.json \
+  --config tests/fixtures/v05_case_b_config.json \
+  --load-spec tests/fixtures/v06_case_b_load_spec.json \
+  --out-dir OUT --project-dir "C:/嘉立创/工程路径/VoltReach V0.5 案例B 最终验收工程" \
+  --html --text
+# 退出码 1（工程 FAIL；报告仍生成）。只写 --html 配合 --out-dir 时生成 OUT/voltreach_report.html。
+# 也可 --html PATH 指定文件；此时可省略 --out-dir。不给 --load-spec 时生成仅 V0.5 几何/损耗报告（不作电压合格判定）。
+```
+
+- **界面复用与去硬编码**：`verify/v07_report/template.html` 沿用 39A 联调界面（样式/布局/交互），JS 改为数据驱动：负载 ID、目标负载、工况名、源窗口、各负载窗口、已知电流上限全部取自结果/规格；模板与生成器不含案例名、位号、坐标、负载 ID 或预期数值。`verify/v07_report/generator.py` 为通用生成器（`build_payload / encode_payload / build_html / write_report`），39A 的 `build.py`（两板演示打包脚本）未进入正式路径。
+- **报告绑定与安全**：负载白名单化并递归脱敏（丢弃 `*_path` 等路径键、替换盘符/用户主目录路径为 `[本地路径已省略]`）；内嵌 JSON 以 base64 装入单一 `<script>`，页面加载用 SHA-256 摘要校验（`REPORT_B64/REPORT_SHA256`），篡改/缓存损坏时停止显示正式判定并报错；动态文本一律转义，注入串按字面显示；快照/结果/规格摘要、工程/PCB UUID 写入报告与 manifest。
+- **正式结论 / 交互试算 / 未核算分开**：
+  - 正式视图直接使用同次 `voltage_assessment`：总体结论、各工况与逐负载判定/余量/端子窗口（含多值源窗）、反求区间与最先触限、当前电流上限核对及违规；`COMPUTED` 不等于合格，工程 FAIL 仍生成完整报告并保留退出码 1。
+  - 只有满足「COMPUTED 正式结论 + 全部用到的边电阻完整已知 + 无 `source_max_a`/`edge_max_a` + 源端为单点电压」时开启滑块/加宽/改源端试算；含已知电流上限或源端为区间窗口时**禁用交互试算**并显示原因，保留原报告静态结论（不套用固定 4.95 V 示例）。
+  - 试算状态下横幅明确「交互试算（非正式结论）· 未改写正式结论」，并静态显示原正式结论；滑块恢复到原工况电流值自动回到正式报告；`返回正式报告`/`恢复初始值`复位。
+  - `UNDETERMINED`（partial/未知孔壁/缺来源/错配/被篡改等）与 `INPUT_ERROR`：不显示合格/不合格或反求；保留原因与 V0.5 可核实局部环路压降；未知电阻边/过孔灰显且不按 0 计（`#rows tr.unk`、图中灰块、`未核算 1 项`）。
+- **定位与图元对应**：点击负载卡片聚焦并展开该负载的正线/回流/共用段与受其他负载影响；点击约束行：`edge:*` 按图元 ID 定位到边（`#identity` 显示图元 ID/网络/长宽/层），负载上下限约束定位到对应负载及其路径（选中其最大压降段并解释电压约束不指向单段铜线），`source` 约束解释不对应单段铜线；点击逐段表行选中并定位图元；`最大单段压降`（红线与 `#worstinfo`）与`最先触限`（负载卡片徽标与 `#worstinfo`）分别标注；逐段表新增层、图元 ID、核对列（全部 `一致`），未核算项灰显。
+- **图元与报告一致性（02 号验收项）**：页面准备阶段逐边核对：计算边的 `primitive_id` 必须在快照 `lines` 中，网络/层/宽一致，端点落在原始线段上（允许同图元切分多段与反向）；按各工况电流复算压降与 V0.5 环路压降逐一比对（≤0.0001 mV）；`positive_drop_v + return_rise_v = drop_v`；评估绑定与快照哈希/工程/PCB 身份一致；`--pair` 改后对比要求同工程/同 PCB/同端点/同负载/同铜参数/同规格，否则拒绝并保留原报告。
+- **label.patch 修复**：`verify/volt_assess.py` 的 `_decode_constraint` 对 `:max_v` 改为 `tag[:-len(":max_v")]`（原先截 5 字符会留下多余冒号，`load` 成 `A:`/`B:`）；`tests/test_v07.py` 覆盖 `A/B/多字符 ID` 与 `:min_v/:max_v`，并验证上限形成最低电流时可由 `load` 字段精确找到对应负载。
+- **限制**：交互试算不重算源窗区间、已知电流上限或热/载流；试算与加宽仅浏览器内展示，不改写正式结论、不修改任何文件或 PCB；离线「EDA 定位」仅给坐标与图元编号，不宣称与 EDA 窗口联动（36C 实验性定位工具独立保留，未经真实确认）。
+
+离线复测：
+
+```bash
+python -B -m unittest tests.test_v07          # label + 生成器 + CLI 场景（19 项）
+python -B -m unittest discover -s tests       # 全套（325 项）
+python tests/v07_browser_fixtures.py --out .tmp/v07/web   # 生成浏览器验收场景（输出目录必须是新目录/空目录）
+NODE_PATH=<playwright-core 所在 node_modules> node tests/test_v07_browser.cjs .tmp/v07/web .tmp/v07/shots
+```
