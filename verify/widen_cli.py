@@ -40,6 +40,7 @@ import sch_gen as sg  # noqa: E402
 import pcb_gen as pg  # noqa: E402
 import widen_precheck as wp  # noqa: E402
 import widen_diff as wd  # noqa: E402
+import widen_provenance as wprov  # noqa: E402
 from v07_report import generator as report_gen  # noqa: E402
 
 SCHEMA_PLAN = "voltreach.v08.plan.v1"
@@ -50,6 +51,9 @@ ISOLATED_ROOT = os.path.realpath("C:/嘉立创/工程路径")
 VENDOR_42A = os.path.join(HERE, "vendor", "width42a")
 DEFAULT_WORK = os.path.join(REPO, ".tmp", "v08", "cli_work")
 DEFAULT_REGISTRY = os.path.join(REPO, ".tmp", "v08", "session_registry.json")
+DEFAULT_PROV_REGISTRY = os.path.join(REPO, ".tmp", "v081", "provenance_registry.json")
+POUR_SCHEMA = "voltreach.v081.pour_evidence.v1"
+POUR_MAX_AGE_S = 1800.0
 
 
 # ---------------------------------------------------------------------------
@@ -197,6 +201,131 @@ def analyze_to(snapshot_path, config_path, spec_path, out_dir, prefix):
 
 
 # ---------------------------------------------------------------------------
+# V0.8.1：铺铜采集证据 / 派生来源校验
+# ---------------------------------------------------------------------------
+def _outline_ids_from_snapshot(snap):
+    return sorted(p["id"] for p in (snap.get("polylines") or [])
+                  if p.get("layer") == 11 and isinstance(p.get("id"), str))
+
+
+def collect_pour_evidence(cli, sid, project_file, project_uuid, pcb_uuid, snapshot_path, out_dir, name):
+    """在指定 PCB 的当前会话只读采集铺铜/填充/区域/板框列表，并生成与基线快照绑定的证据 JSON。"""
+    env = _invoke_file(cli, sid, os.path.join(HERE, "pcb_js", "readback_pours.js"),
+                       {"projectUuid": project_uuid, "pcbUuid": pcb_uuid}, tag="pours")
+    val = env.get("value") if isinstance(env, dict) else None
+    write_json(os.path.join(out_dir, name + ".envelope.json"), env)
+    if not isinstance(val, dict):
+        val = {"schema": "voltreach.v081.pours_readback.v1", "ok": False, "executed": False,
+               "errors": ["无有效返回：" + json.dumps(env, ensure_ascii=False)[:400]]}
+    write_json(os.path.join(out_dir, name + ".json"), val)
+    snap = load_json(snapshot_path)
+    snap_sha = _sha256_file(snapshot_path)
+    outline_snap = _outline_ids_from_snapshot(snap)
+    outline_got = sorted(val.get("outline_ids") or [])
+    reasons = []
+    if val.get("ok") is not True:
+        reasons.append({"code": "POUR_READBACK_NOT_OK", "detail": "铺铜只读采集未确认“可读且空/异常”：%s" % (val.get("errors") or [])[:3]})
+    if val.get("executed") is not True:
+        reasons.append({"code": "POUR_READBACK_NOT_EXECUTED", "detail": "铺铜只读采集未执行"})
+    if val.get("copper_empty") is not True:
+        reasons.append({"code": "POUR_NOT_EMPTY_OR_UNKNOWN", "detail": "copper_empty=%r（有铺铜/未采集均不得视为无铜）" % val.get("copper_empty")})
+    if val.get("outline_readable") is not True or val.get("outline_count", 0) < 1:
+        reasons.append({"code": "OUTLINE_NOT_READABLE", "detail": "板框列表不可读或为空"})
+    if val.get("projectUuid") != project_uuid:
+        reasons.append({"code": "PROJECT_UUID_MISMATCH", "detail": "采集工程 UUID %r 与目标 %r 不符" % (val.get("projectUuid"), project_uuid)})
+    if val.get("pcbUuid") != pcb_uuid:
+        reasons.append({"code": "PCB_UUID_MISMATCH", "detail": "采集 PCB UUID %r 与目标 %r 不符" % (val.get("pcbUuid"), pcb_uuid)})
+    if outline_got != outline_snap:
+        reasons.append({"code": "OUTLINE_IDS_MISMATCH", "detail": "采集板框 ID %s 与基线快照 %s 不符" % (outline_got, outline_snap)})
+    ev = {
+        "schema": POUR_SCHEMA, "captured_at": _now(), "captured_at_epoch": time.time(),
+        "project_file": os.path.abspath(project_file), "project_uuid": project_uuid, "pcb_uuid": pcb_uuid,
+        "baseline_snapshot_file": os.path.abspath(snapshot_path), "baseline_snapshot_sha256": snap_sha,
+        "script": "verify/pcb_js/readback_pours.js",
+        "script_sha256": _sha256_file(os.path.join(HERE, "pcb_js", "readback_pours.js")),
+        "method": "只读 getAll：PCB_PrimitivePour(覆铜边框) / Poured(覆铜填充) / Fill(填充) / Region(禁止约束区域) / Polyline(layer 11 板框)，均须可读且计数为 0（板框≥1）",
+        "verified_empty": not reasons, "reasons": reasons,
+        "result_file": os.path.abspath(os.path.join(out_dir, name + ".json")),
+        "copper_summary": {k: {kk: (v.get(kk) if kk != "ids" else (v.get("ids") or [])[:10]) for kk in ("readable", "count", "error")}
+                           for k, v in ((val.get("copper") or {}).items() if isinstance(val.get("copper"), dict) else []) if k != "outline"},
+        "outline_ids": outline_got,
+    }
+    return ev
+
+
+def validate_pour_evidence_obj(ev, snap, snap_sha, now_epoch=None, max_age_s=POUR_MAX_AGE_S):
+    reasons = []
+    if not isinstance(ev, dict):
+        return {"ok": False, "reasons": [{"code": "BAD_EVIDENCE", "detail": "证据不是对象"}], "summary": None}
+    if ev.get("schema") != POUR_SCHEMA:
+        reasons.append({"code": "BAD_SCHEMA", "detail": "证据 schema=%r" % ev.get("schema")})
+    if ev.get("baseline_snapshot_sha256") != snap_sha:
+        reasons.append({"code": "SNAPSHOT_BINDING", "detail": "证据绑定的基线快照哈希 %r 与当前基线 %r 不符" % (ev.get("baseline_snapshot_sha256"), snap_sha)})
+    snap_pu = (snap.get("project") or {}).get("uuid")
+    snap_pcb = (snap.get("pcb") or {}).get("uuid")
+    if ev.get("project_uuid") != snap_pu:
+        reasons.append({"code": "PROJECT_MISMATCH", "detail": "证据工程 UUID 与基线快照不符"})
+    if ev.get("pcb_uuid") != snap_pcb:
+        reasons.append({"code": "PCB_MISMATCH", "detail": "证据 PCB UUID 与基线快照不符"})
+    if ev.get("verified_empty") is not True:
+        reasons.append({"code": "NOT_VERIFIED_EMPTY", "detail": "证据未确认“接口可读且铺铜/填充为空”：%s" % (ev.get("reasons") or [])[:3]})
+    script_path = os.path.join(HERE, "pcb_js", "readback_pours.js")
+    if ev.get("script_sha256") != _sha256_file(script_path):
+        reasons.append({"code": "SCRIPT_CHANGED", "detail": "采集脚本哈希与证据不一致"})
+    if sorted(ev.get("outline_ids") or []) != _outline_ids_from_snapshot(snap):
+        reasons.append({"code": "OUTLINE_MISMATCH", "detail": "证据板框 ID 与基线快照不一致"})
+    now_e = time.time() if now_epoch is None else float(now_epoch)
+    try:
+        age = now_e - float(ev.get("captured_at_epoch"))
+    except (TypeError, ValueError):
+        age = None
+    if age is None:
+        reasons.append({"code": "BAD_TIMESTAMP", "detail": "证据缺少有效采集时间"})
+    else:
+        if age > max_age_s:
+            reasons.append({"code": "STALE", "detail": "证据已过期：%.0f s > %.0f s" % (age, max_age_s)})
+        if age < -300:
+            reasons.append({"code": "FUTURE_TIMESTAMP", "detail": "证据采集时间在未来：%.0f s" % age})
+    summary = {k: ev.get(k) for k in ("schema", "captured_at", "captured_at_epoch", "project_uuid", "pcb_uuid",
+                                       "baseline_snapshot_sha256", "script_sha256", "verified_empty", "copper_summary", "outline_ids", "method")}
+    summary["age_s"] = age
+    return {"ok": not reasons, "reasons": reasons, "summary": summary}
+
+
+def validate_pour_evidence_file(path, snap, snap_sha, now_epoch=None, max_age_s=POUR_MAX_AGE_S):
+    if not os.path.isfile(path):
+        return {"ok": False, "reasons": [{"code": "MISSING", "detail": "缺少铺铜采集证据：%s" % path}], "summary": None}
+    try:
+        ev = load_json(path)
+    except Exception as exc:
+        return {"ok": False, "reasons": [{"code": "UNREADABLE", "detail": str(exc)}], "summary": None}
+    out = validate_pour_evidence_obj(ev, snap, snap_sha, now_epoch=now_epoch, max_age_s=max_age_s)
+    out["summary"] = dict(out.get("summary") or {}, evidence_file=os.path.abspath(path))
+    return out
+
+
+def provenance_gate(project, prov_registry, baseline_dir=None, plan=None, backup_manifest=None, expected_pcb_uuid=None):
+    prov = wprov.provenance_check(project, prov_registry,
+                                  expected_pcb_uuid=(expected_pcb_uuid if expected_pcb_uuid is not None else (plan or {}).get("pcb_uuid")))
+    if not prov.get("ok"):
+        return {"ok": False, "stage": "provenance", "reasons": prov.get("reasons") or [], "provenance": prov, "baseline_link": None}
+    if baseline_dir is None:
+        return {"ok": True, "stage": "provenance", "reasons": [], "provenance": prov, "baseline_link": None}
+    link = wprov.link_baseline(prov, project, baseline_dir, plan=plan, baseline_backup_manifest_path=backup_manifest)
+    if not link.get("ok"):
+        return {"ok": False, "stage": "provenance_baseline", "reasons": link.get("reasons") or [], "provenance": prov, "baseline_link": link}
+    return {"ok": True, "stage": "provenance", "reasons": [], "provenance": prov, "baseline_link": link}
+
+
+def _provenance_public(gate):
+    if not gate:
+        return None
+    p = gate.get("provenance") or {}
+    return {"ok": gate.get("ok"), "stage": gate.get("stage"), "reasons": gate.get("reasons"),
+            "record": p.get("record"), "checks": p.get("checks"), "baseline_link": gate.get("baseline_link")}
+
+
+# ---------------------------------------------------------------------------
 # baseline
 # ---------------------------------------------------------------------------
 def cmd_baseline(args):
@@ -223,12 +352,15 @@ def cmd_baseline(args):
     try:
         snap = _readback(cli, sid, out_dir, "snapshot_baseline.json", pu, None, skip_drc=False)
         pcb_uuid = snap["pcb"]["uuid"]
-        close_rec = sg.close_owned_session(cli, registry, sid, "baseline_done", "基线与分析采集完成，关闭本轮自建会话")
+        snap_path = os.path.join(out_dir, "snapshot_baseline.json")
+        pour_ev = collect_pour_evidence(cli, sid, project, pu, pcb_uuid, snap_path, out_dir, "pour_check_baseline")
+        write_json(os.path.join(out_dir, "pour_evidence.json"), pour_ev)
+        close_rec = sg.close_owned_session(cli, registry, sid, "baseline_done", "基线与铺铜只读采集完成，关闭本轮自建会话")
     except Exception:
         sg.close_owned_session(cli, registry, sid, "baseline_error", "基线采集异常，仅关闭本轮自建会话")
         raise
-    snap_path = os.path.join(out_dir, "snapshot_baseline.json")
     snap_sha = _sha256_file(snap_path)
+    prov_soft = wprov.provenance_check(project, args.prov_registry, expected_pcb_uuid=pcb_uuid) if getattr(args, "prov_registry", None) else None
     res, meta, res_path = analyze_to(snap_path, args.config, args.spec, out_dir, "baseline")
     html_info = None
     if args.html:
@@ -247,11 +379,19 @@ def cmd_baseline(args):
                      "engineering": ((res.get("voltage_assessment") or {}).get("verdict") or {}).get("engineering"),
                      "case_verdicts": ((res.get("voltage_assessment") or {}).get("verdict") or {}).get("case_verdicts")},
         "html": html_info, "backup": backup, "project_read_only_during_baseline": ro,
+        "pour_check": {"verified_empty": bool(pour_ev.get("verified_empty")), "reasons": pour_ev.get("reasons"),
+                       "evidence_file": os.path.join(out_dir, "pour_evidence.json"),
+                       "copper_summary": pour_ev.get("copper_summary"), "outline_ids": pour_ev.get("outline_ids")},
+        "provenance": {"ok": bool(prov_soft.get("ok")) if prov_soft else None,
+                       "code": prov_soft.get("code") if prov_soft else None,
+                       "reasons": prov_soft.get("reasons") if prov_soft else None,
+                       "record": prov_soft.get("record") if prov_soft else None},
         "session_close": {"closed_by_us": close_rec.get("closed_by_us")},
     }
     write_json(os.path.join(out_dir, "baseline_summary.json"), summary)
     print(json.dumps(summary, ensure_ascii=False, indent=1)[:1800])
-    ok = bool(snap.get("ok") and snap.get("docReady") and snap.get("drc", {}).get("executed") and ro["unchanged"])
+    ok = bool(snap.get("ok") and snap.get("docReady") and snap.get("drc", {}).get("executed") and ro["unchanged"]
+              and pour_ev.get("verified_empty"))
     return 0 if ok else 1
 
 
@@ -329,6 +469,21 @@ def build_plan(baseline_dir, policy_path, constraints_path=None, copper_um=35.0,
         else:
             plan["status"] = "PRECHECK_REJECT"
             plan["reason"] = "42A 候选未通过空间预检（%d 项拒绝），零写入" % pre["refused_count"]
+    # V0.8.1：铺铜只读证据绑定校验（离线预览仍显示候选，但没有证据/过期/非空一律不授予写入资格）
+    snap_sha = _sha256_file(snap_path)
+    pour_check = validate_pour_evidence_file(os.path.join(baseline_dir, "pour_evidence.json"), snap, snap_sha)
+    plan["pour_verification"] = {"verified_empty": bool(pour_check.get("ok")), "reasons": pour_check.get("reasons"),
+                                 "evidence": pour_check.get("summary")}
+    we_reasons = list(pour_check.get("reasons") or [])
+    if plan.get("status") != "PLAN_READY_PREVIEW_ONLY":
+        we_reasons.append({"code": "PLAN_NOT_READY", "detail": "计划状态 %s 不可写入" % plan.get("status")})
+    plan["write_eligibility"] = {
+        "eligible": plan.get("status") == "PLAN_READY_PREVIEW_ONLY" and bool(pour_check.get("ok")),
+        "offline_candidate_display_only": plan.get("status") == "PLAN_READY_PREVIEW_ONLY" and not bool(pour_check.get("ok")),
+        "pour_evidence_verified": bool(pour_check.get("ok")),
+        "reasons": we_reasons,
+        "note": "写入资格仅是必要条件：实际 apply 还会重新校验派生来源、实时回读与实时铺铜只读采集，任一不满足即零写入",
+    }
     write_json(os.path.join(out_dir, "plan.json"), plan)
     return plan
 
@@ -337,6 +492,8 @@ def cmd_plan(args):
     plan = build_plan(args.baseline_dir, args.policy, args.constraints, args.copper_um, args.python, args.out_dir)
     print(json.dumps({"status": plan.get("status"), "reason": plan.get("reason"),
                       "rank": plan.get("rank"), "precheck": plan.get("precheck"),
+                      "pour_verification": plan.get("pour_verification"),
+                      "write_eligibility": plan.get("write_eligibility"),
                       "accepted_edits": plan.get("accepted_edits")}, ensure_ascii=False, indent=1))
     return 0 if plan.get("status") == "PLAN_READY_PREVIEW_ONLY" else 3
 
@@ -357,6 +514,16 @@ def cmd_apply(args):
     if plan.get("project_uuid") and plan.get("project_file"):
         if os.path.realpath(project).lower() != os.path.realpath(plan["project_file"]).lower():
             raise SystemExit("拒绝：--project 与计划记录的目标工程不一致")
+    # V0.8.1：写入前先做派生来源/基线绑定校验（无派生登记或错配则零写入，不打开会话、不接触 EDA）
+    pgate = provenance_gate(project, args.prov_registry, baseline_dir=args.baseline_dir, plan=plan,
+                            expected_pcb_uuid=plan.get("pcb_uuid"))
+    if not pgate.get("ok"):
+        rep = {"schema": SCHEMA_APPLY, "status": "REFUSED_PROVENANCE", "ok": False, "zero_write": True,
+               "reason": "派生来源/基线绑定校验拒绝，未打开会话、未调用任何写入接口",
+               "reasons": pgate.get("reasons"), "provenance": _provenance_public(pgate)}
+        write_json(os.path.join(out_dir, "apply_result.json"), rep)
+        print(json.dumps({"status": rep["status"], "reason": rep["reason"], "reasons": pgate.get("reasons")}, ensure_ascii=False))
+        return 3
     edits = plan.get("accepted_edits") or []
     if not edits:
         rep = {"schema": SCHEMA_APPLY, "status": "REFUSED_NO_EDITS", "zero_write": True, "ok": False,
@@ -405,6 +572,25 @@ def cmd_apply(args):
             write_json(os.path.join(out_dir, "apply_result.json"), rep)
             sg.close_owned_session(cli, registry, sid, "apply_refused", "预检拒绝，零写入关闭自建会话")
             print(json.dumps(rep, ensure_ascii=False))
+            return 3
+        # V0.8.1：铺铜采集门禁——基线证据（绑定基线快照/时间有效）+ 本次实时只读采集，两者都要“可读且空”
+        base_snap_path = os.path.join(args.baseline_dir, "snapshot_baseline.json")
+        base_pour = validate_pour_evidence_file(os.path.join(args.baseline_dir, "pour_evidence.json"), base_snap, _sha256_file(base_snap_path))
+        live_pour_ev = collect_pour_evidence(cli, sid, project, pu, live_pre["pcb"]["uuid"], base_snap_path, out_dir, "pour_live_check")
+        write_json(os.path.join(out_dir, "pour_live_evidence.json"), live_pour_ev)
+        live_pour = validate_pour_evidence_obj(live_pour_ev, base_snap, _sha256_file(base_snap_path))
+        pour_gate_ok = bool(base_pour.get("ok") and live_pour.get("ok"))
+        write_json(os.path.join(out_dir, "pour_gate.json"), {"ok": pour_gate_ok, "baseline_evidence": base_pour, "live": live_pour,
+                                                             "note": "区分“确认无铺铜（接口可读且各列表为空）”与“未采集/异常/过期”；任一不满足禁止写入"})
+        if not pour_gate_ok:
+            rep = {"schema": SCHEMA_APPLY, "status": "REFUSED_POUR_UNVERIFIED", "zero_write": True, "ok": False,
+                   "reason": "铺铜采集证据不足/过期/非空/未确认，未调用任何写入接口",
+                   "pour_gate": {"baseline_ok": base_pour.get("ok"), "baseline_reasons": base_pour.get("reasons"),
+                                 "live_ok": live_pour.get("ok"), "live_reasons": live_pour.get("reasons")},
+                   "provenance": _provenance_public(pgate)}
+            write_json(os.path.join(out_dir, "apply_result.json"), rep)
+            sg.close_owned_session(cli, registry, sid, "apply_refused", "铺铜门禁拒绝，零写入关闭自建会话")
+            print(json.dumps({"status": rep["status"], "reason": rep["reason"], "pour_gate": rep["pour_gate"]}, ensure_ascii=False))
             return 3
         if not live_precheck.get("all_accepted"):
             rep = {"schema": SCHEMA_APPLY, "status": "REFUSED_PRECHECK", "zero_write": True, "ok": False,
@@ -455,6 +641,11 @@ def cmd_apply(args):
         rep = {"schema": SCHEMA_APPLY, "status": "APPLIED_AND_REOPENED", "ok": True, "zero_write": False,
                "project_file": project, "project_uuid": pu, "pcb_uuid": snap_after["pcb"]["uuid"],
                "edits": edits, "invoke_result": val, "saved": {"saved": saved.get("saved")},
+               "write_counts": {"planned": len(edits), "modify_attempts": val.get("attempts"), "modify_applied": len(val.get("applied") or []),
+                                "saved": bool(saved.get("saved"))},
+               "provenance": _provenance_public(pgate),
+               "pour_gate": {"ok": pour_gate_ok, "baseline_ok": base_pour.get("ok"), "live_ok": live_pour.get("ok"),
+                             "evidence_file": os.path.join(out_dir, "pour_live_evidence.json")},
                "sessions": {"write_closed_by_us": close_rec.get("closed_by_us"), "reopen_closed_by_us": close_rec2.get("closed_by_us")},
                "snapshot_after": {"file": after_path, "sha256": _sha256_file(after_path),
                                   "drc": {k: (snap_after.get("drc") or {}).get(k) for k in ("executed", "state", "totalCount", "failedItems")},
@@ -482,6 +673,16 @@ def cmd_drill(args):
     os.makedirs(out_dir, exist_ok=True)
     plan = load_json(args.plan)
     project = assert_isolated_project(args.project)
+    # V0.8.1：故障演练同样必须先通过派生来源/基线绑定校验
+    pgate = provenance_gate(project, args.prov_registry, baseline_dir=args.baseline_dir, plan=plan,
+                            backup_manifest=args.baseline_manifest, expected_pcb_uuid=plan.get("pcb_uuid"))
+    if not pgate.get("ok"):
+        rep = {"schema": SCHEMA_DRILL, "generated_at": _now(), "status": "REFUSED_PROVENANCE", "refused": True,
+               "zero_write": True, "reasons": pgate.get("reasons"), "provenance": _provenance_public(pgate),
+               "note": "派生来源/基线清单校验拒绝，未打开会话、未写入"}
+        write_json(os.path.join(out_dir, "drill_report.json"), rep)
+        print(json.dumps({"status": rep["status"], "reasons": pgate.get("reasons")}, ensure_ascii=False))
+        return 3
     edits = plan.get("accepted_edits") or []
     if len(edits) < 2:
         raise SystemExit("drill 需要计划含至少 2 项编辑（第 1 段写入后对第 2 段注入异常）")
@@ -500,6 +701,7 @@ def cmd_drill(args):
               "note": "可丢弃副本故障演练：注入模拟异常，非真实 DRC/电气违规；恢复用修改前保留的基线副本文件级恢复到新隔离目录。"
                       "工程容器 UUID 由 EDA 按打开路径重新分配（已记录映射）；PCB UUID、图元、规则、DRC 与文件 SHA-256 严格比较",
               "project_file": project, "restore_dir": restore_dir,
+              "provenance": _provenance_public(pgate),
               "identity_map": {"plan_project_uuid": pu_base, "plan_pcb_uuid": pcb}}
 
     # Step 1/2：合法写入第 1 段 → 保存 → 回读确认；再对第 2 段注入失败
@@ -514,6 +716,23 @@ def cmd_drill(args):
         same, diffs = snapshot_core_equal(base_snap, pre, ignore_project=True)
         if not same:
             raise SystemExit("演练副本实时回读与基线不一致：%s" % diffs)
+        # V0.8.1：演练写入前同样做铺铜门禁（基线证据 + 实时只读采集），未确认即不写
+        base_snap_path = os.path.join(args.baseline_dir, "snapshot_baseline.json")
+        base_pour = validate_pour_evidence_file(os.path.join(args.baseline_dir, "pour_evidence.json"), base_snap, _sha256_file(base_snap_path))
+        live_pour_ev = collect_pour_evidence(cli, sid, project, pu, pcb_live, base_snap_path, out_dir, "pour_live_check")
+        write_json(os.path.join(out_dir, "pour_live_evidence.json"), live_pour_ev)
+        live_pour = validate_pour_evidence_obj(live_pour_ev, base_snap, _sha256_file(base_snap_path))
+        pour_gate = {"ok": bool(base_pour.get("ok") and live_pour.get("ok")), "baseline_evidence": base_pour, "live": live_pour}
+        write_json(os.path.join(out_dir, "pour_gate.json"), pour_gate)
+        report["pour_gate"] = {"ok": pour_gate["ok"], "baseline_ok": base_pour.get("ok"), "live_ok": live_pour.get("ok"),
+                               "evidence_file": os.path.join(out_dir, "pour_live_evidence.json")}
+        if not pour_gate["ok"]:
+            report["status"] = "REFUSED_POUR_UNVERIFIED"; report["refused"] = True; report["zero_write"] = True
+            write_json(os.path.join(out_dir, "drill_report.json"), report)
+            sg.close_owned_session(cli, registry, sid, "drill_refused", "铺铜门禁拒绝，零写入关闭自建会话")
+            sid = None
+            print(json.dumps({"status": report["status"], "pour_gate": report["pour_gate"]}, ensure_ascii=False))
+            return 3
         edit0 = edits[0]
         js_args = {"projectUuid": pu, "pcbUuid": pcb_live, "edits": _plan_edits_for_js([edit0]),
                    "maxWidthMil": plan.get("policy_resolved", {}).get("max_width_mil")}
@@ -550,6 +769,8 @@ def cmd_drill(args):
         "step1_line_width": (lines_s1.get(edit0["id"]) or {}).get("width"),
         "step2_edit": edit1,
         "injected_failure": bool(val1.get("injected_failure")), "simulated_fault": bool(val1.get("simulated_fault")),
+        "step1_modify_attempts": val0.get("attempts"), "step1_modify_applied": len(val0.get("applied") or []),
+        "step1_save_count": 1 if saved.get("saved") else 0,
         "step2_attempts": val1.get("attempts"), "step2_zero_write": bool(val1.get("zero_write")),
         "step2_reason": val1.get("reason"),
         "failure_scene_line_after_step1_width": (lines_fail.get(edit0["id"]) or {}).get("width"),
@@ -620,6 +841,22 @@ def cmd_drill(args):
                       "core_equal": same, "failure_scene": {k: scene[k] for k in ("injected_failure", "simulated_fault", "step2_zero_write", "step1_line_width", "failure_scene_line_after_step2_width", "failure_scene_drc")}},
                      ensure_ascii=False, indent=1))
     return 0 if restored_ok else 6
+
+
+# ---------------------------------------------------------------------------
+# derive（V0.8.1：从公开源工程只读派生隔离副本并登记来源）
+# ---------------------------------------------------------------------------
+def cmd_derive(args):
+    rec = wprov.derive_copy(args.source, args.name, args.root, args.prov_registry)
+    out = {"schema": "voltreach.v081.derive.v1", "created_at": rec["created_at"], "id": rec["id"],
+           "friendly": rec["friendly"], "copy_dir": rec["copy_dir"], "project_file": rec["project_file"],
+           "source_dir": rec["source_dir"], "pcb_uuid": rec["pcb_uuid"], "uuid_map": rec["uuid_map"],
+           "files": rec["copy_file_count"], "provenance_registry": os.path.abspath(args.prov_registry),
+           "note": "源工程只读并已核对派生前后哈希一致；派生记录写入本轮登记表；不覆盖已存在目录"}
+    if args.out:
+        write_json(args.out, out)
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -696,6 +933,7 @@ def main(argv=None):
     def add_common(p):
         p.add_argument("--cli-work", default=DEFAULT_WORK, help="EDA CLI 临时脚本目录（默认仓库 .tmp/v08/cli_work）")
         p.add_argument("--registry", default=DEFAULT_REGISTRY, help="本工具会话归属登记文件")
+        p.add_argument("--prov-registry", default=DEFAULT_PROV_REGISTRY, help="V0.8.1 派生副本来源登记表（默认仓库 .tmp/v081/provenance_registry.json）")
 
     b = sub.add_parser("baseline", help="隔离副本基线回读 + V0.5–V0.7 分析")
     b.add_argument("--project", required=True)
@@ -705,6 +943,13 @@ def main(argv=None):
     b.add_argument("--backup-dir", default=None, help="修改前把整个隔离副本目录完整备份到此新目录（不存在才写）")
     b.add_argument("--html", default=None)
     add_common(b)
+
+    dv = sub.add_parser("derive", help="V0.8.1：从公开源工程只读派生隔离副本并登记来源（写入登记表）")
+    dv.add_argument("--source", required=True, help="公开源工程目录（只读）")
+    dv.add_argument("--name", required=True, help="新副本名称（必须含“隔离副本”）")
+    dv.add_argument("--root", default="C:/嘉立创/工程路径", help="隔离根目录")
+    dv.add_argument("--prov-registry", default=DEFAULT_PROV_REGISTRY, help="派生登记表路径")
+    dv.add_argument("--out", default=None, help="把派生记录摘要写到该 JSON")
 
     p = sub.add_parser("plan", help="42A 排序 + 空间预检（默认仅预演，零写入）")
     p.add_argument("--baseline-dir", required=True)
@@ -748,6 +993,8 @@ def main(argv=None):
 
     args = ap.parse_args(argv)
     try:
+        if args.cmd == "derive":
+            return cmd_derive(args)
         if args.cmd == "baseline":
             return cmd_baseline(args)
         if args.cmd == "plan":

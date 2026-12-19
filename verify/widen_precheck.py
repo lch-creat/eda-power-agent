@@ -381,6 +381,20 @@ def precheck(snapshot, edits, options=None):
                     "accepted_count": 0, "edits": [], "constraints": cons, "global_reasons": [{"code": "BAD_EDIT", "detail": str(exc)}],
                     "write_authorized": False, "note": "输入 edits 非结构化合法，拒绝；零写入"}
 
+    # Check the final simultaneous widths. Never mutate the readback or
+    # shrink an obstacle because another requested edit was invalid.
+    widths = {item["id"]: item["target_mil"] for item in norm_edits}
+    future = dict(snapshot, lines=[
+        dict(t, width=max(float(t["width"]), widths[t["id"]]))
+        if t["id"] in widths else t for t in snapshot["lines"]
+    ])
+    unsupported = [k for k in ("pours","poured","pourFills","fills","copper_pours","planes")
+                   if snapshot.get(k)]
+    if "pourData" in snapshot:
+        pd = snapshot["pourData"]
+        if not isinstance(pd, dict) or pd.get("complete") is not True or any(
+                v for k,v in pd.items() if k != "complete"):
+            unsupported.append("pourData")
     results = []
     seen = set()
     for e in norm_edits:
@@ -415,8 +429,13 @@ def precheck(snapshot, edits, options=None):
         if isinstance(widths_allowed, list) and widths_allowed and not any(abs(e["target_mil"] - float(w)) <= 1e-9 for w in widths_allowed):
             rs.append({"code": "WIDTH_NOT_ALLOWED", "detail": "目标宽 %s 不在候选宽度表 %s 内" % (e["target_mil"], widths_allowed)})
         for k in cons["keepout_regions"]:
-            if k["layer"] in (None, l.get("layer")) and _line_rect_intersects(l, k["rect"]):
+            if k["layer"] in (None, l.get("layer")) and (
+                    _line_rect_intersects(l, k["rect"]) or
+                    seg_to_rect_dist((l["x1"], l["y1"]), (l["x2"], l["y2"]), k["rect"])
+                    <= e["target_mil"] / 2.0 + EPS):
                 rs.append({"code": "KEEPOUT", "detail": "图元 %s 与禁改区 %s（%s）相交" % (pid, k["name"], k["rect"])})
+        if unsupported:
+            rs.append({"code": "UNVERIFIED_POUR", "detail": "Unverified copper: " + ", ".join(unsupported)})
         if cons["copper_polylines"]:
             rs.append({"code": "UNSUPPORTED_COPPER_POLYLINE", "detail": "存在非板框铜多段线 %s，当前预检不判断间距" % cons["copper_polylines"]})
         geometry = None
@@ -425,7 +444,7 @@ def precheck(snapshot, edits, options=None):
         elif l.get("layer") not in (1, 2):
             rs.append({"code": "UNSUPPORTED_LAYER", "detail": "目标图元层 %r 不是可核对的铜层 1/2" % l.get("layer")})
         else:
-            geometry = _check_geometry(l, e, snapshot, cons, outlines, clearance, rs)
+            geometry = _check_geometry(l, e, future, cons, outlines, clearance, rs)
         results.append({"edit": detail, "decision": "REJECT" if rs else "ACCEPT", "reasons": rs, "geometry": geometry})
 
     accepted = [r for r in results if r["decision"] == "ACCEPT"]
