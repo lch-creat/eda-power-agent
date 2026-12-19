@@ -440,3 +440,15 @@ python verify/pcb_render.py --snapshot snapshot.json --out-dir DIR
   - 电阻模型只算平面铜 `R = rho*L/(W*t)`；焊盘内铜扩散、连接器接触与导线电阻不计；完全落在同一焊盘零阻节点内的走线段不单列（视为焊盘铜区）。完整负载端电压判定/反求留 V0.6。
 - **V0.4.2 兼容性复测**：归档快照 `snapshot_03_after_reopen.json` 以显式参考点（源正 L1.2=VOUT 输出端、源负 J1.2=GND、负载 A=J2、B=J3，feedback=local_pad）运行：VOUT 树 9 条平面铜边（725.6/700/510 mil @30 mil），GND 树 27 边（含 5 条不服务负载、电流 0 的过孔孔壁支路，孔壁电阻未知 → 整体 `partial`）；三工况环路压降与平面铜手算一致（双开 A 139.1867 mV / B 143.52 mV），radial_dc 为 PARTIAL 且交叉核对通过。归档工程与历史证据未改动。
 - **证据与回归**：桌面 `34-V0.5开发与自测报告.md` 与 `V0.5-证据/`（工程副本、回读快照与 DRC/飞线原始字段、端点配置、分段表/边表/工况汇总、radial_dc 模型与报告、手算 18 行对照、31 案例自检矩阵 `verify/v05_case_matrix.py`、V0.4.2 兼容性复测、回归输出、提交记录）。新增 `tests/test_v05.py`（42 项）与 `tests/fixtures/`；全套 `unittest discover` 274 项 OK；node 27+25；`30-sync-checks.js`/`30-evidence-checks.py`/`28-pcb-checks.py` 均 `Review: 0`；18/16/audit/11/23 退出 0。未 push，不处理 K01，未进入 V0.6。
+
+### V0.5 联调补丁（33B 拓扑联调，2026-12-19 追加）
+
+技术负责人并行提供的 `33B-拓扑联调.zip`（独立 `centerline.py` 参考实现 + 111 个合成用例 + 对 `power_tree.py` 的定向补丁）在联调时对当时主程序给出 Review 2（109/111），两项问题已按语义合并（原补丁基线 SHA 与已重构的 `build_side` 不同，未直接 `git apply`，逐条等价实现）：
+
+- **图元 ID 唯一性**（`verify/power_tree.py` `analyze_snapshot`）：`lines`/`vias` 每条记录的 `id` 必须是非空、非纯空白、去重后唯一的字符串（线与过孔共用同一命名空间）；否则 `input_error`（退出码 2，错误含“图元 ID”），不再在重复 ID 下返回 `ok`（影响图元追溯）。
+- **圆焊盘/过孔按真实半径接触，取消以容差充当铜**：
+  - 焊盘：`ELLIPSE/OVAL/ROUND` 且 `w==h` 的圆焊盘按 `max(0, dist(center, segment) - r) <= width/2` 判定；轴向 `RECT` 用外接矩形；其余形状或非 90° 倍旋转未精确建模，按外接矩形近似并在该侧 `issues` 记 `pad_shape_contact_unverified`（整体 `partial`，单列为未定，不宣称 `ok`）。
+  - 过孔：金属化孔盘 `reach = r + 走线半宽`（不加 `TOUCH`）；`hole/diameter` 缺失（`r=0`）时仅认走线经过过孔中心，不再用 0.05 mil 容差扩边。
+  - 典型反例：J2 正焊盘为直径 60 mil 圆、20 mil 走线末端距圆心 40.02 mil（间隙 0.02 mil）→ 旧容差误接通；现判断路。
+- **独立对照结果**：`33B/compare_tree.py --compare verify` → `Reference 111 OK. Compared: True Review: 0 []`；用 33B 独立 `centerline.py` 直接跑真实案例 B 快照 → `OK`，三工况 4 个启用负载环路压降与 3 个已知损耗合计与 `power_tree`+`radial_dc` 完全一致（最大差 7.1e-15 mV）。证据见 `V0.5-证据/11_33B拓扑联调/`。
+- **回归更新**：`tests/test_v05.py` 新增 `TopoPatch33BTests` 4 项（重复/缺失/非字符串/跨类型图元 ID；圆焊盘 0.02 mil 间隙与正切；过孔金属化盘 0.01 mil 间隙与相切；非圆椭圆焊盘单列未定），V0.5 共 46 项；全套 `unittest discover` **278 项 OK**；node 27+25、30/28 外部脚本 `Review: 0`、18/16/audit/11/23 全部退出 0；案例 B 真实结果与手算 18 行不变。提交 `cf883cc`（代码）、`0fe70c0`（测试）。

@@ -614,3 +614,16 @@ lceda-pro session close --session <id> --destroy        # 必须，否则泄漏�
 - **会话/进程**：全程只新建自建 headless 会话并在用后关闭；未触碰用户窗口 `7460ca2b…`；`session list` 显示仅用户会话 alive，其余均为本轮自建且 closed；未批量结束 `lceda-pro.exe`（后台客户端由本轮启动，未强杀）。
 - **交付**：桌面 `34-V0.5开发与自测报告.md`、`V0.5-证据/`；不 push，不处理 K01，不进入 V0.6。
 - **边界**：见 README/SKILL V0.5 节（单源/恒流/树/平面铜；焊盘与过孔金属化区零阻节点合并；过孔孔壁未知；铺铜/并联/多源不支持；完整电压判定/反求留 V0.6）。
+
+## 13. V0.5 联调补丁记录（33B 拓扑联调，2026-12-19 追加）
+
+- **来源**：桌面 `33B-拓扑联调.zip`（使用说明、`centerline.py` 独立参考实现、`compare_tree.py` 111 合成用例、`power_tree.patch`、`radial_dc.py`）；zip SHA256 `1c31e06587a6e135afa7c04f7de11a6aeacb0ca038fa96f4dfd4d1c1cf35b2fc`。补丁基线为未提交时期的 `power_tree.py`（SHA 前 12 `86611772c54c`）；本仓 `power_tree.py` 已因焊盘零阻节点并查集重构而 SHA 不同，**未直接 `git apply`，按语义等价合并**。
+- **合并前对照**：`python -B <33B解压目录>/compare_tree.py --compare verify` → `Reference 111 OK. Compared: True Review: 2 [('duplicate','ok'), ('near_pad','ok')]`（与说明一致）。
+- **合并内容（提交 `cf883cc`）**：
+  - `analyze_snapshot` 增加图元 ID 校验：`lines`/`vias` 的 `id` 必须非空、非空白且全局（跨两类）唯一字符串，否则 `input_error` 退出 2；
+  - 焊盘接触：圆焊盘（`ELLIPSE/OVAL/ROUND` 且 `w==h`）按真实半径；轴向 `RECT` 用精确外接矩形；取消 `+TOUCH`；其他形状/非 90° 倍旋转记 `pad_shape_contact_unverified` → `partial`（单列未定）；
+  - 过孔接触：`reach = r + width/2`（`r=0` 仅认中心点），取消 `+TOUCH`。
+- **合并后验证**：33B 独立对照 `Review: 0`（111/111）；33B 独立 `centerline.py` 直接分析真实案例 B 快照 → `status=OK`，paths 图元 ID 与本地一致，三工况启用负载环路压降（42.5 / 108.0 / 72.5 / 118.0 mV）与已知损耗（21.25 / 162.0 / 213.25 mW）逐项一致（最大差 7.1e-15 mV）。
+- **测试（提交 `0fe70c0`）**：`tests/test_v05.py` 增加 `TopoPatch33BTests` 4 项（重复/缺失/空白/非字符串/跨类型 ID；圆焊盘 0.02 mil 间隙断路与正切接通；过孔盘 0.01 mil 间隙断开与相切跨层 partial；非圆椭圆焊盘 partial 未定），V0.5 共 **46 项**；全套 `unittest discover` **278 项 OK**；node 27/25；30/28 脚本 `Review: 0`；18/16/audit/11/23 退出 0；案例 B 真实结果与手算 18 行不变。
+- **文档与证据**：README/SKILL/HANDOFF 追加本节/补丁说明（随文档提交）；桌面 `V0.5-证据/11_33B拓扑联调/` 收录 33B 原始包文件、合并前后对照输出、`centerline` 真实快照对比、语义合并差异说明；`V0.5-证据/` 其他输出已用合并后代码重跑刷新；`34-V0.5开发与自测报告.md` 已同步更新。
+- **未变**：未 push，不处理 K01，不进入 V0.6；`verify/vendor/radial_dc/` 仍为 33A 原字节（33B 包内 `radial_dc.py` 与 33A 字节相同，未替换）。
