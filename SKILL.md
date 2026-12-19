@@ -744,3 +744,18 @@ python -B -m unittest tests.test_v07
 python tests/v07_browser_fixtures.py --out .tmp/v07/web
 NODE_PATH=<playwright-core node_modules> node tests/test_v07_browser.cjs .tmp/v07/web .tmp/v07/shots
 ```
+
+## 十六、V0.8 隔离副本局部加宽与回退（42 号开工单，2026-12-19）
+
+- **新增**：`verify/vendor/width42a/`（42A 原字节 + `PROVENANCE.md`）、`verify/widen_precheck.py`（离线安全预检/真实约束 policy）、`verify/widen_diff.py`（修改前后逐项对比）、`verify/widen_cli.py`（baseline/plan/apply/drill/report）、`verify/pcb_js/widen_local.js`（按原始图元 ID 局部加宽，不整网、不缩窄、不增删图元）；`generator.py`/`template.html` 增可选 `widen` 负载与 `#w08card` 对比区，并修正 41 号卡片文案（继续增流时先触限/已达边界/电压越限，电压余量与电流违规分开标示）。
+- **规则**：42A 输出 `PREVIEW_ONLY` 仅候选，不是写入许可；`policy.json` 的 `protected_ids` 必须由 `derive_policy()` 按真实快照（锁定图元 ∪ 禁改区相交 ∪ 外部保护）导出；预检未知即拒绝、全有或全无；`apply` 只接受 `C:/嘉立创/工程路径/` 下名称含“隔离副本”且非源工程的路径，写入前实时回读+再次预检，保存后关闭自建会话并重开回读 DRC/飞线；不使用 `act/widen.js`，不删除目录，不自动回滚，不猜 ID 重写。
+- **验证**：`tests/test_v08.py` 22 项、`tests/v08_browser_fixtures.py` + `tests/test_v08_browser.cjs` 19 项；`tests/test_v07.py` 19 项与 `tests/test_v07_browser.cjs` 119 项（文案期望已更新）；全套 `unittest discover` 347 项。真实隔离副本证据：宽裕版 2 段 25→50 mil 改后工程 PASS（双开 B 118→94 mV、4.832→4.856 V，A 4.8775 V 不变；DRC 0→0、飞线 0→0、其它图元/板框/锁定不变）；受阻版 42A 无可选候选，显式尝试被锁定/间距/禁改区拒绝且零写入；回退演练（第一段保存后第二段注入模拟异常）基线恢复到新隔离副本逐字节+重读核对通过；源工程 6 文件哈希未变。
+- **限制**：快照接口无铺铜填充对象（预检 `copper_pours_checked=false`）；间距表仅核对 35/70µm 两种内置矩阵；仅适用单源恒流树、无未知电阻对象；工程容器 UUID 由 EDA 按打开路径分配，报告按 PCB UUID/图元/规则/DRC/文件哈希核对并记录映射；不构成生产签核。
+
+复测：
+
+```bash
+python -B -m unittest tests.test_v08
+python tests/v08_browser_fixtures.py --out .tmp/v08/web
+NODE_PATH=<playwright-core node_modules> node tests/test_v08_browser.cjs .tmp/v08/web .tmp/v08/shots
+```

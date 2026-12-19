@@ -505,3 +505,29 @@ python -B -m unittest discover -s tests       # 全套（325 项）
 python tests/v07_browser_fixtures.py --out .tmp/v07/web   # 生成浏览器验收场景（输出目录必须是新目录/空目录）
 NODE_PATH=<playwright-core 所在 node_modules> node tests/test_v07_browser.cjs .tmp/v07/web .tmp/v07/shots
 ```
+
+## V0.8 隔离副本局部加宽与回退（2026-12-19，依据桌面 42 号开工单 + 42A 筛选器）
+
+42A 只做电气候选排序（`geometry_checked=false` / `write_authorized=false`），不判断空间、锁定、禁改区；V0.8 在其后增加安全预检与真实副本执行/回退/对比，未重写 42A 算法、未改原字节：
+
+- **vendored 42A**：`verify/vendor/width42a/`（`rank_width.py`、`policy.json`、`test_rank.py`、`case_b_candidate.json`、`README_42A.md`、`review_browser.cjs` 原字节 + `PROVENANCE.md`）。`verify/widen_cli.py::run_vendor_rank()` 以子进程调用 `rank_width.py`；`policy.json` 只是演示参数，接入方由 `widen_precheck.py::derive_policy()` 按真实快照与禁改区导出 `protected_ids` 写入 `policy_resolved.json`（锁定图元 ∪ 与禁改区相交图元 ∪ 外部显式保护），不再用空数组代替真实约束。
+- **空间预检** `verify/widen_precheck.py`（离线、只读）：逐项检查图元 ID 唯一、net/layer/原宽一致、目标宽 > 原宽（不缩窄）、在上限/候选宽度表内、非锁定/非保护、不与禁改区相交、加宽后铜（中心线 ± 目标半宽）在板框内且到异网同层走线/焊盘/孔/过孔间距满足快照 `ruleConfig.Spacing.Safe Spacing` 的 35µm(1oz)/70µm(2oz) 矩阵（Track-Track 4.0157 mil、Track-Pad/Via 5.9843 mil、Track-Hole 6.929 mil、Track-Board Outline 11.8 mil）。规则缺失/铜厚不支持/对象不受支持 → 未知即拒绝；全有或全无。铺铜：快照接口无填充区对象，`copper_pours_checked=false` 明示未核对，不声称已核对。
+- **局部写入** `verify/pcb_js/widen_local.js`：仅按原始图元 ID `pcb_PrimitiveLine.modify(id,{lineWidth})`，写入前校验工程/PCB 身份与画布状态，写入后逐段回读；不新增/删除图元、不整网加宽（禁用 `act/widen.js`）；`injectFailAtEdit` 只是测试钩子（标注 simulated_fault，不冒充 DRC/电气违规），失败不自动回滚。
+- **编排 CLI** `verify/widen_cli.py`：`baseline`（隔离副本回读+DRC+V0.5–V0.7 分析+可选修改前完整备份）→ `plan`（默认仅预演：真实约束 policy → 42A → 空间预检 → `PLAN_READY_PREVIEW_ONLY` / `NO_RANK_CANDIDATE` / `PRECHECK_REJECT`）→ `apply`（仅接受 `C:/嘉立创/工程路径/` 下名称含“隔离副本”且非源工程的路径；打开自建会话 → 实时回读并与基线核对 → 再跑预检 → 通过才写入 → 保存 → 关闭自建会话 → 重开回读含 DRC → 分析改后结果）→ `drill`（可丢弃副本：合法写第一段并保存 → 第二段注入模拟异常零写入 → 记录失败现场 → 基线备份文件级复制到全新隔离目录并逐文件 SHA-256 对照 → 重开回读核对）→ `report`（`verify/widen_diff.py` 逐项比较改动 ID、其它图元、板框、锁定、DRC 具体违规项、飞线、各工况/负载前后电压/压降/余量、树边宽度/电阻与端点/配置一致性，并生成对比 HTML）。只关闭本轮登记的自建会话；不删除目录、不猜 ID 重写、不批量结束进程。
+- **报告复用 V0.7 页面**：`verify/v07_report/generator.py` 新增可选 `widen` 负载（未给出时与 V0.7 逐字节行为一致），`template.html` 新增 `#w08card` 改板对比区（检查项、改动图元、供电前后、树边电阻、DRC/飞线、预检逐项、回退演练摘要），页面仍做 SHA-256 校验与路径脱敏。
+- **41 号文案修正**：负载卡片绑定约束不再固定显示“试算触限/最先触限”：当前仍有余量时显示“继续增流时先触限”，到达边界（余量≈0）才显示“已达边界”，电压越限显示“电压越限”；正式卡片电压状态显式前缀“电压”（电压余量/电压欠压/电压过压）；已知电流上限违规另加独立芯片“电流违规：源总电流超限/边 X 电流超限”，与电压状态分开标示。
+- **实测（本轮隔离副本，详见桌面 `V0.8-证据/`）**：宽裕版仅改 2 个原始图元 ID（`98fadfac86941945` GND 底层 NE0005 25→50 mil、`e4c7fd2d298189f4` VIN 顶层 PE0005 25→50 mil），保存-关闭-重开回读：仅这两段宽度变化，焊盘/器件/过孔/板框/端点/网络/层不变，DRC 0→0（具体违规新增 0）、飞线 0→0，工程 FAIL→PASS（仅A PASS、仅B 4.842→4.866 V、双开 B 压降 118→94 mV 端电压 4.832→4.856 V、A 4.8775 V 不变）。受阻版（锁定 PE0005 + 同层近距离障碍线 + 覆盖 NE0005 的禁改区）：42A 在真实约束下 `NO_MATCH_IN_GRID`（`tested=599`），对 PE0005/NE0005 的显式尝试分别被 `LOCKED/CLEARANCE_TRACK` 与 `KEEPOUT/PROTECTED` 拒绝，`apply` 实时预检拒绝且零写入（6 文件清单与实时回读均与基线一致）。回退演练：演练副本第 1 段合法写入保存成功（50 mil），第 2 段写入前注入模拟异常（0 次尝试、零写入）；用修改前基线备份复制到新隔离目录后 6 文件逐字节一致、PCB UUID 一致、重读几何/规则/DRC 与基线一致（`restored_verified=true`）。注：EDA 按打开路径重新分配工程容器 UUID（`project.uuid` 与 `footprint.libraryUuid`），PCB/图元/规则/文件哈希不变，报告已如实记录映射。
+- **测试**：`tests/test_v08.py` 22 项（42A vendor 哈希/自测 8 项/994 组合复算/单段不足/保护 ID/真实约束 policy/预检 7 类拒绝与规则值/前后对比正反例/plan 三种状态/报告 widen 负载与脱敏/文案静态/隔离路径守卫/容器 UUID 归一）；`tests/v08_browser_fixtures.py` + `tests/test_v08_browser.cjs` 19 项（无头 Edge 离线：对比区渲染、数值、预检、继续增流时先触限/已达边界、电压与电流违规分示）；`tests/test_v07_browser.cjs` 同步更新 41 号文案期望（119 项）。
+
+复测命令：
+
+```bash
+python -B -m unittest discover -s tests -p "test_v08.py"
+python tests/v08_browser_fixtures.py --out .tmp/v08/web
+NODE_PATH=<playwright-core node_modules> node tests/test_v08_browser.cjs .tmp/v08/web .tmp/v08/shots
+python verify/widen_cli.py baseline --project "<隔离副本.eprj3>" --config tests/fixtures/v05_case_b_config.json --spec tests/fixtures/v06_case_b_load_spec.json --out-dir <新目录> --backup-dir <备份目录>
+python verify/widen_cli.py plan --baseline-dir <基线目录> --out-dir <计划目录> [--constraints <禁改区.json>]
+python verify/widen_cli.py apply --plan <plan.json> --project "<隔离副本.eprj3>" --baseline-dir <基线目录> --config ... --spec ... --out-dir <改后目录>
+python verify/widen_cli.py drill --plan <plan.json> --project "<演练副本.eprj3>" --baseline-dir <基线目录> --baseline-backup <备份目录> --baseline-manifest <备份清单.json> --restore-dir "<新恢复隔离目录>" --config ... --spec ... --out-dir <演练目录>
+python verify/widen_cli.py report --baseline-dir <基线目录> --after-dir <改后目录> --plan <plan.json> --precheck <precheck.json> --apply <apply_result.json> [--drill <drill_report.json>] --out-dir <报告目录> --html <对比报告.html>
+```

@@ -53,7 +53,7 @@ async function shot(page, name) { await page.screenshot({ path: path.join(SHOTS,
       check('case_b 正式明细区分总体/工况/违规', initVerdict.includes('工程正式结论 FAIL') && initVerdict.includes('当前工况 双开 · FAIL') && initVerdict.includes('未提供 source_max_a / edge_max_a'));
       check('case_b 源窗/负载窗为规格值', initVerdict.includes('源端窗口 4.9500–4.9500 V') && initVerdict.includes('A 4.8500–5.1500 V') && initVerdict.includes('B 4.8500–5.1500 V') && initVerdict.includes('反求目标 负载 B'));
       check('case_b 负载卡片数值', initLoads.includes('4.8775 V') && initLoads.includes('余量 27.5 mV') && initLoads.includes('4.8320 V') && initLoads.includes('欠压 18 mV') && initLoads.includes('正线 35 mV') && initLoads.includes('回流 37.5 mV') && initLoads.includes('正线 56 mV') && initLoads.includes('回流 62 mV'));
-      check('case_b 最先触限与目标标记', initLoads.includes('目标') && initLoads.includes('最先触限'));
+      check('case_b 绑定标记与目标（V0.8 文案修正：当前已欠压显示电压越限）', initLoads.includes('目标') && initLoads.includes('电压越限') && initLoads.includes('电压欠压 18 mV') && initLoads.includes('电压余量 27.5 mV'));
       check('case_b 最大单段压降与最先触限分别标注', initWorst.includes('最大单段压降：边 NE0005') && initWorst.includes('图元 98fadfac86941945') && initWorst.includes('27 mV') && initWorst.includes('最先触限：B:min_v（负载 B 电压下限）'));
       const cons = await p.evaluate(() => uiCons.map(c => ({ tag: c.tag, kind: c.kind, load: c.load, op: c.op, val: c.value_a, desc: c.description })));
       check('case_b 约束 4 条且负载编号精确（label.patch）', cons.length === 4 && cons.find(c => c.tag === 'A:max_v' && c.load === 'A' && c.kind === 'load_upper_voltage' && c.desc.includes('负载 A 端电压上限')) && cons.find(c => c.tag === 'B:max_v' && c.load === 'B') && !cons.some(c => String(c.load).endsWith(':')));
@@ -109,8 +109,12 @@ async function shot(page, name) { await page.screenshot({ path: path.join(SHOTS,
       b = await txt(p, '#formal'); l = await txt(p, '#loads');
       check('case_b 滑块 1.2A 进入交互试算', b.includes('交互试算（非正式结论）') && b.includes('原正式报告：工程 FAIL') && (await txt(p, '#flag')).includes('交互试算'));
       check('case_b 试算卡片（B 试算余量 3.6 mV，A 试算余量 33.5 mV）', l.includes('试算余量 3.6 mV') && l.includes('4.8536 V') && l.includes('试算余量 33.5 mV') && l.includes('4.8835 V') && l.includes('试算：正线'));
+      check('case_b 试算卡片有余额时显示继续增流时先触限（41 号文案）', l.includes('继续增流时先触限') && !l.includes('试算触限') && !l.includes('已达边界'));
       const ti = await p.evaluate(() => { const t = trialInterval(D, trialSpecFor(D)); return { status: t.status, min: t.min_a, max: t.max_a, binding: t.binding }; });
       check('case_b 试算区间与引擎一致', ti.status === 'CONDITIONAL' && Math.abs(ti.max - 1.25) < 1e-9 && ti.binding.join(',') === 'B:min_v', JSON.stringify(ti));
+      await setSlider(p, 125);
+      l = await txt(p, '#loads');
+      check('case_b 试算到边界（B 1.25A 余量 0）显示已达边界', l.includes('已达边界') && !l.includes('继续增流时先触限') && l.includes('试算余量 0 mV'));
       await shot(p, '05_case_b_交互试算1.2A');
       await p.click('#back');
       check('case_b 返回正式报告', (await txt(p, '#formal')) === initBanner && (await txt(p, '#loads')) === initLoads);
