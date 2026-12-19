@@ -598,3 +598,19 @@ lceda-pro session close --session <id> --destroy        # 必须，否则泄漏�
 - **测试**：新增 `tests/test_v042.py`（13 项）、`tests/test_v042_js.js`（25 项模拟计数与失败路径）；`tests/test_v04.py` 仅给合成快照补上真实采集字段 `errors=[]`、`docReady=true`；全套 unittest 232 项、node 27 + 25、28/30 两脚本、外部 5 脚本全部通过。
 - **真实 EDA 冒烟（新建隔离工程 `VoltReach V0.4.2 补修验收 隔离工程`，uuid `6132c413…`，PCB `d0b542c9d9c433e0`）**：原理图 acceptance PASS → PCB acceptance PASS（0/0/0/0/0 门禁 → 11 器件/26 焊盘 → 51 段/7 孔 → 重开 DRC passed/0、飞线 0；写会话 `87ef2862…`、重开会话 `8a98a74f…` 均本轮新建并关闭）。
 - **交付**：桌面 `31-V0.4.2补修与自测报告.md`、`V0.4.2-证据/`；不 push，不处理 K01，暂不进入 V0.5。
+
+## 12. V0.5 双负载供电与回流开发记录（2026-12-19，追加；不改上文记录）
+
+- **依据**：桌面 `32-V0.4.2独立验收.md`、`33-V0.5双负载供电与回流开工单.md`、`33-案例B手算对照.csv`；执行中技术负责人追加 `33A-电之所至计算模块.zip`（radial_dc 径向求解模块）并要求实际建工程、采集真实几何、转成模块节点/边、集成求解与报告。
+- **基线**：`9b23b77`（V0.4.2 全部保留）。
+- **代码提交**：
+  - `e8cd465` V0.5 代码：新增 `verify/power_tree.py`（真实快照→双负载树形网络：焊盘/过孔金属化区零阻节点合并、走线几何边、过孔孔壁未知边、断路/环/异网冲突/铺铜/多源/缺参等状态）、`verify/radial_adapter.py`（物理图→33A radial_dc 模型 + 逐边/逐负载/逐工况交叉核对）、`verify/power_tree_cli.py`（CLI + JSON/CSV/清单/只读前后清单）、`verify/v05_case_matrix.py`（31 案例离线自检矩阵）、`verify/vendor/radial_dc/`（33A 原字节副本 + `PROVENANCE.md`）。
+  - `0fbba92` V0.5 测试：`tests/test_v05.py`（42 项：真实案例 B 18 行手算对照、三工况、radial_dc 集成/被篡改可检出、正例变异、反例、V0.4.2 兼容性、CLI 退出码/只读清单、纯离线）；`tests/fixtures/`（案例 B 回读快照/配置/手算 CSV 副本、V0.4.2 归档快照/兼容配置）。
+- **真实隔离工程（本轮新建，仅用官方 CLI Extension API）**：`C:/嘉立创/工程路径/VoltReach V0.5 案例B 最终验收工程/`（uuid `ff87f8e7ad17cde4af3d0c386706d4ab8ec21eed338a802476cc3a03c4535b82`，PCB `b39c5fa9eb444517`）：先写匹配原理图（3× A2541WV-2P，J1/J2/J3，VIN/GND 网络导线）→ 新会话 `importChanges` 同步到 PCB → 修改器件坐标/旋转 90° → 画层 11 板框 2000×1600 mil → 10 条显式走线（顶层 VIN 5 段、底层 GND 5 段）→ 保存 → 重开会话回读：3 器件 / 6 金属化通孔焊盘 / 10 走线 / 0 过孔 / 1 板框 / DRC passed 0 / 飞线 0 / `errors=[]` / `docReady=true`。中间探测工程 `VoltReach V0.5 案例B 双负载 隔离工程`、`VoltReach V0.5 案例B 双负载 验收工程`（曾因无原理图出现 Netlist Error 1）留在工程路径，未选作交付。
+- **实测结果**：`python -B verify/power_tree_cli.py --snapshot tests/fixtures/v05_case_b_snapshot.json --config tests/fixtures/v05_case_b_config.json --project-dir <最终工程> --out-dir …` → `ok` 退出 0；正/负树各 5 边、6 分支段（R 10/30/24/10/35/28 mΩ）；环路压降 仅A A 42.5 mV、仅B B 108.0 mV、双开 A 72.5 / B 118.0 mV；双开平面铜损耗 213.25 mW；18 行与手算 CSV 一致；radial_dc 独立结果 OK、交叉核对 0 差异；只读清单前后一致（5 文件）。
+- **自检矩阵**：`verify/v05_case_matrix.py` 31/31 通过（案例 B 30 个：9 正例/不变量 + 21 反例/边界；V0.4.2 兼容性 1 个）：线宽/电流改变按手算变化；拆段/反向/换 ID/改位号/平移/打乱顺序结论不变；跨层无过孔 open、回线断开 open、端点误配/未知/无网络 input_error、并联环路/多源/铜层铺铜 unsupported、缺厚度/电阻率/过孔孔壁未知/过孔几何缺失 partial（且 radial PARTIAL 交叉核对通过）、非通孔过孔 open、异网线-线/线-焊盘/焊盘-焊盘/线-过孔冲突 conflict、快照采集不完整 input_error。
+- **V0.4.2 兼容性**：归档快照 `snapshot_03_after_reopen.json` + 显式参考点（正 L1.2=VOUT、负 J1.2=GND、负载 J2/J3）→ `partial` 退出 5：VOUT 9 平面铜边、GND 27 边（含 5 条零电流过孔孔壁支路，未知电阻不计压降）；三工况环路压降可算且与手算一致（双开 A 139.1867 / B 143.52 mV），radial_dc PARTIAL 交叉核对通过。归档工程/证据未改。
+- **回归**：`unittest discover` 274 项 OK；node `test_widen` 27/27、`test_v042_js` 25/25；`30-sync-checks.js`、`30-evidence-checks.py`、`28-pcb-checks.py` 均 `Review: 0`；18/16/audit/11/23 退出 0；vendored radial_dc 自带 10 项 OK。
+- **会话/进程**：全程只新建自建 headless 会话并在用后关闭；未触碰用户窗口 `7460ca2b…`；`session list` 显示仅用户会话 alive，其余均为本轮自建且 closed；未批量结束 `lceda-pro.exe`（后台客户端由本轮启动，未强杀）。
+- **交付**：桌面 `34-V0.5开发与自测报告.md`、`V0.5-证据/`；不 push，不处理 K01，不进入 V0.6。
+- **边界**：见 README/SKILL V0.5 节（单源/恒流/树/平面铜；焊盘与过孔金属化区零阻节点合并；过孔孔壁未知；铺铜/并联/多源不支持；完整电压判定/反求留 V0.6）。

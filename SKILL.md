@@ -547,3 +547,60 @@ python verify/pcb_render.py --snapshot snapshot.json --out-dir DIR [--report ver
 - **空目标门禁**（`validate_empty_target`）：`ok===True`、`errors` 字段存在且为 `[]`、`docReady===True`；缺字段/非布尔/非空均拒绝。快照校验与比较同样要求 `docReady===True` 与 `errors` 数组。
 - **DRC 判定**：`executed` 仅布尔 `true`；`error` 非空 → `verdict="execution_error"`；`violations` 非空明细且 `totalCount=0` → `verdict="inconsistent"`；新增 `execution_error`、`violation_details_count`、`consistency_errors`；`clean` 需全部证据一致。
 - **验收脚本**：`node 30-sync-checks.js` 与 `python 30-evidence-checks.py` 均应 `Review: 0` 退出 0；`tests/test_v042_js.js`（模拟计数 25 项）与 `tests/test_v042.py`（13 项）补充回归。
+
+---
+
+## 十三、V0.5 双负载供电与回流树形网络（真实 PCB 几何 + 33A radial_dc）
+
+### 何时用
+
+需要从**真实回读 PCB 快照**核对「单源 → 双负载」的供电/回流树形铜网络：哪几段是公共段、哪几段是分支、每工况每段过多少电流、平面铜电阻/压降/损耗多少。输入为回读快照 JSON + 端点/工况配置 JSON。
+
+### 命令与退出码
+
+```bash
+# 在 eda-power-agent 目录；真实隔离工程回读快照 + 端点配置；--project-dir 会做分析前后目录清单只读比对
+python -B verify/power_tree_cli.py --snapshot "tests/fixtures/v05_case_b_snapshot.json" \
+    --config "tests/fixtures/v05_case_b_config.json" --out-dir .tmp/v05_run \
+    --project-dir "C:/嘉立创/工程路径/VoltReach V0.5 案例B 最终验收工程" --text
+
+# 离线自检矩阵：正例变异 / 反例 / V0.4.2 兼容性（31 案例，不启动 EDA）
+python -B verify/v05_case_matrix.py --snapshot tests/fixtures/v05_case_b_snapshot.json \
+    --config tests/fixtures/v05_case_b_config.json --out-dir .tmp/v05_matrix \
+    --compat-snapshot tests/fixtures/v05_compat_v042_snapshot.json \
+    --compat-config tests/fixtures/v05_compat_v042_config.json
+```
+
+退出码：`0 ok` / `2 input_error`（快照或配置不合法/端点未知无网络误配） / `3 unsupported`（并联/环网、多源、铜层铺铜多边形） / `4 open`（断路） / `5 partial`（缺铜厚/电阻率，或含过孔孔壁电阻未知；拓扑与电流保留，未核算项注明） / `6 unknown`（两套求解交叉核对不一致或模块不可用） / `7 conflict`（异网铜接触/重叠）。
+
+配置 JSON 字段：`sources:[{id,positive,negative}]`（仅 1 个）、`loads:[{id,positive,negative}]`（端点写作 `位号.焊盘号`，来自真实回读焊盘）、`feedback:{method: none|local_pad|remote_sense,...}`（仅记录，不参与计算）、`conditions:[{name,currents_A:{负载id: A}}]`（每个工况给全负载，关闭填 0）、`parameters:{source, temperature_C, copper_thickness_um, resistivity_ohm_m[, sheet_resistance_mOhm_per_sq]}`。全部来自独立输入，不读布局计划/手算 CSV/固定坐标。
+
+### 流水线与 API
+
+- `verify/power_tree.py`
+  - `validate_snapshot(snap)`：`ok===true`、`errors` 为 `[]`、`docReady===true`、五类列表齐全、工程/PCB UUID 非空、工程内 PCB 唯一且与当前 PCB 一致。
+  - `normalize_config(cfg, pad_map)`：端点解析为焊盘、正/负端各须同一网络且互异、反馈方式枚举、工况电流有限非负且覆盖全部负载、多源 → unsupported。
+  - `build_side(...)`：按**同层真实铜接触**建图（不按网络名合并，不把跨层同坐标直接相连）：同网线段 T 接/交叉切分；焊盘（金属化通孔支持任一层）与过孔金属化盘（按 diameter 半径；几何缺失仅认中心点）与走线接触处切分并并入零阻节点；走线铜段为几何边；过孔孔壁为跨层边（`resistance_mOhm=None`）；从源 BFS 检查断路/并查集查环；按下游负载汇总电流并做根相邻边守恒；`branch_rows` 按 `common / branch:<id> / shared:...` 聚合并保留 `edge_ids`。
+  - `analyze_snapshot(snap, cfg, meta)`：返回 `status/ok/exit_code/errors/warnings/limitations/missing/input/config/parameters/endpoints/trees/branch_rows/conditions/validation` 等；关闭的负载不判电压（`enabled=false, loop_drop_mV=null`）。
+- `verify/radial_adapter.py`：`build_model(result)` 生成 33A `radial_dc.solve` 模型（正负图节点 ID `P:`/`N:` 全局唯一，边 ID 唯一，`original_id` 保留原图元；走线传真实长/宽/铜厚/电阻率由 radial_dc 独立算 R，过孔 `kind=via, r_ohm=null`，仅显式方阻路径传 `r_ohm`）；`run(result)` 调用后逐边/逐负载/逐工况/已知损耗合计与 power_tree 比对，返回 `cross_check:{ok,mismatches,max_abs_diff}`。`verify/vendor/radial_dc/` 为 33A 原字节副本（`PROVENANCE.md` 记哈希）。
+- `verify/power_tree_cli.py`：输出 `result.json`、`summary.txt`、`branch_table.csv`、`edge_table.csv`、`conditions_summary.csv`、`radial_model.json`、`radial_report.json`、`project_manifest_before/after.json`、`manifest.json`。
+
+### 真实案例 B 实测（`VoltReach V0.5 案例B 最终验收工程`，回读 DRC passed/0、飞线 0）
+
+| 物理段 | 侧/类别 | 长×宽 mil | R (mΩ) | 仅A (I/ΔV/P) | 仅B | 双开 |
+|---|---|---|---|---|---|---|
+| 共用正线 | 正/common | 800×40 | 10.000 | 0.5 A / 5.000 mV / 2.500 mW | 1.5 A / 15.000 / 22.500 | 2 A / 20.000 / 40.000 |
+| A 正线 | 正/branch:A | 1200×20 | 30.000 | 0.5 / 15.000 / 7.500 | 0 / 0 / 0 | 0.5 / 15.000 / 7.500 |
+| B 正线 | 正/branch:B | 1200×25 | 24.000 | 0 / 0 / 0 | 1.5 / 36.000 / 54.000 | 1.5 / 36.000 / 54.000 |
+| 共用回线 | 负/common | 600×30 | 10.000 | 0.5 / 5.000 / 2.500 | 1.5 / 15.000 / 22.500 | 2 / 20.000 / 40.000 |
+| A 回线 | 负/branch:A | 1400×20 | 35.000 | 0.5 / 17.500 / 8.750 | 0 / 0 / 0 | 0.5 / 17.500 / 8.750 |
+| B 回线 | 负/branch:B | 1400×25 | 28.000 | 0 / 0 / 0 | 1.5 / 42.000 / 63.000 | 1.5 / 42.000 / 63.000 |
+
+环路压降：仅A → A 42.5 mV（B 未开启不判电压）；仅B → B 108.0 mV；双开 → A 72.5 mV、B 118.0 mV；双开平面铜总损耗 213.25 mW；与 33 号手算 CSV 18 行逐项一致；radial_dc 独立结果 OK、交叉核对 0 差异。
+
+### 已知限制（必须向用户如实转告）
+
+- 仅支持单源、恒流、无环（树）、端子连通的**平面铜**网络；并联/环网、多源、铺铜/铜层多边形（含仅边框）一律 `unsupported`，不按最短路/平均分流/理想地给数。
+- 电阻只算平面铜 `rho*L/(W*t)`（默认参数示例 20°C、35 µm、1.75e-8 Ω·m → 0.5 mΩ/sq）；焊盘内扩散、过孔孔壁、连接器接触、导线电阻不计；焊盘/过孔金属化区按零阻节点合并，完全落在同一焊盘零阻节点内的走线段不单列。
+- 含过孔 → 整体 `partial`：孔壁电阻未知不猜零，已知平面铜电阻/压降另列；孔壁不在任何负载路径上（零电流支路）时环路压降仍可算，但状态仍为 partial。非通孔过孔不跨层。
+- 缺铜厚/电阻率 → `partial`（拓扑/电流保留，R/压降/损耗标未核算）；仅显式方阻时 R 按方阻算出但仍报不完整。不做完整负载端电压判定/反求（V0.6）、不做热/载流/生产签核；不改历史工程/归档；核心判定不依赖图片识别。
