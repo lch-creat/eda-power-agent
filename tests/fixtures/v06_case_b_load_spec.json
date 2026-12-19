@@ -1,0 +1,19 @@
+{
+  "feedback": "none",
+  "source_v": [4.95, 4.95],
+  "limits_v": {
+    "A": [4.85, 5.15],
+    "B": [4.85, 5.15]
+  },
+  "vary": "B",
+  "provenance": {
+    "source_v": {
+      "kind": "explicit_assumption",
+      "detail": "案例 B 演示假设：源端正负参考点 J1.2(+)/J1.1(-) 之间 4.950 V 稳压点，非实测"
+    },
+    "feedback_location": "none",
+    "conditions": "案例 B 演示：恒流负载、20 °C、仅平面铜模型；不是整机或热签核",
+    "temperature_C": 20,
+    "resistance_scope": "仅平面铜 R=ρL/(Wt)；不含焊盘扩散、过孔孔壁、连接器接触、导线电阻及热效应"
+  }
+}
