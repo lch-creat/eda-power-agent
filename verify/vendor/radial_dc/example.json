@@ -1,0 +1,92 @@
+{
+  "complete": true,
+  "source_count": 1,
+  "source": {
+    "pos": "P0",
+    "neg": "N0"
+  },
+  "loads": {
+    "A": {
+      "pos": "PA",
+      "neg": "NA"
+    },
+    "B": {
+      "pos": "PB",
+      "neg": "NB"
+    }
+  },
+  "edges": {
+    "pos": [
+      {
+        "id": "P",
+        "u": "P0",
+        "v": "PT",
+        "length_m": 0.02032,
+        "width_m": 0.001016,
+        "thickness_m": 0.000035,
+        "rho_ohm_m": 1.75e-8
+      },
+      {
+        "id": "PA",
+        "u": "PT",
+        "v": "PA",
+        "length_m": 0.03048,
+        "width_m": 0.000508,
+        "thickness_m": 0.000035,
+        "rho_ohm_m": 1.75e-8
+      },
+      {
+        "id": "PB",
+        "u": "PT",
+        "v": "PB",
+        "length_m": 0.03048,
+        "width_m": 0.000635,
+        "thickness_m": 0.000035,
+        "rho_ohm_m": 1.75e-8
+      }
+    ],
+    "neg": [
+      {
+        "id": "N",
+        "u": "N0",
+        "v": "NT",
+        "length_m": 0.01524,
+        "width_m": 0.000762,
+        "thickness_m": 0.000035,
+        "rho_ohm_m": 1.75e-8
+      },
+      {
+        "id": "NA",
+        "u": "NT",
+        "v": "NA",
+        "length_m": 0.03556,
+        "width_m": 0.000508,
+        "thickness_m": 0.000035,
+        "rho_ohm_m": 1.75e-8
+      },
+      {
+        "id": "NB",
+        "u": "NT",
+        "v": "NB",
+        "length_m": 0.03556,
+        "width_m": 0.000635,
+        "thickness_m": 0.000035,
+        "rho_ohm_m": 1.75e-8
+      }
+    ]
+  },
+  "cases": {
+    "A_only": {
+      "A": 0.5,
+      "B": 0
+    },
+    "B_only": {
+      "A": 0,
+      "B": 1.5
+    },
+    "both": {
+      "A": 0.5,
+      "B": 1.5
+    }
+  }
+}

@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""VoltReach V0.5 命令行入口：真实工程快照 + 端点/工况配置 → 双负载供电与回流树形网络报告。
+
+用法
+----
+  python -B verify/power_tree_cli.py --snapshot SNAP.json --config CFG.json \
+      [--out-dir DIR] [--project-dir 隔离工程目录] [--text]
+
+说明
+----
+  * 只读快照 JSON 与配置 JSON；分析器 power_tree.py 不读布局计划、手算 CSV 或任何固定坐标；
+  * 若给出 --project-dir，会在分析前后各取一次目录清单（相对路径/大小/SHA256），证明只读未写工程；
+  * 几何/网络抽取由 power_tree.py 完成；数值求解交给 33A radial_dc.py（verify/vendor/radial_dc），
+    并与 power_tree 自带算术逐边/逐负载/逐工况交叉核对；不一致时状态降为 unknown（退出码 6）；
+  * 退出码：0 ok / 2 input_error / 3 unsupported / 4 open / 5 partial / 6 unknown / 7 conflict。
+
+输出文件（--out-dir 下）
+----------------------
+  result.json / summary.txt / branch_table.csv / edge_table.csv / conditions_summary.csv
+  radial_model.json / radial_report.json（若径向求解器执行）
+  project_manifest_before.json / project_manifest_after.json（若给出 --project-dir）
+  manifest.json（输入哈希、输出文件、只读结论、状态）
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime
+import hashlib
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import power_tree as pt  # noqa: E402
+import radial_adapter as ra  # noqa: E402
+import sch_gen as sg  # noqa: E402
+
+CLASS_LABEL = {"common": "共用段"}
+
+
+def _now():
+    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 16), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _class_label(side, cls):
+    if cls in CLASS_LABEL:
+        return ("正极" if side == "positive" else "负极") + "共用段"
+    if cls.startswith("branch:"):
+        return ("正极" if side == "positive" else "负极") + cls.split(":", 1)[1] + "分支"
+    if cls.startswith("shared:"):
+        return "共享段(" + cls.split(":", 1)[1] + ")"
+    return cls
+
+
+def _num(v, nd=6):
+    if v is None:
+        return ""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return ("%." + str(nd) + "f") % float(v)
+    return str(v)
+
+
+def _load_json(path):
+    with open(path, "r", encoding="utf-8-sig") as f:
+        return json.load(f)
+
+
+def _write_json(path, obj):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2, allow_nan=False)
+        f.write("\n")
+    return path
+
+
+def _write_csv(path, header, rows):
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(header)
+        for r in rows:
+            w.writerow(r)
+    return path
+
+
+def _result_files(res):
+    """生成 CSV 行的纯函数（便于测试）。"""
+    branch_rows, edge_rows, cond_rows = [], [], []
+    rad = res.get("radial_dc") or {}
+    for b in res.get("branch_rows") or []:
+        for cn, pc in (b.get("per_condition") or {}).items():
+            branch_rows.append([
+                cn, b["side"], _class_label(b["side"], b["class"]), b["class"], "+".join(b.get("served_loads") or []),
+                _num(b["length_mil"], 3), _num(b.get("width_mil"), 3), _num(b.get("resistance_mOhm"), 6),
+                _num(b.get("copper_resistance_mOhm"), 6), "是" if b.get("resistance_complete") else "否",
+                b.get("via_count"), _num(pc.get("current_A"), 6), _num(pc.get("drop_mV"), 6), _num(pc.get("loss_mW"), 6),
+                _num(pc.get("copper_drop_mV"), 6), _num(pc.get("copper_loss_mW"), 6),
+                b.get("unresolved") or "",
+            ])
+    for side in ("positive", "negative"):
+        for e in (res.get("trees", {}).get(side, {}).get("edges") or []):
+            for cn, pc in (e.get("per_condition") or {}).items():
+                edge_rows.append([
+                    cn, e["id"], side, e["kind"], e.get("primitive_id") or "", e.get("net") or "",
+                    e.get("layer"), _num(e.get("x1"), 3), _num(e.get("y1"), 3), _num(e.get("x2"), 3), _num(e.get("y2"), 3),
+                    _num(e.get("length_mil"), 3), _num(e.get("width_mil"), 3), _num(e.get("resistance_mOhm"), 6),
+                    e.get("resistance_basis") or "", _num(pc.get("current_A"), 6), _num(pc.get("drop_mV"), 6),
+                    _num(pc.get("loss_mW"), 6), "+".join(e.get("served_loads") or []), e.get("class") or "",
+                    e["from"]["node"], e["to"]["node"],
+                ])
+    for cn, ci in (res.get("conditions") or {}).items():
+        pc = (res.get("trees", {}).get("positive", {}).get("conditions", {}) or {}).get(cn) or {}
+        nc = (res.get("trees", {}).get("negative", {}).get("conditions", {}) or {}).get(cn) or {}
+        rc = (rad.get("conditions") or {}).get(cn) or {}
+        for ld, li in (ci.get("loops") or {}).items():
+            rl = (rc.get("loads") or {}).get(ld)
+            cond_rows.append([
+                cn, ld, "是" if li.get("enabled") else "否", _num(li.get("loop_drop_mV"), 6),
+                _num(li.get("positive_side_drop_mV"), 6), _num(li.get("negative_side_drop_mV"), 6),
+                "是" if li.get("complete") else "否", li.get("reason") or "", ";".join(li.get("unresolved") or []),
+                _num(ci.get("total_source_current_A"), 6), _num(pc.get("root_adjacent_current_sum_A"), 6),
+                _num(nc.get("root_adjacent_current_sum_A"), 6), "是" if ci.get("conservation_ok") else "否",
+                rad.get("status") or "",
+                _num(None if rl is None or rl.get("drop_v") is None else rl["drop_v"] * 1000.0, 6),
+                _num(rc.get("known_loss_mW"), 6),
+                "通过" if (rad.get("cross_check") or {}).get("ok") else ("跳过" if not rad.get("executed") else "未通过"),
+            ])
+    return branch_rows, edge_rows, cond_rows
+
+
+BRANCH_HEADER = ["工况", "侧", "物理段", "类别代码", "下游负载", "长度_mil", "宽度_mil", "电阻_mOhm", "平面铜电阻_mOhm",
+                 "电阻完整", "过孔数", "电流_A", "压降_mV", "损耗_mW", "平面铜压降_mV", "平面铜损耗_mW", "未核算原因"]
+EDGE_HEADER = ["工况", "边ID", "侧", "类型", "图元ID", "网络", "层", "起点x", "起点y", "终点x", "终点y", "长_mil", "宽_mil",
+               "电阻_mOhm", "电阻依据", "电流_A", "压降_mV", "损耗_mW", "下游负载", "类别", "起点节点", "终点节点"]
+COND_HEADER = ["工况", "负载", "使能", "环路压降_mV", "正侧压降_mV", "负侧压降_mV", "完整", "电压未判原因", "未核算电阻项",
+               "总电流_A", "正侧根相邻电流和_A", "负侧根相邻电流和_A", "根部电流守恒", "径向求解器状态",
+               "径向环路压降_mV", "径向已知损耗合计_mW", "交叉核对"]
+
+
+def run_pipeline(snapshot_path, config_path, project_dir=None):
+    """读取快照与配置 → power_tree 抽图 → radial_dc 求解/交叉核对 → 返回 (result, meta)。"""
+    snap = _load_json(snapshot_path)
+    cfg = _load_json(config_path)
+    meta = {"snapshot_path": os.path.abspath(snapshot_path), "snapshot_sha256": _sha256(snapshot_path),
+            "config_path": os.path.abspath(config_path), "config_sha256": _sha256(config_path), "source": "independent_snapshot"}
+    ro = None
+    before = None
+    if project_dir:
+        before = sg.tree_manifest(project_dir)
+    result = pt.analyze_snapshot(snap, cfg, meta)
+    rd = ra.run(result)
+    result["radial_dc"] = rd
+    if result.get("status") in ("ok", "partial") and (rd.get("cross_check") or {}).get("ok") is not True:
+        reasons = [m for m in ((rd.get("cross_check") or {}).get("mismatches") or [])][:5]
+        result["errors"].append("径向求解器 radial_dc 交叉核对未通过或未执行（%s）：%s" % (rd.get("reason"), reasons))
+        result["status"] = "unknown"
+        result["exit_code"] = pt.STATUS_EXIT["unknown"]
+    result["ok"] = result["status"] == "ok"
+    result["meta"] = {"snapshot_path": meta["snapshot_path"], "config_path": meta["config_path"],
+                      "snapshot_sha256": meta["snapshot_sha256"], "config_sha256": meta["config_sha256"]}
+    if project_dir:
+        after = sg.tree_manifest(project_dir)
+        changed = sorted(rel for rel in (set(before) | set(after)) if before.get(rel) != after.get(rel))
+        ro = {"checked": True, "project_dir": os.path.abspath(project_dir), "unchanged": not changed,
+              "files_before": len(before), "files_after": len(after), "changed": changed,
+              "method": "分析前后各取目录清单（相对路径/大小/SHA256）比对"}
+        result["read_only"] = ro
+        if changed:
+            result["warnings"].append("分析前后工程目录清单发生变化：%s" % changed[:10])
+        result["_project_manifests"] = {"before": before, "after": after}
+    return result, meta
+
+
+def main(argv=None):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+    ap = argparse.ArgumentParser(description="VoltReach V0.5 双负载供电与回流树形网络分析（真实 PCB 回读快照 + 33A radial_dc）")
+    ap.add_argument("--snapshot", required=True, help="真实回读快照 JSON（readback_pcb.js 输出）")
+    ap.add_argument("--config", required=True, help="端点/工况/参数配置 JSON（不读手算 CSV）")
+    ap.add_argument("--out-dir", default=None, help="输出目录（写 result.json 及各表）")
+    ap.add_argument("--project-dir", default=None, help="隔离工程目录（只读分析前后清单比对）")
+    ap.add_argument("--text", action="store_true", help="在标准输出打印中文摘要")
+    args = ap.parse_args(argv)
+
+    result, meta = run_pipeline(args.snapshot, args.config, args.project_dir)
+    manifests = result.pop("_project_manifests", None)
+    written = []
+    out_dir = args.out_dir
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+        written.append(_write_json(os.path.join(out_dir, "result.json"), result))
+        br, er, cr = _result_files(result)
+        written.append(_write_csv(os.path.join(out_dir, "branch_table.csv"), BRANCH_HEADER, br))
+        written.append(_write_csv(os.path.join(out_dir, "edge_table.csv"), EDGE_HEADER, er))
+        written.append(_write_csv(os.path.join(out_dir, "conditions_summary.csv"), COND_HEADER, cr))
+        rad = result.get("radial_dc") or {}
+        if rad.get("model") is not None:
+            written.append(_write_json(os.path.join(out_dir, "radial_model.json"), rad["model"]))
+        if rad.get("report") is not None:
+            written.append(_write_json(os.path.join(out_dir, "radial_report.json"), rad["report"]))
+        if manifests:
+            written.append(_write_json(os.path.join(out_dir, "project_manifest_before.json"), manifests["before"]))
+            written.append(_write_json(os.path.join(out_dir, "project_manifest_after.json"), manifests["after"]))
+        text = pt.summarize_text(result) + "\n"
+        if result.get("read_only"):
+            ro = result["read_only"]
+            text += "只读核对：分析前后工程目录清单%s（%d → %d 个文件）\n" % (
+                "一致，未写入工程" if ro["unchanged"] else "发生变化：%s" % ro["changed"], ro["files_before"], ro["files_after"])
+        sp = os.path.join(out_dir, "summary.txt")
+        with open(sp, "w", encoding="utf-8") as f:
+            f.write(text)
+        written.append(sp)
+        manifest = {"generated_at": _now(), "tool": "power_tree_cli.py / power_tree %s + radial_adapter" % pt.SCHEMA,
+                    "inputs": meta, "status": result["status"], "exit_code": result["exit_code"],
+                    "read_only": result.get("read_only"), "outputs": [{"file": os.path.basename(p), "size": os.path.getsize(p),
+                                                                       "sha256": _sha256(p)} for p in written]}
+        _write_json(os.path.join(out_dir, "manifest.json"), manifest)
+    if args.text or not out_dir:
+        sys.stdout.write(pt.summarize_text(result) + "\n")
+    return int(result.get("exit_code", 2))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
