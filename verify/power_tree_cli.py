@@ -12,6 +12,11 @@
   0=全部开启负载合格(PASS)、1=完成计算但有超限(FAIL)、2=输入错误或未能判定(INPUT_ERROR/UNDETERMINED)；
   COMPUTED 求解状态不等于工程合格，stdout 同时打印 V0.5 与 V0.6 两段摘要。
 
+  --html [PATH] 由同一次分析输出的快照/树/正式判定生成单文件可交互 HTML 报告（复用 39A 界面，离线打开，
+  无需网络或 Python 服务）：给出 PATH 写到该路径；只写 --html 不带 PATH 且同时有 --out-dir 时写
+  <out-dir>/voltreach_report.html。是否带 --load-spec 均可（无 spec 时仅展示 V0.5 几何/损耗，不作电压判定）。
+  HTML 不改变分析退出码；若报告写出失败则退出码为 2 并在 stderr 说明。
+
 说明
 ----
   * 只读快照 JSON 与配置 JSON；分析器 power_tree.py 不读布局计划、手算 CSV 或任何固定坐标；
@@ -26,6 +31,7 @@
   radial_model.json / radial_report.json（若径向求解器执行）
   voltage_report.json / voltage_summary.txt / voltage_load_table.csv / voltage_inverse_table.csv /
   voltage_constraints.csv / voltage_shared_segments.csv（若给出 --load-spec）
+  voltreach_report.html 或 --html 指定路径（单文件离线交互报告）
   project_manifest_before.json / project_manifest_after.json（若给出 --project-dir）
   manifest.json（输入哈希、输出文件、只读结论、状态）
 """
@@ -47,6 +53,7 @@ import power_tree as pt  # noqa: E402
 import radial_adapter as ra  # noqa: E402
 import sch_gen as sg  # noqa: E402
 import volt_assess as va  # noqa: E402
+from v07_report import generator as report_gen  # noqa: E402
 
 CLASS_LABEL = {"common": "共用段"}
 
@@ -218,13 +225,21 @@ def main(argv=None):
     ap.add_argument("--out-dir", default=None, help="输出目录（写 result.json 及各表）")
     ap.add_argument("--project-dir", default=None, help="隔离工程目录（只读分析前后清单比对）")
     ap.add_argument("--load-spec", default=None, help="V0.6 负载电压与电流反求规格 JSON（可选；给出后进程退出码按 V0.6 工程汇总 0/1/2）")
+    ap.add_argument("--html", nargs="?", const="AUTO", default=None, metavar="PATH",
+                    help="生成可独立打开的交互式 HTML 报告（给出 PATH；或只写 --html 配合 --out-dir 写到 <out-dir>/voltreach_report.html）")
     ap.add_argument("--text", action="store_true", help="在标准输出打印中文摘要")
     args = ap.parse_args(argv)
+    if args.html == "AUTO" and not args.out_dir:
+        sys.stderr.write("--html 需要给出输出路径，或同时提供 --out-dir（写到 <out-dir>/voltreach_report.html）\n")
+        return 2
 
     result, meta = run_pipeline(args.snapshot, args.config, args.project_dir, args.load_spec)
     manifests = result.pop("_project_manifests", None)
     written = []
     out_dir = args.out_dir
+    html_target = None
+    if args.html:
+        html_target = os.path.join(out_dir, "voltreach_report.html") if args.html == "AUTO" else args.html
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
         written.append(_write_json(os.path.join(out_dir, "result.json"), result))
@@ -263,6 +278,20 @@ def main(argv=None):
         with open(sp, "w", encoding="utf-8") as f:
             f.write(text)
         written.append(sp)
+    html_info, html_error = None, None
+    if args.html:
+        try:
+            snap_data = _load_json(args.snapshot)
+            html_info = report_gen.write_report(html_target, result, snap_data,
+                                                snapshot_sha256=meta.get("snapshot_sha256"),
+                                                config_sha256=meta.get("config_sha256"),
+                                                spec_sha256=(result.get("meta") or {}).get("spec_sha256"))
+            if out_dir:
+                written.append(html_info["path"])
+        except Exception as exc:  # 报告写出失败需显式报错，不静默
+            html_error = str(exc)
+            sys.stderr.write("交互报告生成失败：%s\n" % html_error)
+    if out_dir:
         manifest = {"generated_at": _now(), "tool": "power_tree_cli.py / power_tree %s + radial_adapter (+ volt_assess v06)" % pt.SCHEMA,
                     "inputs": meta, "status": result["status"], "exit_code": result["exit_code"],
                     "read_only": result.get("read_only"), "outputs": [{"file": os.path.basename(p), "size": os.path.getsize(p),
@@ -272,11 +301,19 @@ def main(argv=None):
                                               "engineering": (assessment.get("verdict") or {}).get("engineering"),
                                               "exit_code": (assessment.get("verdict") or {}).get("exit_code"),
                                               "note": "带 --load-spec 时进程退出码取此 exit_code（0 PASS/1 FAIL/2 未定或输入错误）"}
+        if html_info is not None:
+            manifest["html_report"] = {"file": os.path.basename(html_info["path"]), "size": html_info["size"],
+                                       "sha256": html_info["sha256"], "schema": report_gen.SCHEMA,
+                                       "note": "单文件离线交互报告，不改变工程结论与退出码"}
+        elif html_error is not None:
+            manifest["html_report"] = {"status": "error", "error": html_error}
         _write_json(os.path.join(out_dir, "manifest.json"), manifest)
     if args.text or not out_dir:
         sys.stdout.write(pt.summarize_text(result) + "\n")
         if result.get("voltage_assessment") is not None:
             sys.stdout.write("\n" + va.summarize_v06(result["voltage_assessment"]))
+    if html_error is not None:
+        return 2
     if result.get("voltage_assessment") is not None:
         return int((result["voltage_assessment"].get("verdict") or {}).get("exit_code", 2))
     return int(result.get("exit_code", 2))

@@ -1,0 +1,640 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>电之所至 · 供电压降交互报告</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f5;color:#142a3d;font:14px/1.45 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}button,input{font:inherit;cursor:pointer}button{border:0;color:inherit;background:transparent;font-weight:600;transition:background .16s}button:hover{background:#e2eef2}button:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:3px solid #46bfaf;outline-offset:2px}button:disabled{cursor:default;opacity:.55}h1,h2,h3,p{margin:0}main,header>div{max-width:1400px;margin:auto;padding:0 3.2vw}header{background:#0e2132;color:white}header>div,.row,.brand,.group,.legend{display:flex;align-items:center;gap:10px}.row,header>div{justify-content:space-between}header>div{height:62px}.brand{font-size:19px;font-weight:700;letter-spacing:1px}.brand span{font:600 14px Arial;letter-spacing:.6px;color:#80e7d6}.brand svg{width:32px}.headnote{font-size:12px;color:#cbdae6}.headnote b{font:12px Consolas,monospace;color:#a3becc;margin-left:16px}main{padding-bottom:30px}.title{margin:22px 0 17px}h1{font-size:25px;letter-spacing:.5px}h2{font-size:16px}small,.muted{color:#586f80;font-size:12px}.sub{font-size:13px;color:#526b7e;margin-top:5px}.group{background:#dce6eb;border-radius:10px;gap:2px;padding:4px}.group button,.btn{border-radius:7px;padding:8px 17px;font-size:13px;white-space:nowrap}.group .active{background:white;box-shadow:0 1px 5px #17385320;color:#006d63}.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(350px,1fr);gap:18px;align-items:stretch}.card{background:white;border-radius:16px;border:1px solid #dae4e9;box-shadow:0 4px 12px #14324a04;overflow:hidden}.left{display:flex;flex-direction:column}.screen{background:radial-gradient(ellipse at 48% 35%,#203e51,#0d2032 85%);color:#edf6fe;flex:1;display:flex;flex-direction:column}.tools{padding:15px 19px 0}.tools .group{background:#0b1b2a80;padding:3px}.tools button{font-size:12px;color:#a8c0d3;padding:6px 12px}.tools button:hover,.tools .active{background:#355267;color:white}.map{flex:1;display:flex;align-items:center;justify-content:center;position:relative;background-image:radial-gradient(#9cbcd51e 1px,transparent 1px);background-size:16px 16px;margin:10px 0 0}.map svg{width:100%;height:clamp(316px,41vh,470px);overflow:visible}.legend{justify-content:center;color:#c0d3df;font-size:12px;gap:20px;padding:9px 6px 17px}.legend i{display:inline-block;width:15px;height:4px;border-radius:5px;margin-right:6px;vertical-align:middle}
+.inspect{padding:17px 21px}.tag{display:inline-block;font:600 12px Consolas,monospace;color:#136469;background:#e6f5f3;padding:4px 7px;border-radius:5px}.link{color:#096e68;padding:5px 8px;border-radius:5px;font-size:13px}.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:13px 0 10px}.stats div+div{border-left:1px solid #e1e9ee;padding-left:15px}.stats strong{display:block;font:600 21px/1.5 Consolas,monospace}.stats em{font:12px Arial;color:#516a7b}.mono{font-family:Consolas,monospace}.right{padding:20px;display:flex;flex-direction:column;gap:14px}.status{font-size:12px;padding:4px 10px;border-radius:6px;font-weight:600}.bad{background:#fff0eb;color:#b43b1c}.good{color:#046f5b;background:#e1f7ee}.quiet{color:#55697a;background:#eef3f6}.load{padding:13px 15px 12px;border:1px solid #d8e3e9;border-radius:11px;width:100%;text-align:left;font-weight:400;display:block}.load:hover{background:#f5fbfb}.load.focus{box-shadow:inset 0 0 0 1px #14887e;border-color:#14887e}.load.warn.focus{box-shadow:inset 0 0 0 1px #df7b45;border-color:#df7b45}.load b{font-weight:600}.load strong{font:700 26px/1.3 Consolas,monospace}.load .row{gap:5px}.load .muted{margin-top:5px;display:block}.meter{height:5px;border-radius:5px;background:#e8eef2;position:relative;display:flex;overflow:hidden;margin-top:10px}.meter i{background:#17ae9d}.meter i+i{background:#479ee9}.meter u{position:absolute;background:#223c4b;width:2px;height:100%;left:62.5%}.tune{border-top:1px solid #e1e9ed;padding-top:14px;margin-top:auto}.amps{font:700 22px Consolas,monospace;color:#067a72}input{accent-color:#087e76;width:100%;margin:10px 0 1px}#limit{position:absolute;top:7px;height:19px;border-left:2px dashed #c36b26;pointer-events:none}.axis{font:12px Consolas,monospace;color:#536a7a;position:relative}.axis span:nth-child(2){position:absolute;transform:translateX(-50%);color:#99501d}.action{background:#f1f6f8;border-radius:10px;padding:12px 14px;font-size:13px}.action p{margin:5px 0 10px;line-height:1.6}.btn{background:#0c746c;color:white}.btn:hover{background:#095850}.notes{margin-top:14px;font-size:12px;line-height:1.7;color:#556e7d}.extra{margin-top:16px}.extra summary{padding:14px 19px;font-weight:600;cursor:pointer}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:right;font-size:13px;white-space:nowrap}th,td{padding:9px 14px;border-top:1px solid #e5edf1}th{color:#476376;background:#f5f8fa}td:first-child,th:first-child{text-align:left}tr.sel{background:#ffefda}tr[data-i]{cursor:pointer}tr[data-i]:hover{background:#d9f4ee}.trace{cursor:pointer}.trace:hover .halo,.trace:focus .halo{opacity:.5}.wire{stroke-linecap:round}.tap{cursor:pointer}.tap:hover text{fill:#fff}.pcbtext{font-family:Consolas,"Microsoft YaHei",monospace}.foot{padding:12px 20px;color:#546f80;font-size:12px;overflow-wrap:anywhere}.dot{display:inline-block;width:7px;height:7px;background:#5cdcc7;border-radius:50%;margin-right:7px}
+@media(min-width:1500px){main,header>div{padding-left:45px;padding-right:45px}}
+@media(max-width:940px){.grid{grid-template-columns:1fr}.map svg{height:auto}.title{align-items:flex-start;flex-direction:column}.right{gap:10px}.headnote b{display:none}}
+@media(max-width:540px){.brand span,.headnote b{display:none}.headnote{font-size:11px}.tools{padding:12px 12px 0}.tools button{padding:6px 8px}.stats strong{font-size:16px}.stats div+div{padding-left:7px}.stats em{font-size:10px}.legend{gap:11px;font-size:11px}.inspect,.right{padding:14px}.inspect .row{flex-wrap:wrap}.stats{gap:3px}h1{font-size:22px}.sub{font-size:12px}.title{margin:14px 0}.group button{padding:7px 12px}.tools .group button{padding:6px 7px}.legend i{width:10px}.card{border-radius:12px}.map svg{height:70vw}.right{padding-bottom:16px}}
+select,.upl{font:inherit;color:inherit;padding:7px 10px;border:1px solid #bfd1dc;border-radius:7px;background:white;cursor:pointer}header select{background:#20384b;border-color:#4c6879;max-width:42vw}header .upl{background:#047a71;border:0}.tools{flex-wrap:wrap}.legend{flex-wrap:wrap;gap:12px}.tools .group button{padding:6px 9px}.map{overflow:hidden}.map svg{height:clamp(350px,44vh,630px);touch-action:none}.screen:fullscreen .map svg{height:80vh}.map text,.map .fg{pointer-events:none}.float{position:fixed;z-index:99;pointer-events:none;background:#061925f5;color:white;line-height:1.8;border:1px solid #6797a3;border-radius:9px;padding:8px 14px;font-size:13px}.trace:hover .wire{stroke:white}#msg{color:#a03721;font-weight:bold}#info{line-height:1.8;color:#536a7a}#identity{overflow-wrap:anywhere}.compare{border-top:1px solid #dbe5ea;padding-top:10px}.compare p{font-size:13px;margin:6px 0}.right{gap:12px}.stats strong{font-size:18px}.small{font-size:12px}.off{opacity:.5}.warntext{color:#b5461d}.sub{max-width:700px}#width{width:90px;padding:5px}.xy{color:#a6c5cd;font-size:11px;text-align:center;padding-bottom:8px}.screen .link{color:#bde7e8}.screen .link:hover{background:#30495a}.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.compare .status{display:inline-block}.soft{font-weight:400}#notice{font-size:12px;color:#695129}#board{cursor:grab}#board:active{cursor:grabbing}.tap{pointer-events:auto}.bar select{max-width:35vw}.right button.load{padding:11px 14px}.bar input[type=number]{font-family:Consolas}.screen .bar{justify-content:center}#upload,#photo,#pair{display:none}.kv{font-size:12px;padding:4px;color:#506e7d}.inspect{padding:14px 18px}.tools h2{white-space:nowrap}.extra .foot{line-height:1.9}.tag{max-width:140px;overflow-wrap:anywhere}
+@media(max-width:600px){header .brand{font-size:0;gap:0}header .row{gap:5px}.bar{gap:4px}.map svg{height:79vw}.title{gap:8px}.stats strong{font-size:14px}.stats{gap:0}.group{gap:0}.tools{gap:6px}.legend{gap:8px}.tools h2{font-size:13px}.right{padding:13px}.inspect{padding:12px}.bar button{padding:7px}.screen .bar{font-size:11px}.stats div+div{padding-left:4px}}
+.chip{display:inline-block;font-size:11px;line-height:1.5;padding:1px 6px;border-radius:5px;background:#e6f5f3;color:#0d6c63;margin-left:5px;font-weight:600;vertical-align:middle}.chip.warn{background:#ffe9dc;color:#a4421b}.chip.gray{background:#e9eef2;color:#586f80}.chip.target{background:#e3f0ff;color:#1d5d9e}.load.gray{opacity:.78;background:#f4f7f9}.load.gray:hover{background:#eef2f5}.status.hint{background:#fff3e0;color:#8a5310}#integrity{background:#fff0eb;color:#a03721;border:1px solid #f0b8a8;border-radius:10px;padding:12px 16px;margin:12px 0;font-weight:600}#verdictcard .foot{line-height:1.9}#verdictcard table{white-space:normal}#verdictcard th,#verdictcard td{padding:7px 10px;vertical-align:top}.subtable{margin:8px 0 4px;border-top:1px solid #e5edf1}.subtable td:nth-child(2),.subtable td:nth-child(3){text-align:left}#loaddetail{font-size:12px;line-height:1.8}#loaddetail b{display:block;margin-bottom:2px}#worstinfo{font-size:12px;color:#586f80;margin-top:5px}tr.unk{color:#708699;background:#f3f6f8}tr[data-con]{cursor:pointer}tr[data-con]:hover{background:#d9f4ee}#trialnote{font-size:12px;line-height:1.6;color:#7a5a1e;background:#fff8ec;border-radius:7px;padding:5px 8px;margin-top:4px}#formal small{font-weight:400;color:#586f80}#formal .status{white-space:nowrap}.quietload{background:#fbfcfd}</style>
+<header><div><div class="brand"><svg viewBox="0 0 36 36" fill="none"><rect x="1" y="1" width="34" height="34" rx="10" fill="#59e5cc"/><path d="M21 5 8 20h9l-2 11 13-16h-9z" fill="#102e3b"/></svg>电之所至 <span>VoltReach</span></div><div class="bar"><select id="project" aria-label="工程"></select><label class="upl" title="同时选择快照 JSON 与 result.json">导入工程数据<input type="file" id="upload" multiple accept=".json"></label></div></div></header>
+<main><div id="msg" role="alert"></div><div id="integrity" hidden></div>
+<div class="title row"><div><h1>供电路径与压降</h1><form class="bar sub" id="volts"><label>源端 <input type="number" step="0.0001" required min="0.001" max="1000" id="vin" style="width:78px"> V</label><label>最低 <input type="number" step="0.0001" required min="0.001" max="1000" id="vmin" style="width:78px"> V</label><button class="link" id="voltapply" type="submit">应用</button><span id="voltnote"></span><span id="sub"></span></form></div><div id="modes" class="group"></div></div>
+<div class="row card" id="formal" style="padding:11px 16px;margin-bottom:15px;flex-wrap:wrap"></div>
+<div class="grid"><section class="card left"><div class="screen"><div class="row tools"><h2>PCB 顶视图</h2><div class="group" id="layers"><button data-layer="0">双层</button><button data-layer="1">顶层</button><button data-layer="2">底层</button></div><div class="group"><button id="zoomout">−</button><button id="fit">复位</button><button id="zoomin">＋</button><button id="full">全屏</button></div></div>
+<div class="map"><svg id="board" role="group" aria-label="点选铜线，滚轮缩放，拖动平移"></svg><div id="tip" hidden class="float"></div></div>
+<div class="legend"><span><i style="background:#32dbc0"></i>正线</span><span><i style="background:#5ab6ff"></i>回流</span><span><i style="background:#ff795a"></i>最大压降</span><span><i style="background:#ffbf68"></i>选中</span><span><i style="background:#708699"></i>未核算</span></div>
+<div class="bar"><label class="link">叠加原始板图<input type="file" id="photo" accept="image/png,image/jpeg"></label><button class="link" id="clear">移除底图</button><button class="link" id="labels">隐藏位号</button></div><div class="xy" id="mapnote"></div></div>
+<div class="inspect"><div class="row"><div><span id="eid" class="tag"></span>　<b id="ename"></b></div><button class="link" id="worst">定位最大压降段 ↗</button></div><div id="stats" class="stats"></div><div class="row"><span id="identity" class="muted"></span><button class="link" id="locate">EDA 定位</button></div><p id="worstinfo"></p><p id="notice"></p></div></section>
+<section class="right card"><div class="row"><h2>负载端电压</h2><span id="flag" class="status"></span></div><div id="loads" style="display:grid;gap:9px"></div><div id="loaddetail" class="action" hidden></div>
+<div class="row muted"><span><span id="budget"></span> · 黑线为上限</span><span id="loss"></span></div>
+<div><div class="row"><b id="sliderlabel">目标电流</b><span id="amp" class="amps">—</span></div><input id="slider" type="range" min="0" max="200" step="1" aria-label="目标负载电流"><div class="row"><span id="bound" class="muted"></span><button id="apply" class="link"></button></div><div id="trialnote" class="muted"></div></div>
+<div class="compare"><div class="row"><h2>改前 / 改后</h2><button id="undo" class="link">重置对比</button></div><div class="bar" style="margin:7px 0"><span id="widthtext"></span><input type="number" id="width" min="0.1" max="1000" step="0.1" aria-label="试算线宽"><span>mil</span><button class="btn" id="simulate">试算加宽</button></div>
+<div class="action" id="diff"></div><div class="row"><label class="link">导入改后快照和报告 ↗<input type="file" multiple id="pair" accept=".json"></label><button class="link" id="reset">恢复初始值</button></div></div></section></div>
+<details class="extra card" id="verdictcard" open><summary>正式判定、工况与约束　<small>点击约束行按图元定位；正式结论与交互试算分开</small></summary><div class="foot" id="verdictbody"></div></details>
+<details class="extra card" id="extra"><summary>逐段核算与图元对应　<small>分析范围内的铜线 · 点击行定位；灰显为未核算</small></summary><div class="scroll"><table><thead><tr><th>计算边</th><th>支路</th><th>网络</th><th>层</th><th>长度 mil</th><th>宽度 mil</th><th>电阻 mΩ</th><th>电流 A</th><th>压降 mV</th><th>损耗 mW</th><th>图元ID</th><th>核对</th></tr></thead><tbody id="rows"></tbody></table></div><div class="foot" id="hash"></div></details>
+<details class="extra card" id="bindingcard"><summary>报告绑定、口径与限制　<small>数据摘要、范围与未核算说明</small></summary><div class="foot" id="bindingbody"></div></details>
+<div class="notes" id="info"></div></main>
+<script>
+const REPORT_B64="__REPORT_B64__",REPORT_SHA256="__REPORT_SHA256__";
+let BUILTIN=[],REPORT=null,REPORT_DIGEST_STATE='pending';
+const $=id=>document.getElementById(id),fmt=(x,n=2)=>x==null||!Number.isFinite(+x)?'—':String(+(+x).toFixed(n)),esc=x=>String(x).replace(/[&<>"']/g,t=>'&#'+t.charCodeAt(0)+';'),finite=Number.isFinite;
+const fx=(x,n)=>(x==null||!Number.isFinite(+x))?'—':(+x).toFixed(n);
+const MINV=':min_v',MAXV=':max_v';
+function check(v,msg='报告数据不完整'){if(!v)throw Error(msg)}
+function refOf(x){return typeof x==='string'?x:(x&&typeof x.ref==='string'?x.ref:null)}
+function branch(e){return e.served.length>1?'共用':e.served.length?e.served[0]+' 支路':'未带载支线'}
+function tagLoad(tag){if(typeof tag!=='string')return null;if(tag.endsWith(MINV))return tag.slice(0,-MINV.length);if(tag.endsWith(MAXV))return tag.slice(0,-MAXV.length);return null}
+function shortTag(tag){if(tag==='source')return '源总电流上限';if(typeof tag==='string'&&tag.startsWith('edge:'))return '边 '+tag.slice(5)+' 电流上限';const l=tagLoad(tag);if(l!=null)return '负载 '+l+(tag.endsWith(MAXV)?' 电压上限':' 电压下限');return String(tag)}
+function tagList(tags){return (tags||[]).map(t=>esc(t)+'（'+esc(shortTag(t))+'）').join('、')}
+function bindingLoads(tags){const s=new Set();for(const t of tags||[]){const l=tagLoad(t);if(l!=null)s.add(l)}return s}
+function kindLabel(k){return {load_lower_voltage:'负载下限',load_upper_voltage:'负载上限',source_current_limit:'源电流上限',edge_current_limit:'边电流上限'}[k]||'其他'}
+function statusBadge(t,prefix=''){const lo=t.margin_low_mv<-1e-12,hi=t.margin_high_mv<-1e-12;let txt,m,cls;if(lo){txt=(prefix?'试算欠压 ':'欠压 ')+fmt(-t.margin_low_mv)+' mV';cls='bad'}else if(hi){txt=(prefix?'试算过压 ':'过压 ')+fmt(-t.margin_high_mv)+' mV';cls='bad'}else{txt=(prefix?'试算余量 ':'余量 ')+fmt(Math.min(t.margin_low_mv,t.margin_high_mv))+' mV';cls='good'}return {txt,cls,lo,hi}}
+function terminalText(t,prec=4){if(!finite(t.terminal_v_low))return '—';if(Math.abs(t.terminal_v_low-t.terminal_v_high)<1e-9)return (t.terminal_v_low).toFixed(prec)+' V';return (t.terminal_v_low).toFixed(prec)+'–'+(t.terminal_v_high).toFixed(prec)+' V'}
+
+function formalData(s,r,sha){
+ const a=r.voltage_assessment;if(!a)return null;
+ const b=a.binding||{};
+ if(a.status==='COMPUTED'&&['PASS','FAIL'].includes(a.verdict&&a.verdict.engineering)){
+  check(a.verdict.engineering==='PASS'||a.verdict.engineering==='FAIL','报告结论无效');
+  check(b.snapshot_sha256===sha&&b.project&&b.project.uuid===s.project.uuid&&b.pcb&&b.pcb.uuid===s.pcb.uuid&&r.input.snapshot_sha256===sha,'电压报告与工程快照不匹配');
+  check(r.input.project.uuid===s.project.uuid&&r.input.pcb.uuid===s.pcb.uuid,'报告与快照工程身份不一致');
+  const spec=a.spec;check(spec&&typeof spec==='object','缺少电压规格');const loads=r.config.loads_config.map(l=>l.id);
+  check(spec.limits_v&&typeof spec.limits_v==='object'&&Object.keys(spec.limits_v).length===loads.length&&loads.every(l=>Array.isArray(spec.limits_v[l])&&spec.limits_v[l].length===2),'负载窗口与负载不匹配');
+  check(Array.isArray(spec.source_v)&&spec.source_v.length===2&&spec.source_v[1]>0&&spec.source_v[0]>=0&&spec.source_v[0]<=spec.source_v[1],'源端窗口无效');
+  check(['none','local_pad'].includes(spec.feedback),'仅支持 none / local_pad 反馈');
+  check(loads.includes(spec.vary),'反求目标不在负载中');
+  check(a.verdict.case_verdicts&&typeof a.verdict.case_verdicts==='object','缺少工况结论');
+  for(const op of r.config.conditions){
+   const k=op.name,c=a.cases&&a.cases[k];check(c&&c.case_verdict===a.verdict.case_verdicts[k],'工况 '+k+' 结论不一致');
+   check(c.on_interval&&c.on_interval.target===spec.vary,'反求目标不一致');
+   for(const id of loads){
+    const t=c.loads&&c.loads[id],active=op.currents_A[id]>0;
+    check(t,'工况 '+k+' 缺少负载 '+id+' 判定');
+    check(active===t.enabled,'工况 '+k+' 负载 '+id+' 启用状态不一致');
+    if(!active){check(t.status==='OFF','工况 '+k+' 关断负载 '+id+' 状态应为 OFF');continue}
+    check(['PASS','FAIL'].includes(t.status),'负载状态无效');
+    const dropRec=t.positive_drop_v+t.return_rise_v;
+    check(Math.abs(dropRec-t.drop_v)<1e-9,'正线+回流不一致');
+    const slo=spec.source_v[0],shi=spec.source_v[1],win=spec.limits_v[id];
+    check(Math.abs(t.terminal_v_low-(slo-dropRec))<1e-8&&Math.abs(t.terminal_v_high-(shi-dropRec))<1e-8,'端子电压窗口与源窗口/压降不一致');
+    check(Math.abs(t.margin_low_v-(t.terminal_v_low-win[0]))<1e-8&&Math.abs(t.margin_high_v-(win[1]-t.terminal_v_high))<1e-8,'余量与窗口不一致');
+    check(Array.isArray(t.limits_v)&&Math.abs(t.limits_v[0]-win[0])<1e-12&&Math.abs(t.limits_v[1]-win[1])<1e-12,'负载窗口与规格不一致');
+    const expect=(t.margin_low_v>=-1e-12&&t.margin_high_v>=-1e-12)?'PASS':'FAIL';check(t.status===expect,'负载判定与余量不一致');
+    const loop=r.conditions&&r.conditions[k]&&r.conditions[k].loops&&r.conditions[k].loops[id];
+    if(loop)check(loop.complete===true&&finite(loop.loop_drop_mV)&&Math.abs(loop.loop_drop_mV-dropRec*1000)<1e-4,'端子电压与主报告不一致');
+   }
+   const anyFail=loads.some(l=>c.loads[l].enabled&&c.loads[l].status==='FAIL');
+   const viol=(c.current_limits&&c.current_limits.violations)||[];
+   check(c.case_verdict===(anyFail||viol.length?'FAIL':'PASS'),'工况判定与负载/违规不一致');
+  }
+  check(a.verdict.engineering===(Object.values(a.verdict.case_verdicts).includes('FAIL')?'FAIL':'PASS'),'工程汇总与工况结论不一致');
+  check(a.verdict.exit_code===(a.verdict.engineering==='PASS'?0:1),'退出码与结论不一致');
+  return {kind:'formal',a};
+ }
+ if(a.status==='UNDETERMINED'||a.status==='INPUT_ERROR'){
+  if(b.snapshot_sha256)check(b.snapshot_sha256===sha,'评估绑定与快照不一致');
+  if(b.project&&b.project.uuid)check(b.project.uuid===s.project.uuid,'评估绑定工程不一致');
+  if(b.pcb&&b.pcb.uuid)check(b.pcb.uuid===s.pcb.uuid,'评估绑定 PCB 不一致');
+  return {kind:a.status==='INPUT_ERROR'?'input_error':'undetermined',a};
+ }
+ throw Error('电压评估状态未知：'+(a.status||'—'));
+}
+function prepare(s,r,sha){
+ check(s&&typeof s==='object'&&r&&typeof r==='object'&&typeof sha==='string'&&/^[0-9a-f]{64}$/.test(sha),'快照或报告格式无效');
+ check(s.ok===true&&s.docReady===true&&Array.isArray(s.errors)&&s.errors.length===0,'快照未就绪或含错误');
+ check(s.project&&s.pcb&&r.input&&r.input.project&&r.input.pcb&&r.input.snapshot_sha256===sha&&s.pcb.uuid===r.input.pcb.uuid&&s.project.uuid===r.input.project.uuid,'快照哈希或工程身份与报告不一致');
+ check(r.config&&['ok','partial'].includes(r.status)&&['none','local_pad'].includes(r.config.feedback&&r.config.feedback.method),'需要单源树形分析结果，且为本地采样或固定源');
+ const poly=(s.polylines||[]).filter(p=>p.layer===11);check(poly.length===1,'仅支持一个矩形板框');
+ let p0=poly[0].polygon;check(Array.isArray(p0)&&p0.length===11&&p0[2]==='L','仅支持矩形板框');
+ let x=p0[0],y=p0[1],q=p0.slice(3);check(q.length===8&&q[6]===x&&q[7]===y&&q.every(finite),'仅支持矩形板框');
+ let xs=[x,q[0],q[2],q[4]],ys=[y,q[1],q[3],q[5]];check(new Set(xs).size===2&&new Set(ys).size===2&&xs.every(v=>v===xs[0]||v===xs[2])&&ys.every(v=>v===ys[0]||v===ys[2]),'仅支持矩形板框');
+ let left=Math.min(...xs),top=Math.max(...ys),W=Math.max(...xs)-left,H=top-Math.min(...ys);check(W>0&&H>0,'板框尺寸无效');
+ check((s.components||[]).concat(s.pads||[]).every(v=>finite(v.x)&&finite(v.y)&&finite(v.rotation??0)),'快照坐标无效');
+ check((s.pads||[]).every(v=>Array.isArray(v.pad)&&v.pad.length>=3&&[v.pad[1],v.pad[2]].every(finite)&&(v.hole==null||Array.isArray(v.hole)&&finite(v.hole[1]))),'焊盘形状/孔径数据无效');
+ check((s.vias||[]).every(v=>finite(v.x)&&finite(v.y)&&finite(v.diameter)&&finite(v.hole)),'过孔数据无效');
+ const loads=r.config.loads_config.map(l=>l.id);
+ check(loads.length>=1&&new Set(loads).size===loads.length&&loads.every(x=>typeof x==='string'&&x),'负载配置无效');
+ const cond=r.config.conditions;check(Array.isArray(cond)&&cond.length>0&&cond.every(c=>loads.every(l=>finite(c.currents_A?.[l])&&c.currents_A[l]>=0)),'工况配置无效');
+ const ep=r.endpoints;check(ep&&ep.source_positive&&ep.source_negative&&ep.loads&&loads.every(l=>ep.loads[l]&&ep.loads[l].positive&&ep.loads[l].negative),'缺少端点记录');
+ const refs={source:{positive:refOf(ep.source_positive),negative:refOf(ep.source_negative)},loads:{}};
+ for(const l of loads){check(refOf(ep.loads[l].positive)&&refOf(ep.loads[l].negative),'负载 '+l+' 端点记录不完整');refs.loads[l]={positive:refOf(ep.loads[l].positive),negative:refOf(ep.loads[l].negative)}}
+ const lines=s.lines||[],lineById={};for(const l of lines){check(typeof l.id==='string'&&!lineById[l.id],'快照线图元 ID 重复或缺失');lineById[l.id]=l}
+ check(lines.every(l=>[l.x1,l.y1,l.x2,l.y2,l.width].every(finite)&&l.width>0&&[1,2].includes(l.layer)),'快照走线数据无效');
+ const edges=[],unknowns=[];let unknownCount=0;
+ for(const side of ['positive','negative']){
+  const tree=r.trees&&r.trees[side];check(tree&&['ok','partial'].includes(tree.status),'路径未确认（'+side+'）');
+  for(const e of tree.edges||[]){
+   if(e.kind!=='line'){ if((e.served_loads||[]).length){ unknownCount++; unknowns.push({id:e.id,kind:e.kind,primitive_id:e.primitive_id||'',side,x:finite(e.x1)?e.x1:null,y:finite(e.y1)?e.y1:null,served:e.served_loads.slice(),net:e.net||'',layer:e.layer??null,reason:e.resistance_basis||'未知电阻'}); } continue; }
+   check(typeof e.id==='string'&&typeof e.primitive_id==='string','边缺少 ID');const raw=lineById[e.primitive_id];
+   check(raw&&raw.net===e.net&&raw.layer===e.layer&&Math.abs(raw.width-e.width_mil)<1e-9&&[e.x1,e.y1,e.x2,e.y2].every(finite),'图元与快照不一致（边 '+e.id+' / 图元 '+e.primitive_id+'）');
+   const onLine=(px,py,l)=>{const dx=l.x2-l.x1,dy=l.y2-l.y1,L=Math.hypot(dx,dy);if(!(L>0))return Math.hypot(px-l.x1,py-l.y1)<1e-6;const cross=Math.abs((px-l.x1)*dy-(py-l.y1)*dx)/L,dot=(px-l.x1)*dx+(py-l.y1)*dy;return cross<1e-4&&dot>=-1e-4&&dot<=L*L+1e-4};
+   check(onLine(e.x1,e.y1,raw)&&onLine(e.x2,e.y2,raw),'图元坐标与快照不一致（边 '+e.id+'）');
+   check(Array.isArray(e.served_loads)&&e.served_loads.every(l=>loads.includes(l))&&[1,2].includes(e.layer),'边 '+e.id+' 服务负载或层无效');
+   const known=finite(e.resistance_mOhm)&&e.resistance_mOhm>=0&&e.resistance_complete===true;
+   if(!known)unknownCount++;
+   edges.push({id:e.id,uid:e.primitive_id,layer:e.layer,net:e.net,positive:side==='positive',served:e.served_loads.slice(),res:known?e.resistance_mOhm:null,width:raw.width,len:finite(e.length_mil)?e.length_mil:Math.hypot(e.x2-e.x1,e.y2-e.y1),xy:[e.x1,e.y1,e.x2,e.y2],unknown:!known,reason:known?'':(e.resistance_basis||'电阻未知')});
+  }
+ }
+ check(edges.length>0,'没有可绘制的铜线边');
+ const loadUnknown={};for(const l of loads)loadUnknown[l]=false;
+ for(const e of edges)if(e.res==null)e.served.forEach(l=>loadUnknown[l]=true);
+ for(const u of unknowns)for(const l of u.served)loadUnknown[l]=true;
+ // 与 V0.5 主报告逐工况核对（可核算部分）
+ for(const op of cond){
+  const k=op.name,loops=r.conditions&&r.conditions[k]&&r.conditions[k].loops;check(loops,'主报告缺少工况 '+k);
+  for(const l of loads){
+   const loop=loops[l];check(loop,'主报告缺少负载 '+l+' 环路');const on=op.currents_A[l]>0;
+   if(!on){continue}
+   if(!loadUnknown[l]){
+    check(loop.complete===true&&finite(loop.loop_drop_mV),'主报告未核算负载 '+l+' 但边数据完整');
+    let d=0;for(const e of edges)if(e.res!=null&&e.served.includes(l))d+=e.res*e.served.reduce((v,o)=>v+op.currents_A[o],0);
+    check(Math.abs(d-loop.loop_drop_mV)<1e-4,'边数据与主报告不一致（工况 '+k+' 负载 '+l+'）');
+   }else check(loop.complete!==true,'边有未知电阻但主报告标记完整（工况 '+k+' 负载 '+l+'）');
+  }
+ }
+ const official=formalData(s,r,sha);
+ const formal=official&&official.kind==='formal'?official:null;
+ let trialEligible=false,trialReason='',voltEditable=false;
+ if(!formal){
+  if(!r.voltage_assessment)trialReason='本报告仅含 V0.5 几何/损耗分析（未提供 V0.6 规格），无法进行电压试算。';
+  else if(official&&official.kind==='undetermined')trialReason='正式 V0.6 未完成判定（UNDETERMINED），试算已禁用，保留局部结果与原因。';
+  else if(official&&official.kind==='input_error')trialReason='电压规格输入错误（INPUT_ERROR），试算已禁用，保留局部结果与原因。';
+ }else{
+  const spec=formal.a.spec;
+  if(unknownCount>0||loads.some(l=>loadUnknown[l]))trialReason='存在未核算路径或未知电阻项（灰显，未按 0 计），试算已禁用。';
+  else if(spec.source_max_a!=null||(spec.edge_max_a&&Object.keys(spec.edge_max_a).length>0))trialReason='正式规格含已知电流上限（source_max_a / edge_max_a）。本页试算未重算载流上限，已禁用试算；请以正式报告结论与 CLI 重算为准。';
+  else if(Math.abs(spec.source_v[1]-spec.source_v[0])>1e-12)trialReason='正式源端为区间窗口 '+fx(spec.source_v[0],4)+'–'+fx(spec.source_v[1],4)+' V；本页试算未实现源窗口全重算，已禁用试算，保留原报告静态结论。';
+  else {trialEligible=true;const f0=spec.limits_v[loads[0]];voltEditable=loads.every(l=>Math.abs(spec.limits_v[l][0]-f0[0])<1e-12&&Math.abs(spec.limits_v[l][1]-f0[1])<1e-12);}
+ }
+ const params=r.parameters||{};
+ return {official,formal,assessmentInfo:official,s,r,sha,W,H,left,top,loads,edges,unknowns,unknownCount,loadUnknown,refs,params,cond,isPartial:r.status!=='ok'||unknownCount>0||loads.some(l=>loadUnknown[l]),trialEligible,trialReason,voltEditable,target:(formal?formal.a.spec.vary:(official&&official.a&&official.a.spec?official.a.spec.vary:loads[loads.length-1])),targetKnown:!!(formal||(official&&official.a&&official.a.spec&&official.a.spec.vary))};
+}
+
+function calc(d,amps,change=null){
+ const drop=d.loads.map(()=>[0,0]),complete=d.loads.map(()=>true);let loss=0,lossComplete=true;
+ const rows=d.edges.map(e=>{
+  const I=e.served.reduce((v,l)=>v+amps[d.loads.indexOf(l)],0);
+  if(e.res==null){e.served.forEach(l=>{complete[d.loads.indexOf(l)]=false});if(I>0)lossComplete=false;return [I,null,null,null]}
+  const R=e.res*(change&&change.uid===e.uid?e.width/change.width:1),dv=I*R,lw=I*dv;loss+=lw;
+  e.served.forEach(l=>{const i=d.loads.indexOf(l);drop[i][e.positive?0:1]+=dv});
+  return [I,R,dv,lw];
+ });
+ return {rows,loss,lossComplete,drop,complete};
+}
+function otherAffect(d,lid,amps,change=null){const out={};for(const e of d.edges){if(e.res==null||!e.served.includes(lid)||e.served.length<2)continue;const R=e.res*(change&&change.uid===e.uid?e.width/change.width:1);for(const o of e.served){if(o===lid)continue;out[o]=(out[o]||0)+R*amps[d.loads.indexOf(o)]}}return out}
+function intersectEdgesForLoad(d,lid,positive){return d.edges.filter(e=>e.served.includes(lid)&&e.positive===positive)}
+function trialSpecFor(d){if(!d.formal||!d.trialEligible)return null;const lim={};for(const l of d.loads){const w=d.formal.a.spec.limits_v[l];lim[l]=d.voltEditable?[floorV/1000,w[1]]:w.slice()}const src=vin/1000;return {source_v:[src,src],limits_v:lim}}
+function trialInterval(d,ts){
+ if(!d||!d.trialEligible||!ts||!d.formal)return null;
+ const target=d.target,ti=d.loads.indexOf(target),now=curr[ti],low=ts.source_v[0],high=ts.source_v[1];
+ const cons=[];
+ function add(tag,op,b,k){if(!finite(b)||!finite(k))return;if(k===0){if(b<-1e-12)cons.push({tag,op:'impossible',value_a:null,kind:tagKind(tag),load:tagLoad(tag),edge_id:tag.startsWith('edge:')?tag.slice(5):null,edge_primitive_id:null,side:null,description:'约束冲突：固定负载/支路已超限（'+shortTag(tag)+'）'});return}const z=b/k;if(!finite(z))return;const lid=tagLoad(tag);cons.push({tag,op:k>0?'max':'min',value_a:z,kind:tagKind(tag),load:lid,edge_id:tag.startsWith('edge:')?tag.slice(5):null,edge_primitive_id:null,side:null,description:(tag===target+MINV?'负载 '+target+' 端电压下限（源端下限 − 压降 ≥ 窗口下限）':tag===target+MAXV?'负载 '+target+' 端电压上限（源端上限 − 压降 ≤ 窗口上限）；形成目标电流下界':shortTag(tag))})}
+ for(const lid of d.loads){
+  if(d.loadUnknown[lid])return null;
+  let r=0,fx=0;
+  for(const e of d.edges){if(!e.served.includes(lid))continue;if(e.res==null)return null;const R=e.res/1000;if(e.served.includes(target))r+=R;fx+=R*e.served.reduce((v,o)=>v+(o!==target?curr[d.loads.indexOf(o)]:0),0)}
+  const [llo,lhi]=ts.limits_v[lid],on=curr[d.loads.indexOf(lid)]>0;
+  if(on||lid===target){add(lid+MINV,'min',low-fx-llo,r);add(lid+MAXV,'max',lhi-high+fx,-r)}
+ }
+ let upper=null,lower=0,impossible=false;
+ for(const c of cons){if(c.op==='impossible'){impossible=true;continue}if(c.op==='max'){if(upper==null||c.value_a<upper)upper=c.value_a}else if(c.op==='min'&&c.value_a>lower)lower=c.value_a}
+ const valid=!impossible&&(upper===null||(upper>0&&upper+1e-12>=lower));
+ const status=!valid?'NO_FEASIBLE_ON':(upper===null?'NO_FINITE_BOUND':'CONDITIONAL');
+ const max=valid?upper:null,min=valid?lower:null;
+ const binding=valid&&upper!=null?cons.filter(c=>c.op==='max'&&Math.abs(c.value_a-upper)<1e-10).map(c=>c.tag):[];
+ const lb=valid&&min!=null?cons.filter(c=>c.op==='min'&&Math.abs(c.value_a-min)<=1e-10).map(c=>c.tag):[];
+ return {target,now_a:now,target_current_enabled:now>0,status,feasible:valid,min_a:min,max_a:max,binding,lower_binding:lb,binding_constraints:cons.filter(c=>binding.includes(c.tag)),lower_binding_constraints:cons.filter(c=>lb.includes(c.tag)),constraints:cons,impossible_constraints:cons.filter(c=>c.op==='impossible'),delta_to_max_a:valid&&max!=null?max-now:null,delta_to_min_a:valid&&min!=null?min-now:null,increase_available_a:valid&&max!=null?Math.max(0,max-now):null,reduce_required_a:valid&&max!=null?Math.max(0,now-max):null,need_increase_to_min_a:valid&&min!=null?Math.max(0,min-now):null,bound_basis:'voltage_only_conditional',bound_label:'条件上限（仅电压约束；不是安全载流值）'};
+}
+function tagKind(tag){if(tag==='source')return 'source_current_limit';if(typeof tag==='string'&&tag.startsWith('edge:'))return 'edge_current_limit';if(typeof tag==='string'&&tag.endsWith(MINV))return 'load_lower_voltage';if(typeof tag==='string'&&tag.endsWith(MAXV))return 'load_upper_voltage';return 'other'}
+
+function worst(){
+ let best=-1,bv=-Infinity;
+ D.edges.forEach((e,i)=>{
+  if(layer&&layer!==e.layer)return;if(focus&&!e.served.includes(focus))return;
+  const z=computed.rows[i];if(!z||z[2]==null)return;if(z[2]>bv){bv=z[2];best=i}
+ });
+ return best;
+}
+function pick(i){if(i<0||i>=D.edges.length)return;sel=i;const e=D.edges[i];if(layer&&layer!==e.layer)layer=0;focus=e.served.length===1?e.served[0]:null;draw()}
+function tick(){$('board').setAttribute('viewBox',[D.left+D.W/2+dx-D.W*.55/zoom,D.H/2+dy-D.H*.56/zoom,D.W*1.10/zoom,D.H*1.12/zoom].join(' '))}
+function edgeOk(e){return e.unknown?'未核算':'一致'}
+
+let D=null,comp=null,trial=null,sel=-1,layer=0,focus=null,zoom=1,dx=0,dy=0,bg=null,labels=true,drag=null,skip=false,curr=[],vin=null,floorV=null,voltDirty=false,uiCons=[],uiInfo=null,computed=null;
+
+function board(){
+ const {W,H,s,top,left,edges,unknowns}=D,f=Math.min(W/48,H/34),Y=y=>top-y,hot=worst(),max=hot<0?0:(computed.rows[hot][2]??0);
+ let g='<defs><pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M0 100V0H100" stroke="#315467" stroke-width="2" fill="none"/></pattern></defs>';
+ const rect=(x,y,w,h,fill,stroke,attr='')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" stroke="'+stroke+'" '+attr+'/>';
+ const txt=(x,y,t,clr='#deeff4',size=f)=>'<text class="pcbtext" text-anchor="middle" x="'+x+'" y="'+y+'" fill="'+clr+'" font-size="'+size+'" stroke="#102a39" stroke-width="'+size*.12+'" paint-order="stroke">'+esc(t)+'</text>';
+ g+=rect(left,0,W,H,'#0e3041','#7ab1be','stroke-width="6"')+rect(left,0,W,H,'url(#grid)','none');
+ if(bg)g+='<image href="'+bg+'" x="'+left+'" width="'+W+'" height="'+H+'" preserveAspectRatio="none" opacity=".8"/>';
+ const wire=(xy,w,color,attr='')=>'<path class="wire" d="M'+xy[0]+' '+Y(xy[1])+'L'+xy[2]+' '+Y(xy[3])+'" stroke="'+color+'" stroke-width="'+w+'" '+attr+'/>';
+ for(const l of s.lines||[])if(!layer||layer===l.layer)g+=wire([l.x1,l.y1,l.x2,l.y2],l.width,'#6c8195');
+ let lab='';
+ for(const c of s.components||[]){
+  const pp=(s.pads||[]).filter(p=>String(p.id).startsWith(c.id));if(!pp.length)continue;
+  const w=Math.max(...pp.map(p=>Math.abs(p.x-c.x)+((p.pad&&p.pad[1])||20)/2))+20,h=Math.max(...pp.map(p=>Math.abs(p.y-c.y)+((p.pad&&p.pad[2])||20)/2))+20;
+  if(!bg)g+=rect(c.x-w,Y(c.y)-h,2*w,2*h,'#30506043','#82a5b3','stroke-width="3" stroke-dasharray="10 7"');
+  if(labels)lab+=txt(c.x,Y(c.y)-h-15,c.designator,'#fff',f*1.18);
+ }
+ let hints='';
+ edges.forEach((e,i)=>{
+  if(layer&&layer!==e.layer)return;
+  const [x,y,X,Z]=e.xy,z=computed.rows[i],I=z[0],dv=z[2],unk=e.unknown;
+  const color=unk?'#708699':I?(e.positive?'#37dfc1':'#62baff'):'#59727f',dim=focus&&!e.served.includes(focus)&&i!==sel;
+  const active=i===hot&&max>0&&!unk;
+  g+='<g data-edge="'+i+'" class="trace" tabindex="0" role="button" aria-label="'+esc(e.id)+' 图元 '+esc(e.uid)+(dv==null?' 未核算':' '+fmt(dv)+' mV')+'" opacity="'+(dim?.28:1)+'">';
+  if(i===sel||active)g+=wire(e.xy,e.width+22,i===sel?'#ffbf68':'#ff795a','opacity=".65"');
+  g+=wire(e.xy,e.width,active?'#ff795a':i===sel?'#ffbf68':color,unk?'stroke-dasharray="7 5"':'');
+  if(I&&!unk&&e.len>f*2)g+='<path transform="translate('+((x+X)/2)+' '+Y((y+Z)/2)+') rotate('+Math.atan2(y-Z,X-x)*180/Math.PI+')" d="M-12 -10L5 0 -12 10" stroke="#092330" stroke-width="7" fill="none"/>';
+  g+=wire(e.xy,Math.max(e.width,42),'transparent')+'</g>';
+  if(i===sel){const cx=Math.min(left+W-f*3,Math.max(left+f*3,(x+X)/2)),my=Y((y+Z)/2),cy=my+(my>H*.87?-1:1)*f*1.85;
+   hints=rect(cx-f*3,cy-f,6*f,1.85*f,'#ffcb80','#3b2d1b','rx="13"')+'<text x="'+cx+'" y="'+(cy+.27*f)+'" font-size="'+f+'" text-anchor="middle" fill="#292118" font-family="Consolas">'+(dv==null?'未核算':fmt(dv)+' mV')+'</text>'}
+ });
+ for(const u of unknowns){if(u.x==null||u.y==null)continue;if(layer&&layer!==u.layer&&u.layer!=null)continue;
+  const x=u.x,y=Y(u.y);g+='<g class="unkmark" data-unknown-mark="1" opacity=".85"><rect x="'+(x-12)+'" y="'+(y-12)+'" width="24" height="24" fill="#708699" stroke="#dbe6ec" stroke-width="2" stroke-dasharray="4 3"/><text x="'+(x+17)+'" y="'+(y-10)+'" fill="#708699" font-size="'+f+'" font-family="Consolas">'+esc(u.id)+' 未核算</text></g>'}
+ g+='<g class="fg">';
+ for(const p of [...(s.pads||[]),...(s.vias||[])]){
+  if(layer&&p.layer&&p.layer!==12&&p.layer!==layer)continue;
+  let shape='ROUND',w=p.diameter,h=p.diameter;if(Array.isArray(p.pad)){shape=p.pad[0];w=p.pad[1];h=p.pad[2]}
+  if(!finite(w)||!finite(h))continue;
+  const x=p.x,y=Y(p.y),hole=Array.isArray(p.hole)?p.hole[1]:p.hole;
+  g+=rect(x-w/2,y-h/2,w,h,'#f4ce85','#9b7130','rx="'+(shape==='RECT'?0:Math.min(w,h)/2)+'" transform="rotate('+(-(p.rotation||0))+' '+x+' '+y+')"');
+  if(hole)g+='<circle cx="'+x+'" cy="'+y+'" r="'+hole/2+'" fill="#0b2130"/>';
+ }
+ $('board').innerHTML=g+lab+hints+'</g>';tick();
+ $('mapnote').textContent=bg?'已叠加用户板图 · 请核对焊盘对齐':'虚线为封装估计范围 · 位号按器件中心标注；浅灰为未进入分析树的铜线';
+}
+function budgetMvFormal(){if(!D.formal)return 0;const sp=D.formal.a.spec,minLow=Math.min(...D.loads.map(l=>sp.limits_v[l][0]));return Math.max(0,(sp.source_v[0]-minLow)*1000)}
+function updateInfo(){
+ const m=D.params||{};
+ let txt='按 '+fmt(m.temperature_C)+' ℃、铜厚 '+fmt(m.copper_thickness_um)+' μm、电阻率 '+fmt(m.resistivity_ohm_m)+' Ω·m（方阻 '+fmt(m.sheet_resistance_mOhm_per_sq,4)+' mΩ/sq）计算平面铜压降；不含焊盘扩散、过孔孔壁、连接器接触、导线及热效应，非整机或生产签核。';
+ txt+=' 端点：源 '+D.refs.source.positive+'（正）/'+D.refs.source.negative+'（负）；'+D.loads.map(l=>l+' '+D.refs.loads[l].positive+'/'+D.refs.loads[l].negative).join('；')+'。';
+ const a=D.assessmentInfo&&D.assessmentInfo.a;
+ if(a&&a.spec&&a.spec.provenance){const p=a.spec.provenance,sv=p.source_v&&p.source_v.detail?p.source_v.detail:(typeof p.source_v==='string'?p.source_v:'—');txt+=' 条件来源：'+sv+'；反馈 '+(p.feedback_location||a.spec.feedback)+'；'+(p.conditions||'');}
+ $('info').textContent=txt;
+}
+function renderBinding(R,st){
+ const h=R.hashes||{},r=R.result||{},a=r.voltage_assessment||{},b=a.binding||{};
+ let o='';
+ o+='<b>报告数据</b>：'+esc(R.schema||'—')+' · 生成于 '+esc(R.generated_at||'—')+' · 摘要校验 '+(st==='ok'?'<span class="status good">通过</span>':st==='unavailable'?'<span class="status hint">浏览器不支持校验（未验证）</span>':'<span class="status bad">失败</span>')+'<br>';
+ o+='<b>哈希绑定</b>：快照 SHA-256 <span class="mono">'+esc(h.snapshot||'—')+'</span>；配置 <span class="mono">'+esc(h.config||'—')+'</span>；电压规格 '+(h.spec?'<span class="mono">'+esc(h.spec)+'</span>':'未提供')+'<br>';
+ if(r.input)o+='<b>身份</b>：工程 <span class="mono">'+esc((r.input.project&&r.input.project.uuid)||'—')+'</span> · PCB <span class="mono">'+esc((r.input.pcb&&r.input.pcb.uuid)||'—')+'</span><br>';
+ if(a.status)o+='<b>电压评估</b>：状态 '+esc(a.status)+' · 求解 '+esc(a.solver_status||'—')+' · 工程汇总 '+esc((a.verdict&&a.verdict.engineering)||'—')+' · 退出码 '+esc((a.verdict&&a.verdict.exit_code)??'—')+'<br>';
+ if(a.spec)o+='<b>规格</b>：源端窗口 '+fx(a.spec.source_v[0],4)+'–'+fx(a.spec.source_v[1],4)+' V；负载窗口 '+D.loads.map(l=>esc(l)+' '+fx(a.spec.limits_v[l][0],4)+'–'+fx(a.spec.limits_v[l][1],4)+' V').join(' / ')+'；反求目标 '+esc(a.spec.vary)+'；反馈 '+esc(a.spec.feedback)+'；已知源电流上限 '+(a.spec.source_max_a==null?'未提供':fmt(a.spec.source_max_a,4)+' A')+'；已知边电流上限 '+(a.spec.edge_max_a&&Object.keys(a.spec.edge_max_a).length?Object.entries(a.spec.edge_max_a).map(([k,v])=>esc(k)+' '+fmt(v,4)+' A').join('、'):'未提供')+'<br>';
+ const notes=[].concat(a.notes||[],a.reasons||[],a.errors||[]);
+ if(notes.length)o+='<b>口径与原因</b>：<ul style="margin:4px 0 4px 18px;padding:0">'+notes.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
+ o+='<b>限制</b>：电阻为平面铜冻结模型；不含焊盘扩散、过孔孔壁、连接器接触、导线电阻与热效应；已知电流上限由外部给出，仅纳入交集与当前工况核对，不代表热/载流签核；交互试算仅作用于浏览器内展示，不修改任何文件或 PCB，也不改写正式结论。';
+ if(a.spec&&a.spec.provenance){const p=a.spec.provenance;o+='<br><b>来源说明</b>：源端 '+(p.source_v&&p.source_v.detail?esc(p.source_v.detail):esc(typeof p.source_v==='string'?p.source_v:'—'))+'；位置 '+esc(p.feedback_location||'—')+'；工况 '+esc(p.conditions||'—')+'；温度 '+esc(p.temperature_C??'—')+' °C；电阻范围 '+esc(p.resistance_scope||'—')+'。'}
+ $('bindingbody').innerHTML=o;
+}
+function limitsHtml(c){
+ const l=c.current_limits||{};
+ if(!l.checked)return '未提供 source_max_a / edge_max_a：反求上限仅为电压约束的条件上限，不是安全载流值。';
+ let parts=[];
+ if(l.source&&l.source.checked)parts.push('源总电流 '+fmt(l.source.current_a,4)+' A / 上限 '+fmt(l.source.limit_a,4)+' A → '+(l.source.ok?'<span class="status good">合规</span>':'<span class="status bad">超限 '+fmt(l.source.current_a-l.source.limit_a,4)+' A</span>'));
+ for(const e of l.edges||[])parts.push('边 '+esc(e.edge_id)+'（图元 '+esc(e.primitive_id||'—')+'，'+esc(e.side==='positive'?'正线':'回流')+'）电流 '+fmt(e.current_a,4)+' A / 上限 '+fmt(e.limit_a,4)+' A → '+(e.ok?'<span class="status good">合规</span>':'<span class="status bad">超限 '+fmt(e.current_a-e.limit_a,4)+' A</span>'));
+ const v=l.violations||[];
+ return '<b>当前工况已知电流上限核对：</b>'+parts.join('；')+(v.length?'　<span class="status bad">违规 '+v.length+' 项</span>':'')+'　<small>上限由外部给出，仅用于交集与当前工况核对，不代表热/载流签核。</small>';
+}
+function intervalSummary(o,now){
+ if(!o)return '—';
+ let txt;
+ if(o.status==='NO_FEASIBLE_ON')txt='无可行正电流区间（约束冲突或固定负载/支路已超限）';
+ else if(o.status==='NO_FINITE_BOUND')txt='无有限电压上界（NO_FINITE_BOUND；不表示可无限供电）';
+ else{
+  txt='可行区间 ['+fmt(o.min_a,6)+', '+fmt(o.max_a,6)+'] A';
+  const n=o.now_a!=null?o.now_a:now;
+  if(o.reduce_required_a!=null&&o.reduce_required_a>1e-12)txt+='；当前 '+fmt(n,4)+' A 至少降低 '+fmt(o.reduce_required_a,6)+' A';
+  else if(o.need_increase_to_min_a!=null&&o.need_increase_to_min_a>1e-12)txt+='；当前 '+fmt(n,4)+' A 至少提高 '+fmt(o.need_increase_to_min_a,6)+' A';
+  else txt+='；当前 '+fmt(n,4)+' A 在区间内';
+ }
+ let extra='';
+ if((o.binding||[]).length)extra+='；最先触限 '+tagList(o.binding);
+ if((o.lower_binding||[]).length)extra+='；下界由 '+tagList(o.lower_binding)+' 形成';
+ if(o.status==='CONDITIONAL'&&o.target_current_enabled===false)extra+='；目标当前关断（按开启假设求区间）';
+ if(o.bound_label)extra+='；'+o.bound_label;
+ return txt+extra;
+}
+function constraintRows(cons,o){
+ const bind=new Set(o&&o.binding||[]),lb=new Set(o&&o.lower_binding||[]);
+ return (cons||[]).map((c,i)=>{
+  const mark=c.op==='impossible'?'<span class="status bad">冲突</span>':bind.has(c.tag)?'<span class="status bad">最先触限</span>':lb.has(c.tag)?'<span class="status hint">形成下界</span>':'';
+  const rel=c.edge_id?'边 '+esc(c.edge_id)+(c.edge_primitive_id?' / 图元 '+esc(c.edge_primitive_id):''):c.load?'负载 '+esc(c.load):'—';
+  return '<tr data-con="'+i+'" tabindex="0" role="button" class="'+(bind.has(c.tag)?'sel':'')+'"><td>'+esc(c.tag)+'</td><td>'+esc(kindLabel(c.kind))+'</td><td>'+esc(c.op==='max'?'x ≤':c.op==='min'?'x ≥':'冲突')+'</td><td>'+fmt(c.value_a,6)+'</td><td>'+rel+'</td><td style="text-align:left">'+esc(c.description||'')+'</td><td>'+mark+'</td></tr>';
+ }).join('');
+}
+function verdictHtmlFormal(name,c){
+ const a=D.formal.a,spec=a.spec;
+ let h='<div class="bar"><span class="status '+(a.verdict.engineering==='PASS'?'good':'bad')+'">工程正式结论 '+esc(a.verdict.engineering)+'</span><span class="status '+(c.case_verdict==='PASS'?'good':'bad')+'">当前工况 '+esc(name)+' · '+esc(c.case_verdict)+'</span><span>求解 '+esc(a.status)+' · 退出码 '+esc(a.verdict.exit_code)+'</span><small>COMPUTED 仅表示计算完成；工程结论以 verdict 为准。</small></div>';
+ h+='<div style="margin-top:8px"><b>源端窗口</b> '+fx(spec.source_v[0],4)+'–'+fx(spec.source_v[1],4)+' V · <b>负载窗口</b> '+D.loads.map(l=>esc(l)+' '+fx(spec.limits_v[l][0],4)+'–'+fx(spec.limits_v[l][1],4)+' V').join(' / ')+' · <b>反求目标</b> 负载 '+esc(spec.vary)+'（固定其他负载电流，目标按开启假设）</div>';
+ h+='<div style="margin-top:6px"><b>目标区间</b> ['+esc(spec.vary)+']：'+esc(intervalSummary(c.on_interval,c.on_interval.now_a))+'</div>';
+ h+='<div style="margin-top:4px">'+limitsHtml(c)+'</div>';
+ h+='<table class="subtable"><thead><tr><th>工况</th><th>结论</th><th>各负载</th><th>目标区间 [min, max] A</th><th>最先触限 / 边限</th><th>当前电流违规</th></tr></thead><tbody>';
+ for(const op of D.cond){const cc=a.cases[op.name];if(!cc)continue;const o=cc.on_interval;const lseq=D.loads.map(l=>{const t=cc.loads[l];return l+' '+(t.enabled?t.status:'OFF')}).join(' / ');const iv=o.status==='NO_FEASIBLE_ON'?'无可行区间':o.status==='NO_FINITE_BOUND'?'无有限上界':'['+fmt(o.min_a,6)+', '+fmt(o.max_a,6)+']';h+='<tr'+(op.name===name?' class="sel"':'')+'><td>'+esc(op.name)+'</td><td>'+esc(cc.case_verdict)+'</td><td>'+esc(lseq)+'</td><td>'+esc(iv)+'</td><td>'+esc((o.binding||[]).join('、')||'—')+((o.lower_binding||[]).length?'；下界 '+esc(o.lower_binding.join('、')):'')+'</td><td>'+esc(((cc.current_limits||{}).violations||[]).length)+'</td></tr>'}
+ h+='</tbody></table>';
+ h+='<div class="row"><b>当前工况约束（目标 '+esc(spec.vary)+'）</b><small>点击行按物理图元定位；电压约束定位到负载及其路径</small></div><table class="subtable"><thead><tr><th>标签</th><th>类型</th><th>方向</th><th>边界值 A</th><th>关联</th><th>说明</th><th>标记</th></tr></thead><tbody>'+constraintRows(c.on_interval.constraints,c.on_interval)+'</tbody></table>';
+ if(c.on_interval.note)h+='<div><small>'+esc(c.on_interval.note)+'</small></div>';
+ return h;
+}
+function verdictHtmlTrial(ti){
+ let h='<div class="bar"><span class="status hint">交互试算（非正式结论）</span><span>目标 '+esc(D.target)+' · 当前 '+fmt(curr[D.loads.indexOf(D.target)],4)+' A</span><small>以下为试算约束；正式结论保持原报告不变</small></div>';
+ if(ti){h+='<div style="margin-top:6px"><b>试算区间</b>：'+esc(intervalSummary(ti,ti.now_a))+'</div>';if((ti.constraints||[]).length)h+='<table class="subtable"><thead><tr><th>标签</th><th>类型</th><th>方向</th><th>边界值 A</th><th>关联</th><th>说明</th><th>标记</th></tr></thead><tbody>'+constraintRows(ti.constraints,ti)+'</tbody></table>'}
+ else h+='<div style="margin-top:6px">试算未启用：'+esc(D.trialReason||'当前状态不可试算')+'</div>';
+ const a=D.formal.a;h+='<div style="margin-top:6px"><small>原正式报告：工程 '+esc(a.verdict.engineering)+'（退出码 '+esc(a.verdict.exit_code)+'）；工况结论 '+esc(D.cond.map(x=>x.name+'='+a.verdict.case_verdicts[x.name]).join('，'))+'。交互试算不改变正式结论。</small></div>';
+ return h;
+}
+function verdictHtmlLocal(){
+ const info=D.assessmentInfo,a=info&&info.a;let h='';
+ if(!a){h='<div class="bar"><span class="status quiet">仅 V0.5 几何/损耗</span><span>未提供 V0.6 规格（--load-spec），不作负载电压合格判定。</span></div>';return h}
+ h='<div class="bar"><span class="status '+(a.status==='INPUT_ERROR'?'bad':'hint')+'">V0.6 未完成判定：'+esc(a.status)+'</span><span>工程汇总 '+esc((a.verdict&&a.verdict.engineering)||'—')+' · 退出码 '+esc((a.verdict&&a.verdict.exit_code)??'—')+'</span></div>';
+ const reasons=[].concat(a.reasons||[],a.errors||[]);if(reasons.length)h+='<div style="margin-top:6px"><b>原因：</b>'+reasons.map(esc).join('；')+'</div>';
+ const le=a.local_evidence;
+ if(le){
+  if(le.main_status)h+='<div><small>V0.5 主分析状态：'+esc(le.main_status)+'（退出码 '+esc(le.main_exit_code??'—')+'）'+(le.limitations&&le.limitations.length?'；限制：'+le.limitations.map(esc).join('；'):'')+(le.missing&&le.missing.length?'；缺项：'+le.missing.map(esc).join('、'):'')+'</small></div>';
+  if(le.loops){h+='<table class="subtable"><thead><tr><th>工况</th><th>负载</th><th>V0.5 环路压降 mV（局部）</th><th>完整性</th><th>未核算原因</th></tr></thead><tbody>';for(const cn of Object.keys(le.loops))for(const lid of Object.keys(le.loops[cn])){const x=le.loops[cn][lid];h+='<tr><td>'+esc(cn)+'</td><td>'+esc(lid)+'</td><td>'+(x.enabled&&x.complete&&finite(x.loop_drop_mV)?fmt(x.loop_drop_mV,4):'未核算')+'</td><td>'+esc(x.enabled?(x.complete?'完整（V0.5 局部）':'不完整'):'关断')+'</td><td style="text-align:left">'+esc((x.unresolved||[]).join('、')||x.reason||'')+'</td></tr>'}h+='</tbody></table>'}
+  const ur=(le.branch_rows||[]).filter(b=>b.unresolved||b.resistance_complete===false);if(ur.length)h+='<div><small>未核算分支/段：'+ur.map(b=>esc((b.side||'')+' '+(b.class||'')+'（'+(b.unresolved||'电阻不完整')+'）')).join('；')+'</small></div>';
+  h+='<div><small>'+esc(le.note||'以上为 V0.5 已算出的局部结果，未据此给出负载电压/反求结论。')+'</small></div>';
+ }
+ return h;
+}
+function bannerFormal(name,c){
+ const a=D.formal.a,o=c.on_interval,caseCls=c.case_verdict==='PASS'?'good':'bad',engCls=a.verdict.engineering==='PASS'?'good':'bad';
+ return '<div class="bar"><b>V0.7 正式报告</b><span class="status '+engCls+'">工程 '+esc(a.verdict.engineering)+'</span><span class="status '+caseCls+'">工况 '+esc(name)+' · '+(c.case_verdict==='PASS'?'通过':'未通过')+'</span><span>目标 '+esc(D.target)+'：'+esc(intervalSummary(o,o.now_a))+'</span></div><small>求解 '+esc(a.status)+' · 退出码 '+esc(a.verdict.exit_code)+' · 全部工况 '+esc(D.cond.map(k=>k.name+'='+a.verdict.case_verdicts[k.name]).join('，'))+' · 不合格负载 '+esc((a.verdict.failed_loads||[]).length)+' 个 · 当前电流上限违规 '+esc((a.verdict.current_limit_violations||[]).length)+' 项</small>';
+}
+function bannerTrial(ti,ts){
+ const a=D.formal.a;
+ const stat=ti?('目标 '+esc(D.target)+'：'+esc(intervalSummary(ti,ti.now_a))):('试算未启用：'+esc(D.trialReason||'当前状态不可试算'));
+ return '<div class="bar"><b>交互试算（非正式结论）</b><span class="status hint">未改写正式结论</span><span>'+stat+'</span><button class="link" id="back">返回正式报告</button></div><small>原正式报告：工程 '+esc(a.verdict.engineering)+'（退出码 '+esc(a.verdict.exit_code)+'）· '+esc(D.cond.map(k=>k.name+'='+a.verdict.case_verdicts[k.name]).join('，'))+'</small>';
+}
+function bannerLocal(){
+ const info=D.assessmentInfo,a=info&&info.a;
+ if(!a)return '<div class="bar"><b>仅 V0.5 几何/损耗</b><span class="status quiet">未做电压合格判定</span><span>未提供 V0.6 规格（--load-spec）</span></div><small>不输出负载电压合格/不合格与反求结论；保留 V0.5 可核实的局部信息。</small>';
+ const reasons=[].concat(a.reasons||[],a.errors||[]).slice(0,3).map(esc).join('；');
+ return '<div class="bar"><b>V0.6 未完成判定</b><span class="status '+(a.status==='INPUT_ERROR'?'bad':'hint')+'">'+esc(a.status)+'</span><span>'+reasons+'</span></div><small>不输出负载电压合格/不合格与反求结论；保留 V0.5 可核实的局部信息，详见下方明细。</small>';
+}
+function chipsFor(lid,bset,lset,warnLabel){return (D.targetKnown&&lid===D.target?'<span class="chip target">目标</span>':'')+(bset.has(lid)?'<span class="chip warn">'+(warnLabel||'最先触限')+'</span>':'')+(lset.has(lid)&&!bset.has(lid)?'<span class="chip warn">'+(warnLabel?'试算下界':'形成下界')+'</span>':'')}
+function cardsFormal(c){
+ const bset=bindingLoads(c.on_interval.binding),lset=bindingLoads(c.on_interval.lower_binding),budget=Math.max(1e-9,budgetMvFormal());
+ const wpx=x=>Math.max(0,Math.min(100,x*62.5/budget))+'%';
+ return D.loads.map((lid,j)=>{
+  const t=c.loads[lid],chips=chipsFor(lid,bset,lset),focusCls=focus===lid?' focus':'';
+  if(!t.enabled){
+   const note=lid===D.target?'目标负载当前关断（0 A）；按开启假设求可行区间，见上':'该支路未开启，不参与当前工况达标判定';
+   return '<button class="load quietload'+focusCls+'" data-focus="'+j+'"><div class="row"><b>负载 '+esc(lid)+' <small>'+fmt(curr[j])+' A</small>'+chips+'</b><span class="status quiet">关断</span></div><div class="row"><strong>—</strong><small>不判定</small></div><span class="muted">'+esc(note)+'</span></button>';
+  }
+  const sb=statusBadge(t);
+  return '<button class="load'+(sb.cls==='bad'?' warn':'')+focusCls+'" data-focus="'+j+'"><div class="row"><b>负载 '+esc(lid)+' <small>'+fmt(curr[j])+' A</small>'+chips+'</b><span class="status '+sb.cls+'">'+esc(sb.txt)+'</span></div><div class="row"><strong>'+esc(terminalText(t))+'</strong><small>压降 '+fmt(t.drop_mv)+' mV</small></div><div class="meter"><i style="width:'+wpx(t.positive_drop_mv)+'"></i><i style="width:'+wpx(t.return_rise_mv)+'"></i><u></u></div><span class="muted">正线 '+fmt(t.positive_drop_mv)+' mV ＋ 回流 '+fmt(t.return_rise_mv)+' mV · 下限余 '+fmt(t.margin_low_mv)+' / 上限余 '+fmt(t.margin_high_mv)+' mV</span></button>';
+ }).join('');
+}
+function cardsTrial(ts,ti){
+ if(!D.trialEligible)return localCards();
+ const bset=bindingLoads(ti&&ti.binding),lset=bindingLoads(ti&&ti.lower_binding);
+ const budget=Math.max(1e-9,vin-(D.voltEditable?floorV:Math.min(...D.loads.map(l=>ts.limits_v[l][0]*1000))));
+ const wpx=x=>Math.max(0,Math.min(100,x*62.5/budget))+'%';
+ return D.loads.map((lid,j)=>{
+  const chips=chipsFor(lid,bset,lset,'试算触限'),focusCls=focus===lid?' focus':'';
+  if(!D.trialEligible||D.loadUnknown[lid]||computed.complete[j]===false){
+   return '<button class="load gray'+focusCls+'" data-focus="'+j+'"><div class="row"><b>负载 '+esc(lid)+' <small>'+fmt(curr[j])+' A</small>'+chips+'</b><span class="status quiet">未核算</span></div><div class="row"><strong>—</strong><small>含未知电阻</small></div><span class="muted">路径含未知电阻项，未按 0 计</span></button>';
+  }
+  if(curr[j]<=0){
+   const note=lid===D.target?'试算目标当前 0 A；区间按开启假设计算':'试算电流 0 A，不判定';
+   return '<button class="load quietload'+focusCls+'" data-focus="'+j+'"><div class="row"><b>负载 '+esc(lid)+' <small>0 A</small>'+chips+'</b><span class="status quiet">关断</span></div><div class="row"><strong>—</strong><small>不判定</small></div><span class="muted">'+esc(note)+'</span></button>';
+  }
+  const [p,n]=computed.drop[j],drop=p+n,term=vin-drop,win=ts.limits_v[lid],lo=win[0]*1000,hi=win[1]*1000;
+  const t={margin_low_mv:term-lo,margin_high_mv:hi-term},sb=statusBadge(t,'trial');
+  return '<button class="load'+(sb.cls==='bad'?' warn':'')+focusCls+'" data-focus="'+j+'"><div class="row"><b>负载 '+esc(lid)+' <small>'+fmt(curr[j])+' A</small>'+chips+'</b><span class="status '+sb.cls+'">'+esc(sb.txt)+'</span></div><div class="row"><strong>'+(term/1000).toFixed(4)+' V</strong><small>压降 '+fmt(drop)+' mV</small></div><div class="meter"><i style="width:'+wpx(p)+'"></i><i style="width:'+wpx(n)+'"></i><u></u></div><span class="muted">试算：正线 '+fmt(p)+' mV ＋ 回流 '+fmt(n)+' mV · 下限余 '+fmt(t.margin_low_mv)+' / 上限余 '+fmt(t.margin_high_mv)+' mV</span></button>';
+ }).join('');
+}
+function localCards(){
+ const loops=(D.r.conditions&&uiCond&&D.r.conditions[uiCond.name]&&D.r.conditions[uiCond.name].loops)||{};
+ return D.loads.map((lid,j)=>{
+  const chips=(D.targetKnown&&lid===D.target?'<span class="chip target">目标</span>':''),focusCls=focus===lid?' focus':'';
+  if(curr[j]<=0)return '<button class="load quietload'+focusCls+'" data-focus="'+j+'"><div class="row"><b>负载 '+esc(lid)+' <small>0 A</small>'+chips+'</b><span class="status quiet">关断</span></div><div class="row"><strong>—</strong><small>不判定</small></div><span class="muted">该支路未开启，未做 V0.6 判定</span></button>';
+  const loop=loops[lid];
+  if(!D.loadUnknown[lid]&&loop&&loop.complete===true&&finite(loop.loop_drop_mV)){
+   return '<button class="load quietload'+focusCls+'" data-focus="'+j+'"><div class="row"><b>负载 '+esc(lid)+' <small>'+fmt(curr[j])+' A</small>'+chips+'</b><span class="status hint">局部核算</span></div><div class="row"><strong>'+fmt(loop.loop_drop_mV)+' mV</strong><small>V0.5 环路压降（未判定）</small></div><span class="muted">正侧 '+fmt(loop.positive_side_drop_mV)+' mV ＋ 负侧 '+fmt(loop.negative_side_drop_mV)+' mV · 未做 V0.6 电压合格判定</span></button>';
+  }
+  const why=loop?((loop.unresolved||[]).join('、')||loop.reason||'未核算'):'主报告缺少该环路';
+  return '<button class="load gray'+focusCls+'" data-focus="'+j+'"><div class="row"><b>负载 '+esc(lid)+' <small>'+fmt(curr[j])+' A</small>'+chips+'</b><span class="status quiet">未核算</span></div><div class="row"><strong>—</strong><small>不判定</small></div><span class="muted">'+esc(why)+'；未知项不按 0 计</span></button>';
+ }).join('');
+}
+function loadDetailHtml(mode,fm,ts){
+ if(!focus||!D.loads.includes(focus))return '';
+ const j=D.loads.indexOf(focus),lid=focus;
+ const fdrop=e=>{const i=D.edges.indexOf(e),z=computed.rows[i];return esc(e.id)+(z&&z[2]!=null?'（'+fmt(z[2])+' mV）':'（未核算）')};
+ const pos=D.edges.filter(e=>e.served.includes(lid)&&e.positive),neg=D.edges.filter(e=>e.served.includes(lid)&&!e.positive),shared=D.edges.filter(e=>e.served.includes(lid)&&e.served.length>1);
+ let h='<b>负载 '+esc(lid)+' 路径明细 · 当前电流 '+fmt(curr[j])+' A</b>';
+ h+='<div><b>正线 '+pos.length+' 段</b>：'+(pos.length?pos.map(fdrop).join(' → '):'（无）')+'</div>';
+ h+='<div><b>回流 '+neg.length+' 段</b>：'+(neg.length?neg.map(fdrop).join(' → '):'（无）')+'</div>';
+ h+='<div><b>共用段 '+shared.length+' 段</b>：'+(shared.length?shared.map(e=>esc(e.id)+'（'+esc(e.served.join('+'))+'）').join('、'):'（无）')+'</div>';
+ if(D.loadUnknown[lid]){const u=D.edges.filter(e=>e.unknown&&e.served.includes(lid)).map(e=>e.id+'：'+e.reason).concat(D.unknowns.filter(x=>x.served.includes(lid)).map(x=>x.id+'：'+x.reason));h+='<div class="warntext">含未知电阻，未核算：'+esc(u.join('；'))+'</div>'}
+ const fc=mode==='formal'&&fm?fm.c:null;
+ if(fc&&fc.loads[lid]&&fc.loads[lid].enabled){const ot=fc.loads[lid].other_loads_effect_v||{},ks=Object.keys(ot);h+='<div><b>其他开启负载影响</b>（正式报告）：'+(ks.length?ks.map(o=>esc(o)+' '+fmt(ot[o]*1000)+' mV').join('、'):'无')+'</div>';h+='<div><small>'+esc(fc.loads[lid].explain||'')+'</small></div>';}
+ else{const oe=otherAffect(D,lid,curr,trial),oks=Object.keys(oe).filter(o=>curr[D.loads.indexOf(o)]>0);h+='<div><b>其他开启负载影响</b>（当前计算）：'+(oks.length?oks.map(o=>esc(o)+' '+fmt(oe[o])+' mV').join('、'):'无')+'</div>'}
+ h+='<div><small>共用段为两个及以上负载共同经过的铜段；再次点击负载取消聚焦。</small></div>';
+ return h;
+}
+function diffHtml(mode){
+ if(comp){
+  const a=calc(comp,curr);let h='<b>改后工程（对比；非本报告正式结论）</b>';
+  D.loads.forEach((l,j)=>{
+   if(D.loadUnknown[l]||comp.loadUnknown[l]||a.complete[j]===false){h+='<p>'+esc(l)+'　未核算</p>';return}
+   if(curr[j]<=0){h+='<p>'+esc(l)+'　关闭</p>';return}
+   const before=computed.drop[j][0]+computed.drop[j][1],after=a.drop[j][0]+a.drop[j][1],term=vin!=null?vin-after:null,win=comp.formal?comp.formal.a.spec.limits_v[l]:null;
+   let badge='';
+   if(term!=null&&win){const lo=win[0]*1000,hi=win[1]*1000,bad=term<lo-1e-8||term>hi+1e-8;badge=' <span class="status '+(bad?'bad':'good')+'">'+(term<lo-1e-8?'仍欠压 '+fmt(lo-term)+' mV':term>hi+1e-8?'仍过压 '+fmt(term-hi)+' mV':'余量 '+fmt(Math.min(term-lo,hi-term))+' mV')+'</span>'}
+   h+='<p>'+esc(l)+'　压降 '+fmt(before)+' → '+fmt(after)+' mV'+(term!=null?'　端电压 '+(term/1000).toFixed(4)+' V':'')+badge+'</p>';
+  });
+  h+='<small>铜损 '+fmt(computed.loss)+' → '+fmt(a.loss)+' mW'+(computed.lossComplete&&a.lossComplete?'':'（已知部分）')+' · 板图仍显示原版</small>';return h;
+ }
+ if(trial){
+  const a=calc(D,curr,trial);let h='<b>试算 '+esc(trial.id)+' 所属整条走线改为 '+fmt(trial.width)+' mil（只改电阻，不改板）</b>';
+  D.loads.forEach((l,j)=>{
+   if(D.loadUnknown[l]||a.complete[j]===false){h+='<p>'+esc(l)+'　未核算</p>';return}
+   if(curr[j]<=0){h+='<p>'+esc(l)+'　关闭</p>';return}
+   const before=computed.drop[j][0]+computed.drop[j][1],after=a.drop[j][0]+a.drop[j][1],term=vin!=null?vin-after:null;
+   let badge='';
+   if(term!=null&&D.formal){const win=D.formal.a.spec.limits_v[l],lo=win[0]*1000,hi=win[1]*1000,bad=term<lo-1e-8||term>hi+1e-8;badge=' <span class="status '+(bad?'bad':'good')+'">'+(term<lo-1e-8?'仍欠压 '+fmt(lo-term)+' mV':term>hi+1e-8?'仍过压 '+fmt(term-hi)+' mV':'余量 '+fmt(Math.min(term-lo,hi-term))+' mV')+'</span>'}
+   h+='<p>'+esc(l)+'　'+fmt(before)+' → '+fmt(after)+' mV'+(term!=null?'　端电压 '+(term/1000).toFixed(4)+' V':'')+badge+'</p>';
+  });
+  h+='<small>铜损 '+fmt(computed.loss)+' → '+fmt(a.loss)+' mW · 仅平面电阻试算，未检查间距、不改板；正式结论不变</small>';return h;
+ }
+ if(!D.trialEligible)return '<b>对比/试算未启用。</b><p>'+esc(D.trialReason||'当前报告不可试算')+'</p>';
+ return '<b>选一段铜线，看看加宽能否解决欠压。</b><p>仅试算平面电阻，不修改 PCB。也可导入另一版工程结果进行对比（两者须同工程、同 PCB、同端点、同参数与同规格）。</p>';
+}
+function currentFormalCase(){
+ if(!D||!D.formal||voltDirty)return null;
+ const cond=D.cond.find(k=>D.loads.every(l=>Math.abs(k.currents_A[l]-curr[D.loads.indexOf(l)])<=1e-12));
+ return cond&&D.formal.a.cases[cond.name]?{name:cond.name,c:D.formal.a.cases[cond.name]}:null;
+}
+function draw(){
+ const d=D;if(!d)return;
+ $('notice').textContent='';$('tip').hidden=true;
+ const canVolt=d.formal&&d.trialEligible&&d.voltEditable;
+ if(d.formal){$('vin').value=(vin/1000).toFixed(4);$('vmin').value=((d.voltEditable?floorV:Math.min(...d.loads.map(l=>d.formal.a.spec.limits_v[l][0]))*1000)/1000).toFixed(4)}
+ else{$('vin').value='';$('vmin').value=''}
+ $('vin').disabled=$('vmin').disabled=$('voltapply').disabled=!canVolt;
+ $('voltnote').textContent=d.formal?(d.trialEligible?(d.voltEditable?'':'各负载窗口不同：试算沿用各自正式窗口，电压输入不可改。'):'电压试算已禁用'):'';
+ uiCond=d.cond.find(k=>d.loads.every(l=>Math.abs(k.currents_A[l]-curr[d.loads.indexOf(l)])<=1e-12))||null;
+ const fm=currentFormalCase(),mode=fm?'formal':(d.formal?'trial':'local');
+ const ts=d.formal?trialSpecFor(d):null;
+ const ti=(mode==='trial'&&d.trialEligible)?trialInterval(d,ts):null;
+ computed=calc(d,curr);
+ const tiIdx=d.loads.indexOf(d.target);
+ $('slider').disabled=!d.trialEligible;
+ $('slider').max=Math.ceil(Math.max(200,...d.cond.map(k=>k.currents_A[d.target]*100)));
+ $('slider').value=Math.round((curr[tiIdx]??0)*100);
+ $('sliderlabel').textContent=d.targetKnown?('负载 '+d.target+' 电流（反求目标）'):'目标电流（未提供规格）';
+ $('amp').textContent=d.targetKnown?fmt(curr[tiIdx],4)+' A':'—';
+ $('trialnote').textContent=d.trialEligible?(d.voltEditable?'可拖动目标电流或修改源端/最低电压作交互试算；试算不改写正式结论。':'可拖动目标电流作交互试算（各负载窗口固定）；试算不改写正式结论。'):(d.trialReason||'试算未启用');
+ $('trialnote').hidden=!$('trialnote').textContent;
+ let cards,banner,flagText,flagCls,limBudget,limLoss,limBound='';
+ if(mode==='formal'){
+  const c=fm.c;banner=bannerFormal(fm.name,c);cards=cardsFormal(c);flagText=d.isPartial?'正式报告 · 含未核算项':'正式报告 · 平面铜估算';flagCls='good';
+  $('verdictbody').innerHTML=verdictHtmlFormal(fm.name,c);uiCons=c.on_interval.constraints||[];
+  limBudget='预算 '+fmt(budgetMvFormal())+' mV';limLoss='铜损 '+fmt(computed.loss)+' mW'+(computed.lossComplete?'':'（已知部分）');
+  const o=c.on_interval;limBound=o.status==='CONDITIONAL'?('正式区间 ['+fmt(o.min_a,6)+', '+fmt(o.max_a,6)+'] A'):o.status==='NO_FINITE_BOUND'?'正式报告：无有限上界':o.status==='NO_FEASIBLE_ON'?'正式报告：无可行区间':'';
+  $('apply').hidden=true;
+ }else if(mode==='trial'){
+  cards=cardsTrial(ts,ti);banner=bannerTrial(ti,ts);flagText='交互试算 · 非正式结论';flagCls='hint';
+  $('verdictbody').innerHTML=verdictHtmlTrial(ti);uiCons=ti?ti.constraints:[];
+  const trBudget=Math.max(0,vin-(d.voltEditable?floorV:Math.min(...d.loads.map(l=>ts.limits_v[l][0]*1000))));
+  limBudget='试算预算 '+fmt(trBudget)+' mV';limLoss='试算铜损 '+fmt(computed.loss)+' mW'+(computed.lossComplete?'':'（已知部分）');
+  limBound=ti?(ti.status==='CONDITIONAL'?'试算电压边界 '+fmt(ti.max_a,4)+' A（条件上限，非安全载流）':ti.status==='NO_FINITE_BOUND'?'试算：无有限电压边界':'试算：无可行正电流区间'):'试算未启用';
+  const ix=ti&&ti.status==='CONDITIONAL'?Math.floor(ti.max_a*100+1e-8):-1;
+  $('apply').hidden=!(ix>0&&ix<=+$('slider').max);
+  if(!$('apply').hidden){$('apply').textContent='调至 '+fmt(ix/100)+' A';$('apply').onclick=()=>{curr[tiIdx]=ix/100;draw()}}
+ }else{
+  banner=bannerLocal();cards=localCards();flagText=d.assessmentInfo?(d.assessmentInfo.kind==='input_error'?'输入错误 · 未判定':'未定 · V0.5 局部'):'仅 V0.5 几何/损耗';flagCls='quiet';
+  $('verdictbody').innerHTML=verdictHtmlLocal();uiCons=[];
+  limBudget='电压未判定';limLoss='已知铜损 '+fmt(computed.loss)+' mW'+(computed.lossComplete?'':'（已知部分）');$('apply').hidden=true;
+ }
+ $('flag').textContent=flagText;$('flag').className='status '+flagCls;
+ $('loads').innerHTML=cards;$('formal').innerHTML=banner+(mode==='formal'&&(trial||comp)?' <small class="warntext">改前/改后为加宽试算或改后工程对比（非正式），正式结论以上方为准。</small>':'');
+ const back=$('back');if(back)back.onclick=()=>init(D);
+ $('loaddetail').hidden=!focus;$('loaddetail').innerHTML=focus?loadDetailHtml(mode,fm,ts):'';
+ $('budget').textContent=limBudget;$('loss').textContent=limLoss;$('bound').textContent=limBound;
+ if(sel<0)sel=worst();
+ const e=sel>=0?d.edges[sel]:null,z=e?computed.rows[sel]:null;
+ $('eid').textContent=e?e.id:'—';
+ $('ename').textContent=e?(branch(e)+' · '+(e.layer===1?'顶层':'底层')+(e.positive?'正线':'回流')+(e.unknown?' · 未核算':'')):(focus?'负载 '+focus+' 范围内无可核算铜段':'当前视图无可核算铜段');
+ $('identity').textContent=e?(e.net+'　'+fmt(e.len)+' × '+fmt(e.width)+' mil　·　图元 '+e.uid+'　·　'+edgeOk(e)):'';
+ $('stats').innerHTML=e?['电流','电阻','压降','损耗'].map((t,j)=>'<div><small>'+t+'</small><strong>'+(z&&z[j]!=null?fmt(z[j],3):'—')+' <em>'+['A','mΩ','mV','mW'][j]+'</em></strong></div>').join(''):'<div><small>未选中铜段</small><strong>—</strong></div>';
+ const canSim=d.trialEligible&&e&&!e.unknown;
+ $('widthtext').textContent=e?(e.id+'　'+fmt(e.width)+' →'):'—';
+ $('width').disabled=!canSim;$('width').value=canSim?fmt(trial&&trial.uid===e.uid?trial.width:e.width*2):'';
+ $('simulate').disabled=!canSim;$('locate').disabled=!e;
+ $('diff').innerHTML=diffHtml(mode);
+ $('rows').innerHTML=d.edges.map((q,i)=>{
+  const zz=computed.rows[i],active=i===sel,tds=[q.id,branch(q),q.net,String(q.layer),fmt(q.len),fmt(q.width),zz[1]==null?'未知':fmt(zz[1]),fmt(zz[0]),zz[2]==null?'未核算':fmt(zz[2]),zz[3]==null?'未核算':fmt(zz[3]),q.uid,edgeOk(q)];
+  return '<tr data-i="'+i+'" class="'+(q.unknown?'unk':'')+(active?' sel':'')+'"'+(q.unknown?' title="'+esc(q.reason||'电阻未知')+'"':'')+'><td><button class="link">'+esc(tds[0])+'</button></td>'+tds.slice(1).map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>';
+ }).join('')+d.unknowns.map((u,i)=>'<tr class="unk" data-unknown="'+i+'"><td>'+esc(u.id)+'</td><td>'+esc((u.side==='positive'?'正线 ':'回流 ')+u.kind)+'</td><td>'+esc(u.net||'—')+'</td><td>'+esc(u.layer==null?'—':u.layer)+'</td><td>—</td><td>—</td><td>未知</td><td>—</td><td>未核算</td><td>未核算</td><td>'+esc(u.primitive_id||u.id)+'</td><td>未核算</td></tr>').join('');
+ const hi=worst();
+ let bindTxt='未做正式反求（未完成判定）';
+ if(mode==='formal'||mode==='trial'){const o=mode==='formal'?fm.c.on_interval:ti;if(o){const b=o.binding||[],lb=o.lower_binding||[];if(b.length)bindTxt=tagList(b)+(lb.length?'；下界由 '+tagList(lb)+' 形成':'');else if(o.status==='NO_FEASIBLE_ON')bindTxt='无可行区间（约束冲突）';else if(o.status==='NO_FINITE_BOUND')bindTxt='无有限上界';else bindTxt='未形成最先触限'}}
+ $('worstinfo').textContent='最大单段压降：'+(hi>=0?('边 '+d.edges[hi].id+' · 图元 '+d.edges[hi].uid+' · '+fmt(computed.rows[hi][2])+' mV（'+(d.edges[hi].positive?'正线':'回流')+'，'+branch(d.edges[hi])+'）'):'当前视图无可核算铜段')+'｜最先触限：'+bindTxt+(d.unknownCount?'；未核算 '+d.unknownCount+' 项（灰显，不按 0 计）':'');
+ $('hash').textContent='快照 SHA-256 · '+d.sha+(d.formal?' · 规格 SHA-256 · '+((d.formal.a.binding&&d.formal.a.binding.spec_sha256)||'—'):'')+' · 报告摘要校验 '+REPORT_DIGEST_STATE;
+ document.querySelectorAll('[data-mode],[data-layer]').forEach(el=>el.classList.toggle('active',el.dataset.mode!=null?d.loads.every((l,j)=>d.cond[+el.dataset.mode].currents_A[l]===curr[j]):+el.dataset.layer===layer));
+ board();
+}
+function preset(i){const c=D.cond[i];if(!c)return;curr=D.loads.map(l=>c.currents_A[l]);focus=null;layer=0;sel=-1;draw()}
+function init(d){
+ D=d;comp=null;trial=null;bg=null;layer=0;focus=null;zoom=1;dx=dy=0;sel=-1;uiCons=[];$('tip').hidden=true;
+ $('msg').textContent='';$('notice').textContent='';$('integrity').hidden=true;
+ if(d.formal){vin=d.formal.a.spec.source_v[0]*1000;floorV=Math.min(...d.loads.map(l=>d.formal.a.spec.limits_v[l][0]))*1000}else{vin=null;floorV=null}
+ voltDirty=false;computed=null;
+ $('modes').innerHTML=d.cond.map((c,i)=>'<button data-mode="'+i+'">'+esc(c.name)+'</button>').join('');
+ $('sub').textContent=fmt(d.W)+' × '+fmt(d.H)+' mil';
+ updateInfo();
+ preset(d.cond.length-1);
+}
+function locateConstraint(i){
+ const c=uiCons[i];if(!c)return;
+ if(c.kind==='edge_current_limit'||c.edge_id){
+  const idx=D.edges.findIndex(e=>e.id===c.edge_id||(c.edge_primitive_id&&e.uid===c.edge_primitive_id));
+  if(idx>=0){layer=D.edges[idx].layer;focus=null;sel=idx;draw();$('fit').click();$('notice').textContent='已按约束 '+c.tag+' 定位边 '+D.edges[idx].id+'（图元 '+D.edges[idx].uid+'，'+(D.edges[idx].layer===1?'顶层':'底层')+'）。';return}
+  draw();$('notice').textContent='约束 '+c.tag+' 关联边 '+c.edge_id+' 不在当前可绘制铜段中（可能为未核算或不在树上），无法按物理图元定位。';return;
+ }
+ if(c.load&&D.loads.includes(c.load)){
+  focus=c.load;layer=0;const ids=D.edges.map((e,j)=>({e,j})).filter(o=>o.e.served.includes(c.load));
+  let pi=-1,bv=-1;for(const o of ids){const z=computed.rows[o.j];if(z&&z[2]!=null&&z[2]>bv){bv=z[2];pi=o.j}}
+  sel=pi>=0?pi:-1;draw();$('fit').click();
+  $('notice').textContent='约束 '+c.tag+' 为负载 '+c.load+' 端电压约束：已聚焦该负载的正线/回流路径（'+ids.filter(o=>o.e.positive).length+' 正 + '+ids.filter(o=>!o.e.positive).length+' 回，共 '+ids.length+' 段）'+(pi>=0?'，并选中其压降最大段 '+D.edges[pi].id:'')+'；电压约束不指向单段铜线。';return;
+ }
+ draw();
+ $('notice').textContent='约束 '+c.tag+'（'+(c.description||c.kind)+'）不对应可定位的铜段或负载：'+(c.kind==='source_current_limit'?'源总电流上限作用于源端总电流，不对应单段铜线。':c.kind==='edge_current_limit'?'关联边缺少图元 ID 或不在树上。':'该约束属于整体或其他类型。');
+}
+const svg=$('board');
+function hint(ev){let el=ev.target.closest('[data-edge]'),t=$('tip');if(!el){t.hidden=true;return}let i=+el.dataset.edge,e=D.edges[i],z=computed.rows[i];if(!e||!z)return;t.innerHTML=esc(e.id+' · '+e.net+' · '+branch(e))+'<br>'+fmt(z[0])+' A　'+(z[1]==null?'电阻未知':fmt(z[1],3)+' mΩ')+'　'+(z[2]==null?'未核算':fmt(z[2],3)+' mV')+'<br>'+fmt(e.len)+' × '+fmt(e.width)+' mil · 图元 '+esc(e.uid)+(e.unknown?' · '+esc(e.reason||'未核算'):'');t.hidden=false;t.style.left=Math.max(2,Math.min(innerWidth-t.offsetWidth-4,ev.clientX+16))+'px';t.style.top=Math.max(2,Math.min(innerHeight-t.offsetHeight-4,ev.clientY+14))+'px'}
+svg.onpointermove=ev=>{if(!drag){hint(ev);return}let u=ev.clientX-drag.x,v=ev.clientY-drag.y;if(Math.abs(u)+Math.abs(v)>4){skip=true;dx=drag.dx-u*drag.k;dy=drag.dy-v*drag.k;tick()}};
+svg.onpointerleave=()=>{$('tip').hidden=true};
+svg.onpointerdown=ev=>{skip=false;drag={x:ev.clientX,y:ev.clientY,dx,dy,k:1/svg.getScreenCTM().a};$('tip').hidden=true};
+window.onpointerup=window.onpointercancel=()=>drag=null;
+svg.onwheel=ev=>{ev.preventDefault();zoom=Math.min(6,Math.max(1,zoom*(ev.deltaY>0?.85:1.18)));if(zoom===1)dx=dy=0;tick()};
+$('zoomin').onclick=()=>{zoom=Math.min(6,zoom*1.4);tick()};
+$('zoomout').onclick=()=>{zoom=Math.max(1,zoom/1.4);if(zoom===1)dx=dy=0;tick()};
+$('fit').onclick=()=>{dx=dy=0;zoom=1;tick()};
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.querySelector('.screen').requestFullscreen();
+$('labels').onclick=()=>{labels=!labels;$('labels').textContent=labels?'隐藏位号':'显示位号';board()};
+$('photo').onchange=ev=>{let file=ev.target.files[0];if(!file)return;ev.target.value='';let img=new Image(),d=D,url=URL.createObjectURL(file);img.onload=()=>{if(d!==D)return;if(Math.abs(img.width/img.height/(D.W/D.H)-1)>.015){$('msg').textContent='图像宽高比与板框不一致，请裁去留白后再导入。';URL.revokeObjectURL(url);return}bg=url;$('msg').textContent='';board()};if(['image/png','image/jpeg'].includes(file.type))img.src=url};
+$('clear').onclick=()=>{if(bg)URL.revokeObjectURL(bg);bg=null;board()};
+$('volts').onsubmit=ev=>{ev.preventDefault();if(!(D&&D.formal&&D.trialEligible&&D.voltEditable))return;let v=Math.round((+$('vin').value)*10000)/10,m=Math.round((+$('vmin').value)*10000)/10;if(!(v>m&&m>0&&v<=1e6)){$('msg').textContent='源端电压必须高于最低电压，已保留原计算。';if(vin!=null)$('vin').value=(vin/1000).toFixed(4);if(floorV!=null)$('vmin').value=(floorV/1000).toFixed(4);return}vin=v;floorV=m;const sp=D.formal.a.spec;voltDirty=!(Math.abs(v-sp.source_v[0]*1000)<1e-8&&Math.abs(m-sp.limits_v[D.loads[0]][0]*1000)<1e-8);$('msg').textContent='';draw()};
+document.addEventListener('click',ev=>{
+ const t=ev.target.closest('[data-mode],[data-edge],[data-focus],[data-layer],[data-i],[data-con]');if(!t)return;const d=t.dataset;
+ if(d.mode!=null){preset(+d.mode);return}
+ if(d.layer!=null){layer=+d.layer;sel=-1;draw();return}
+ if(d.focus!=null){const k=D.loads[+d.focus];focus=focus===k?null:k;layer=0;sel=-1;draw();return}
+ if(d.con!=null){locateConstraint(+d.con);return}
+ if(d.edge!=null&&!skip){pick(+d.edge);return}
+ if(d.i!=null){pick(+d.i);$('fit').click();svg.scrollIntoView({block:'center'});return}
+});
+svg.onkeydown=ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.dataset.edge!=null){ev.preventDefault();pick(+ev.target.dataset.edge)}};
+document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.closest&&ev.target.closest('[data-con]')&&ev.target.tagName!=='BUTTON'){ev.preventDefault();locateConstraint(+ev.target.closest('[data-con]').dataset.con)}});
+$('slider').oninput=ev=>{if(!D||!D.trialEligible)return;curr[D.loads.indexOf(D.target)]=ev.target.value/100;draw()};
+$('worst').onclick=()=>{sel=-1;draw();$('fit').click()};
+$('reset').onclick=()=>{if(D)init(D)};
+$('undo').onclick=()=>{comp=trial=null;draw()};
+$('simulate').onclick=()=>{if(!D||!D.trialEligible){$('diff').textContent='试算未启用：'+(D?D.trialReason:'');return}const width=+$('width').value,e=sel>=0?D.edges[sel]:null;if(!e||e.unknown){$('diff').textContent='请选择一段电阻已知的铜线。';return}if(!(width>e.width)||width>1000){trial=comp=null;$('diff').textContent='请输入大于原线宽、且不超过 1000 mil 的数值。';return}trial={uid:e.uid,id:e.id,width};comp=null;draw()};
+async function get(files){
+ check(files.length===2,'同时选择一份快照和一份 result.json');
+ let list=await Promise.all(files.map(async f=>{let bytes=new Uint8Array(await f.arrayBuffer());let txt=new TextDecoder('utf-8').decode(bytes);return [JSON.parse(txt),bytes]}));
+ let snap=list.find(([v])=>v&&v.lines),res=list.find(([v])=>v&&v.trees);
+ check(snap&&res,'没有找到匹配的两类文件（需要一份快照 JSON 与一份 result.json）');
+ check(window.crypto&&crypto.subtle,'当前浏览器不支持本地 SHA-256 校验，无法安全导入');
+ const dg=await crypto.subtle.digest('SHA-256',snap[1]);const sha=Array.from(new Uint8Array(dg),x=>x.toString(16).padStart(2,'0')).join('');
+ return prepare(snap[0],res[0],sha);
+}
+for(const id of ['upload','pair'])$(id).onchange=async ev=>{
+ try{
+  const d=await get([...ev.target.files]);
+  if(id==='upload'){let o=new Option('导入 · '+(d.s.pcb&&(d.s.pcb.name||d.s.pcb.uuid)||'工程'),BUILTIN.length);BUILTIN.push([d.s,d.r,d.sha]);$('project').add(o);o.selected=true;init(d)}
+  else{
+   check(D.s.project.uuid===d.s.project.uuid&&D.s.pcb.uuid===d.s.pcb.uuid&&JSON.stringify(D.refs)===JSON.stringify(d.refs),'端点、工程或负载不一致，未对比');
+   check(['temperature_C','copper_thickness_um','resistivity_ohm_m','sheet_resistance_mOhm_per_sq'].every(k=>D.params[k]===d.params[k]),'铜参数不一致，未对比');
+   const sp=x=>x.formal?JSON.stringify([x.formal.a.spec.source_v,x.formal.a.spec.limits_v,x.formal.a.spec.vary,x.formal.a.spec.source_max_a,x.formal.a.spec.edge_max_a,x.formal.a.spec.feedback]):'none';
+   check(sp(D)===sp(d),'电压规格（源窗口/负载窗口/目标/上限/反馈）不一致，未对比');
+   comp=d;trial=null;$('msg').textContent='';draw();
+  }
+ }catch(e){$('msg').textContent='导入失败，保留原数据。'+e.message;window.scrollTo(0,0)}finally{ev.target.value=''}
+};
+$('project').onchange=()=>{try{const e=BUILTIN[+$('project').value];if(!e)return;init(prepare(e[0],e[1],e[2]))}catch(err){$('msg').textContent='工程数据无效：'+err.message}};
+$('locate').onclick=async()=>{
+ const e=sel>=0?D.edges[sel]:null;if(!e)return;
+ const x=(e.xy[0]+e.xy[2])/2,y=(e.xy[1]+e.xy[3])/2,note='图元 '+e.uid+' · 边 '+e.id+' · X '+fmt(x,4)+' / Y '+fmt(y,4)+' mil';
+ $('notice').textContent=note;
+ if(location.protocol==='file:'||!window.bridge){$('notice').textContent+='。自动定位需用随包工具连接指定会话；当前离线报告仅提供坐标与图元 ID。';return}
+ try{let resp=await fetch('/locate',{method:'POST',headers:{'X-Volt':window.bridge},body:JSON.stringify({sha:D.sha,edge:e.id})});let v=await resp.json();if(sel>=0&&D.edges[sel]&&D.edges[sel].uid===e.uid)$('notice').textContent=note+' · '+(v.message||'')}catch(e){$('notice').textContent=note+' · 本地工具未连接'}
+};
+(async function boot(){
+ let raw,text;
+ try{
+  const bin=atob(REPORT_B64);raw=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)raw[i]=bin.charCodeAt(i);
+  text=new TextDecoder('utf-8').decode(raw);
+ }catch(e){$('msg').textContent='报告数据损坏，无法解析。';return}
+ try{
+  if(window.crypto&&crypto.subtle){const h=await crypto.subtle.digest('SHA-256',raw);const hex=Array.from(new Uint8Array(h),x=>x.toString(16).padStart(2,'0')).join('');REPORT_DIGEST_STATE=hex===REPORT_SHA256?'ok':'mismatch'}else REPORT_DIGEST_STATE='unavailable';
+ }catch(e){REPORT_DIGEST_STATE='unavailable'}
+ if(REPORT_DIGEST_STATE==='mismatch'){$('integrity').hidden=false;$('integrity').textContent='报告完整性校验失败：内嵌数据与生成时摘要不一致（可能被修改或缓存损坏），已停止显示正式判定。请重新用 CLI 生成报告。';$('msg').textContent='报告数据校验失败';return}
+ try{
+  REPORT=JSON.parse(text);const r=REPORT.result,s=REPORT.snapshot,sha=(r.input&&r.input.snapshot_sha256)||REPORT.hashes.snapshot;
+  BUILTIN=[[s,r,sha]];
+  const label=(r.input.project.friendlyName||r.input.project.name||('工程 '+String(r.input.project.uuid).slice(0,8)))+' · '+(r.input.pcb.name||String(r.input.pcb.uuid).slice(0,8));
+  $('project').innerHTML='<option value="0">'+esc(label)+'</option>';
+  const d=prepare(s,r,sha);init(d);renderBinding(REPORT,REPORT_DIGEST_STATE);
+ }catch(e){$('msg').textContent='报告加载失败：'+e.message;window.scrollTo(0,0)}
+})();
+</script>
+</body></html>
