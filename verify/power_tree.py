@@ -612,8 +612,23 @@ def build_side(snap, side, net, pad_map, cfg, params, sheet):
         for li, l in enumerate(lines):
             if not _pad_supports_layer(p, l["layer"]):
                 continue
-            d = _seg_rect_dist(l["x1"], l["y1"], l["x2"], l["y2"], *bb)
-            if d <= l["width"] / 2.0 + TOUCH:
+            # 焊盘铜区接触（合并 33B 补丁）：不得用容差把物理间隙当成铜。
+            # 圆焊盘（ELLIPSE/OVAL/ROUND 且 w==h）按真实半径；轴向 RECT 用精确外接矩形；
+            # 其余形状/非 90° 倍旋转未精确建模，退化为外接矩形近似并记未定（partial）。
+            shape, pw, ph = _pad_size(p)
+            rot = _finite(p.get("rotation")) or 0.0
+            rot_exact = abs(rot - 90.0 * round(rot / 90.0)) <= 1e-6
+            if shape in ("ELLIPSE", "OVAL", "ROUND") and pw is not None and abs(pw - ph) <= EPS:
+                d = max(0.0, _pt_seg_dist(p["x"], p["y"], l["x1"], l["y1"], l["x2"], l["y2"]) - pw / 2.0)
+            elif shape == "RECT" and rot_exact:
+                d = _seg_rect_dist(l["x1"], l["y1"], l["x2"], l["y2"], *bb)
+            else:
+                d = _seg_rect_dist(l["x1"], l["y1"], l["x2"], l["y2"], *bb)
+                if not any(i.get("code") == "pad_shape_contact_unverified" and i.get("ref") == p["ref"] for i in issues):
+                    issues.append({"code": "pad_shape_contact_unverified", "ref": p["ref"],
+                                   "message": "焊盘 %s 形状=%s 旋转=%r° 未精确建模接触距离，按外接矩形近似，接触结论未定" % (
+                                       p["ref"], shape, rot)})
+            if d <= l["width"] / 2.0:
                 px, py = _closest_on_seg(p["x"], p["y"], l["x1"], l["y1"], l["x2"], l["y2"])
                 t = add_split(li, px, py)
                 union(pad_node, pt_key(l["layer"], li, t))
@@ -633,7 +648,8 @@ def build_side(snap, side, net, pad_map, cfg, params, sheet):
             if layer not in (1, 2):
                 continue  # 仅对两层铜模型的过孔跨层建模
             d = _pt_seg_dist(v["x"], v["y"], l["x1"], l["y1"], l["x2"], l["y2"])
-            reach = (r + l["width"] / 2.0 + TOUCH) if r > 0 else TOUCH
+            # 合并 33B 补丁：过孔金属化盘按真实半径接触，不用容差扩展；几何缺失(r=0)只认中心点
+            reach = (r + l["width"] / 2.0) if r > 0 else 0.0
             if d <= reach:
                 px, py = _closest_on_seg(v["x"], v["y"], l["x1"], l["y1"], l["x2"], l["y2"])
                 t = add_split(li, px, py)
@@ -977,6 +993,16 @@ def analyze_snapshot(snap, cfg, meta=None):
                   "本工具只计算分段压降与损耗；完整负载端电压判定/反求留给 V0.6。",
               ], "missing": [], "input": {}, "config": {}, "parameters": {}, "endpoints": {}, "trees": {}, "branch_rows": []}
     snap_errors, ids = validate_snapshot(snap)
+    if not snap_errors:
+        # 合并 33B 补丁：走线/过孔图元 ID 必须是非空且唯一的字符串，否则影响图元追溯
+        primitive_ids = set()
+        for group in ("lines", "vias"):
+            for item in snap[group]:
+                pid = item.get("id") if isinstance(item, dict) else None
+                if not isinstance(pid, str) or not pid.strip() or pid in primitive_ids:
+                    snap_errors.append("%s: 图元 ID 缺失、非字符串或重复：%r" % (group, pid))
+                else:
+                    primitive_ids.add(pid)
     result["input"] = {"snapshot_sha256": meta.get("snapshot_sha256"), "snapshot_path": meta.get("snapshot_path"),
                        "project": ids.get("project"), "pcb": ids.get("pcb"),
                        "capturedAt": snap.get("capturedAt") if isinstance(snap, dict) else None,
@@ -1103,7 +1129,7 @@ def analyze_snapshot(snap, cfg, meta=None):
         via_unknown = any(e["kind"] == "via" for t in trees.values() for e in t.get("edges", []))
         if via_unknown:
             partial_reasons.append("含过孔：孔壁电阻未知（未核算），已知平面铜电阻另列 copper_resistance_mOhm")
-        geom_issues = [i for t in trees.values() for i in t.get("issues", []) if i["code"] in ("via_hole_diameter_missing_or_invalid", "invalid_line", "invalid_pad_geometry", "via_center_missing", "non_through_via_unsupported")]
+        geom_issues = [i for t in trees.values() for i in t.get("issues", []) if i["code"] in ("via_hole_diameter_missing_or_invalid", "invalid_line", "invalid_pad_geometry", "via_center_missing", "non_through_via_unsupported", "pad_shape_contact_unverified")]
         if geom_issues:
             partial_reasons.append("几何/过孔数据不完整：%s" % sorted({i["code"] for i in geom_issues}))
         if partial_reasons:
