@@ -218,7 +218,7 @@ def _decode_constraint(tag, op, z, model, edge_idx, var):
         out.update({"kind": "load_lower_voltage", "load": lid,
                     "description": "负载 %s 端电压下限（source_v 下限 − 压降 ≥ limits_v 下限）" % lid})
     elif tag.endswith(":max_v"):
-        lid = tag[:-5]
+        lid = tag[:-len(":max_v")]
         out.update({"kind": "load_upper_voltage", "load": lid,
                     "description": "负载 %s 端电压上限（source_v 上限 − 压降 ≤ limits_v 上限）；形成目标电流下界" % lid})
     if op == "impossible":
