@@ -1237,5 +1237,135 @@ class RadialAdapterUnitTests(unittest.TestCase):
         self.assertIn(("双开", "loop_drop_mV"), kinds)
 
 
+class TopoPatch33BTests(unittest.TestCase):
+    """33B 拓扑联调补丁（独立 111 用例对照暴露的 2 项）：图元 ID 唯一性；圆焊盘/过孔按真实半径接触，不用容差把间隙当铜。"""
+
+    def test_duplicate_or_missing_primitive_ids_rejected(self):
+        variants = []
+
+        def add(name, fn):
+            s, c = base()
+            fn(s)
+            variants.append((name, s, c))
+
+        add("dup_line_id", lambda s: s["lines"][1].update({"id": s["lines"][0]["id"]}))
+        add("dup_via_id", lambda s: (s["vias"].append({"id": "v1", "net": "VIN", "x": 300, "y": 900, "hole": 12, "diameter": 24, "viaType": 0}),
+                                     s["vias"].append({"id": "v1", "net": "GND", "x": 320, "y": 900, "hole": 12, "diameter": 24, "viaType": 0})))
+        def _dup_cross(s):
+            add_via(s, "vdup", "VIN", 300, 900)
+            s["lines"][0]["id"] = "vdup"
+        add("dup_id_across_line_and_via", _dup_cross)
+        add("empty_line_id", lambda s: s["lines"][2].update({"id": ""}))
+        add("blank_line_id", lambda s: s["lines"][2].update({"id": "   "}))
+        add("missing_line_id", lambda s: s["lines"][2].pop("id"))
+        add("non_string_via_id", lambda s: s["vias"].append({"id": 123, "net": "VIN", "x": 300, "y": 900, "hole": 12, "diameter": 24, "viaType": 0}))
+        add("non_dict_line_item", lambda s: s["lines"].append("line"))
+        for name, snap, cfg in variants:
+            res = analyze(snap, cfg)
+            self.assertEqual(res["status"], "input_error", name)
+            self.assertEqual(res["exit_code"], 2, name)
+            self.assertFalse(res["ok"], name)
+            self.assertTrue(any("图元 ID" in e for e in res["errors"]), (name, res["errors"]))
+            self.assertFalse(res["radial_dc"]["executed"], name)
+            self.assertEqual(res["trees"], {}, name)
+        # 合法唯一 ID 的真实快照仍 ok（不误伤）
+        self.assertEqual(analyze(*base())["status"], "ok")
+
+    def test_circular_pad_exact_radius_not_tolerance(self):
+        # J2.2 改为直径 60 mil 圆焊盘（半径 30）。A 支路水平线宽 20（半宽 10）末端距圆心 40.02 mil →
+        # 与圆周间隙 0.02 mil > 0，不得接通（旧 +0.05 mil 容差会误接通）
+        snap, cfg = base()
+        pad_by_id(snap, "72b24f93fbfa2d5de10").update({"pad": ["ELLIPSE", 60.0, 60.0]})
+        line_by_id(snap, L_P_AH).update({"x2": 1709.98})
+        res = analyze(snap, cfg)
+        self.assertEqual(res["status"], "open")
+        self.assertEqual(res["exit_code"], 4)
+        self.assertEqual(res["trees"]["positive"]["status"], "open")
+        self.assertEqual([u["load"] for u in res["trees"]["positive"]["unreachable"]], ["A"])
+        self.assertTrue(any("断路" in e for e in res["errors"]), res["errors"])
+        self.assertFalse(res["radial_dc"]["executed"])
+        # 正切接触（末端 x=1710.0：距圆心 40 = 半径 30 + 半宽 10）应接通；平面铜长度/电阻按缩短后的几何变化
+        snap, cfg = base()
+        pad_by_id(snap, "72b24f93fbfa2d5de10").update({"pad": ["ELLIPSE", 60.0, 60.0]})
+        line_by_id(snap, L_P_AH).update({"x2": 1710.0})
+        res = analyze(snap, cfg)
+        self.assertEqual(res["status"], "ok", res["errors"])
+        self.assertTrue(res["radial_dc"]["cross_check"]["ok"], res["radial_dc"]["cross_check"]["mismatches"])
+        b = brow(res, "positive", "branch:A")
+        self.assertAlmostEqual(b["length_mil"], 500.0 + 660.0, places=9)
+        self.assertAlmostEqual(b["resistance_mOhm"], hand_r(1160.0, 20.0), places=9)  # 29 mΩ
+        self.assertAlmostEqual(res["conditions"]["仅A"]["loops"]["A"]["loop_drop_mV"], 42.0, places=9)  # 0.5*(10+29)+0.5*(10+35)
+        self.assertAlmostEqual(res["conditions"]["双开"]["loops"]["A"]["loop_drop_mV"], 72.0, places=9)  # 2*10+0.5*29+2*10+0.5*35
+        self.assertAlmostEqual(res["conditions"]["双开"]["loops"]["B"]["loop_drop_mV"], 118.0, places=9)
+
+    def test_via_land_exact_radius_not_tolerance(self):
+        """最小双层合成几何：层 1 线宽 20（半宽 10）末端 x=300，过孔半径 12，层 1/层 2 过孔盘接触判定。"""
+        def build(via_x):
+            board = {"uuid": "synthPCB", "parentProjectUuid": "synth"}
+            snap = {"ok": True, "errors": [], "docReady": True, "project": {"uuid": "synth"}, "pcb": board, "pcbs": [board],
+                    "layers": [{"id": i, "type": "SIGNAL"} for i in (1, 2)], "components": [], "pads": [], "lines": [],
+                    "vias": [{"id": "V1", "net": "P", "x": via_x, "y": 100.0, "hole": 12.0, "diameter": 24.0, "viaType": 0}],
+                    "polylines": []}
+            for ci, des in (("cmpA", "J1"), ("cmpB", "J2")):
+                snap["components"].append({"id": ci, "designator": des})
+            for cid, pin, net, x, y in (("cmpA", "1", "P", 100, 100), ("cmpA", "2", "N", 100, 50),
+                                        ("cmpB", "1", "P", 400, 100), ("cmpB", "2", "N", 400, 50)):
+                snap["pads"].append({"id": cid + pin, "padNumber": pin, "net": net, "layer": 12, "x": x, "y": y,
+                                     "rotation": 0, "pad": ["RECT", 30.0, 30.0, 0], "hole": ["ROUND", 20.0],
+                                     "metallization": True})
+            add_line(snap, "P_top", "P", 1, 100, 100, 300, 100, 20)
+            add_line(snap, "P_bot", "P", 2, 300, 100, 400, 100, 20)
+            add_line(snap, "N_top", "N", 1, 100, 50, 400, 50, 20)
+            cfg = {"feedback": {"method": "none"}, "sources": [{"id": "SRC", "positive": "J1.1", "negative": "J1.2"}],
+                   "loads": [{"id": "A", "positive": "J2.1", "negative": "J2.2"}],
+                   "conditions": [{"name": "c1", "currents_A": {"A": 1.0}}],
+                   "parameters": {"source": "synth", "temperature_C": 20, "copper_thickness_um": 35, "resistivity_ohm_m": 1.75e-8}}
+            return snap, cfg
+
+        # 过孔中心距层 1 线末端 22.01 mil > r12 + 半宽10 = 22 → 不接触层 1（旧 +0.05 容差会误接通并跨层）
+        res = analyze(*build(322.01))
+        self.assertEqual(res["status"], "open")
+        self.assertEqual(res["exit_code"], 4)
+        self.assertEqual(res["trees"]["positive"]["status"], "open")
+        self.assertEqual([u["load"] for u in res["trees"]["positive"]["unreachable"]], ["A"])
+        self.assertFalse(res["radial_dc"]["executed"])
+        # 距离恰为 22 = r + 半宽 → 层 1 线与过孔盘相切接通，并经孔壁跨到层 2 线到负载（孔壁未知 → partial）
+        res = analyze(*build(322.0))
+        self.assertEqual(res["status"], "partial")
+        self.assertEqual(res["exit_code"], 5)
+        self.assertTrue(any("孔壁电阻未知" in e for e in res["errors"]), res["errors"])
+        t = res["trees"]["positive"]
+        self.assertEqual(t["status"], "ok")
+        self.assertTrue(t["graph"]["tree"])
+        ve = next(e for e in t["edges"] if e["kind"] == "via")
+        self.assertEqual(ve["primitive_id"], "V1")
+        self.assertEqual(ve["served_loads"], ["A"])
+        self.assertEqual(ve["class"], "common")  # 单负载时全树边均服务全部负载
+        self.assertTrue(res["conditions"]["c1"]["conservation_ok"])
+        self.assertIsNone(res["conditions"]["c1"]["loops"]["A"]["loop_drop_mV"])
+        self.assertIn("via_barrel_resistance_unknown", res["conditions"]["c1"]["loops"]["A"]["unresolved"])
+        self.assertEqual(res["radial_dc"]["status"], "PARTIAL")
+        self.assertTrue(res["radial_dc"]["cross_check"]["ok"], res["radial_dc"]["cross_check"]["mismatches"])
+        # 载流平面铜：层 1 (100→300)=200 mil + 层 2 (322→400)=78 mil（层 2 的 300→322 为不载流 stub，不计）→ 278 mil@20 = 6.95 mΩ
+        bb = brow(res, "positive", "common")
+        self.assertEqual(bb["via_count"], 1)
+        self.assertAlmostEqual(bb["copper_resistance_mOhm"], hand_r(278.0, 20.0), places=9)
+        self.assertIsNone(bb["resistance_mOhm"])
+        self.assertAlmostEqual(brow(res, "negative", "common")["resistance_mOhm"], hand_r(300.0, 20.0), places=9)
+
+    def test_non_circular_pad_shape_reported_unverified(self):
+        snap, cfg = base()
+        pad_by_id(snap, "72b24f93fbfa2d5de10").update({"pad": ["ELLIPSE", 80.0, 50.0]})
+        res = analyze(snap, cfg)
+        self.assertEqual(res["status"], "partial")  # 非圆椭圆的接触距离未精确建模 → 单列未定，不宣称 ok
+        self.assertEqual(res["exit_code"], 5)
+        self.assertFalse(res["ok"])
+        codes = [i["code"] for i in res["trees"]["positive"]["issues"]]
+        self.assertIn("pad_shape_contact_unverified", codes)
+        self.assertTrue(any("pad_shape_contact_unverified" in e for e in res["errors"]), res["errors"])
+        self.assertTrue(res["radial_dc"]["executed"])
+        self.assertTrue(res["radial_dc"]["cross_check"]["ok"], res["radial_dc"]["cross_check"]["mismatches"])
+
+
 if __name__ == "__main__":
     unittest.main()
