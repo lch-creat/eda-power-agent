@@ -657,3 +657,10 @@ lceda-pro session close --session <id> --destroy        # 必须，否则泄漏�
 - 已完成：42A 原字节 vendor（`verify/vendor/width42a/`，zip sha256 `a4509ff1…8c28`，自带 8 项检查通过）；真实约束 policy 导出、空间预检（锁定/禁改区/板框/间距/未知即拒）、隔离副本 `baseline/plan/apply/drill/report`、`pcb_js/widen_local.js` 按原始图元 ID 局部加宽；V0.7 页面新增 V0.8 改板对比区并修正 41 号文案（继续增流时先触限 / 已达边界 / 电压越限；电压余量与电流违规分示）。
 - 真实验收证据（桌面 `V0.8-证据/`）：宽裕版 `98fadfac86941945`/`e4c7fd2d298189f4` 25→50 mil 后保存-关闭-重开：工程 FAIL→PASS，双开 B 118→94 mV、4.832→4.856 V，A 4.8775 V 不变，仅A PASS，仅B 4.866 V；DRC 0→0、飞线 0→0，其它图元/板框/锁定/端点不变。受阻版（真实锁定 PE0005 + 障碍线 + 禁改区覆盖 NE0005）：42A `NO_MATCH_IN_GRID`（599 组合），显式尝试被 `LOCKED/CLEARANCE_TRACK`、`PROTECTED/KEEPOUT` 拒绝，apply 实时预检拒绝、6 文件清单+实时回读零写入。回退演练：第一段合法保存（50 mil）→ 第二段注入模拟异常（零写入、不保存）→ 基线备份复制到新隔离目录，6 文件逐字节一致、PCB UUID 一致、重读核心与 DRC 一致。源工程 `VoltReach V0.5 案例B 最终验收工程` 6 文件哈希与开工前一致。
 - 说明：EDA 会按打开路径重新分配工程容器 UUID（`project.uuid`、`footprint.libraryUuid`）；PCB UUID、图元、规则、DRC 与文件哈希不变，`widen_cli` 已按此记录 `identity_map` 并忽略容器 UUID 比几何。快照无铺铜对象字段 → 预检 `copper_pours_checked=false`；间距表只支持 35/70µm。未 push、未处理 K01、未进入 V0.9。
+
+## V0.8.1 补修（2026-12-19，44 号）
+
+- 合入 44-geometry.patch（widen_precheck：同批 future 宽度互检、禁改区铜边缘、显式未建模铜面/pourData 不完整拒绝）；外部 44-checks.py Review 5→0，原 22+19 项通过。
+- 新增 `verify/pcb_js/readback_pours.js`（真实只读 getAll 覆铜边框/覆铜填充/填充/区域/板框，严格数组，不可读不当作空）与 `verify/widen_provenance.py`（derive_copy 派生登记/provenance_check/link_baseline）；`widen_cli.py` 新增 `derive` 与 `--prov-registry`，`baseline` 采集 `pour_evidence.json`，`plan` 增 `pour_verification`/`write_eligibility`，`apply/drill` 写入前必须通过派生来源 + 基线绑定 + 铺铜证据（基线 + 实时）门禁，否则 `REFUSED_PROVENANCE`/`REFUSED_POUR_UNVERIFIED` 零写入。
+- 实测：全新登记副本 `VoltReach V0.8.1 案例C 定向验证 隔离副本`（PCB 88dea749f29110bd）铺铜只读均 readable=true count=0、板框 1；近边禁改区 apply 实际拒绝（modify=0/save=0/清单不变）；正常 apply 2 写 1 存，工程 PASS（B 118→94 mV、4.832→4.856 V、A 4.8775 V、DRC 0、飞线 0）；过期证据 apply 拒绝（0 写 0 存）；旧未登记“隔离副本”目标 REFUSED_PROVENANCE（未开会话）；新派生演练副本过门禁后第一段 1 写 1 存、第二段注入异常 0 写，恢复新隔离目录重读一致 `restored_verified=true`；源工程哈希未变。测试新增 `tests/test_v081.py` 15 项；全套 unittest 362 项。
+- 未解决/限制：铺铜实时只读采集在案例 B 空板上验证“可读且空”；未在含真实铺铜的板上验证非空返回（离线显式 pours 字段已测拒绝）；派生登记为本地 JSON 清单（非签名，防误用/调包而非抗恶意同机篡改）；未 push、未处理 K01、未进入 V0.9。

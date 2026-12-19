@@ -759,3 +759,9 @@ python -B -m unittest tests.test_v08
 python tests/v08_browser_fixtures.py --out .tmp/v08/web
 NODE_PATH=<playwright-core node_modules> node tests/test_v08_browser.cjs .tmp/v08/web .tmp/v08/shots
 ```
+
+## 十七、V0.8.1 写入安全补修（44 号，2026-12-19）
+
+- **改动**：合入 `44-geometry.patch`（同批最终宽度互检/禁改区铜边缘/显式未建模铜面拒绝）；新增 `verify/pcb_js/readback_pours.js`、`verify/widen_provenance.py`；`verify/widen_cli.py` 增加 `derive`、铺铜证据/派生来源门禁（`plan.write_eligibility`、`apply/drill REFUSED_POUR_UNVERIFIED / REFUSED_PROVENANCE`，未登记/过期/非空一律零写入）。
+- **测试**：`tests/test_v081.py` 15 项；`tests/test_v08.py` 22 项与 `tests/test_v07.py` 19 项保持通过；外部 `44-checks.py` Review 5 → Review 0。
+- **注意**：铺铜证据默认 1800 s 过期；真实 `apply/drill` 必须基线证据有效 + 实时只读采集均“可读且空”；历史证据目录可用于离线候选展示但不授予写入；`derive` 只从公开案例 B 源工程派生且不覆盖既有目录；实际写入仍需隔离路径守卫 + 派生登记 + 实时回读/预检。
