@@ -1,0 +1,30 @@
+const {feedbackPlan}=require('../verify/feedback_plan.js'), assert=require('node:assert/strict')
+const s={source:{vref:1.221},upper:['R1','R2'],lower:['R3']}
+const a={R1:15000,R2:15000,R3:15000}
+const c=Object.fromEntries(Object.keys(a).map(r=>[r,{catalog_si:a[r]}]))
+const run=(v=2.50305,m=a,t=0)=>feedbackPlan(s,c,v,m,t)
+const close=(x,y)=>assert(Math.abs(x-y)<1e-7)
+const p=run()
+close(p.before.volts,3.663)
+assert.equal(p.single.length,3)
+assert.deepEqual(p.single[0].standard.map(y=>y.ohm),[680,750,820])
+assert.deepEqual(p.single[2].standard.map(y=>y.ohm),[27000,30000])
+close(p.single[2].standard[1].error_mV,-61.05)
+for(const x of p.single)close(x.volts,p.target)
+const q=run(p.target,{R1:200000,R2:10000,R3:200000},1)
+close(q.after.volts,p.target)
+close(q.after.low,1.221*(1+210*.99/(200*1.01)))
+close(q.after.high,1.221*(1+210*1.01/(200*.99)))
+close(q.after.current_uA,6.105)
+assert.equal(q.edits.length,3)
+assert.equal(run(3.663).single.length,0)
+assert.deepEqual(run(1.3).single.map(x=>x.ref),['R3'])
+for(const v of [null,0,1.221,-1,Infinity,NaN,'5'])assert.throws(()=>run(v))
+for(const t of [NaN,-1,100,105])assert.throws(()=>run(3,a,t))
+for(const v of [0,null,NaN,Infinity])assert.throws(()=>run(3,{...a,R3:v}))
+for(let i=1;i<=250;i++){
+ const target=1.23+i*.031
+ for(const x of run(target).single)close(run(target,{...a,[x.ref]:x.ohm}).after.volts,target)
+}
+assert.deepEqual(a,{R1:15000,R2:15000,R3:15000})
+console.log('feedback_plan OK: series arms, tolerance, invalid input, 250 targets')
