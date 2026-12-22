@@ -1,0 +1,121 @@
+PROTEL NETLIST 2.0
+[
+DESIGNATOR
+U1
+Value
+TPS54302DDCR
+*
+]
+[
+DESIGNATOR
+J1
+Value
+A2541WV-2P
+*
+]
+[
+DESIGNATOR
+C1
+Value
+22µF 35V X7R
+*
+]
+[
+DESIGNATOR
+C2
+Value
+0.1µF 50V X7R
+*
+]
+[
+DESIGNATOR
+C3
+Value
+47µF 25V X7R
+*
+]
+[
+DESIGNATOR
+C4
+Value
+47µF 25V X7R
+*
+]
+[
+DESIGNATOR
+L1
+Value
+15µH ±20%
+*
+]
+[
+DESIGNATOR
+R1
+Value
+73.9kΩ ±0.1%
+*
+]
+[
+DESIGNATOR
+R2
+Value
+10kΩ ±0.1%
+*
+]
+[
+DESIGNATOR
+J2
+Value
+A2541WV-2P
+*
+]
+[
+DESIGNATOR
+J3
+Value
+A2541WV-2P
+*
+]
+(
+GND 
+U1-1 TPS54302DDCR-GND Passive 
+J1-2 A2541WV-2P-2 Passive 
+C1-2 0603贴片电容-D22040700184-2 Passive 
+C3-2 0603贴片电容-D22040700184-2 Passive 
+C4-2 0603贴片电容-D22040700184-2 Passive 
+R2-2 贴片电阻ChipResistors-2 Passive 
+J2-2 A2541WV-2P-2 Passive 
+J3-2 A2541WV-2P-2 Passive 
+)
+(
+SW 
+U1-2 TPS54302DDCR-SW Passive 
+C2-2 0603贴片电容-D22040700184-2 Passive 
+L1-1 贴片电感-1 Passive 
+)
+(
+VIN 
+U1-3 TPS54302DDCR-VIN Passive 
+J1-1 A2541WV-2P-1 Passive 
+C1-1 0603贴片电容-D22040700184-1 Passive 
+)
+(
+FB 
+U1-4 TPS54302DDCR-FB Passive 
+R1-2 贴片电阻ChipResistors-2 Passive 
+R2-1 贴片电阻ChipResistors-1 Passive 
+)
+(
+BOOT 
+U1-6 TPS54302DDCR-BOOT Passive 
+C2-1 0603贴片电容-D22040700184-1 Passive 
+)
+(
+VOUT 
+C3-1 0603贴片电容-D22040700184-1 Passive 
+C4-1 0603贴片电容-D22040700184-1 Passive 
+L1-2 贴片电感-2 Passive 
+R1-1 贴片电阻ChipResistors-1 Passive 
+J2-1 A2541WV-2P-1 Passive 
+J3-1 A2541WV-2P-1 Passive 
+)

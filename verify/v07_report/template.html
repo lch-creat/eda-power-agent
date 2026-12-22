@@ -7,11 +7,75 @@
 @media(max-width:540px){.brand span,.headnote b{display:none}.headnote{font-size:11px}.tools{padding:12px 12px 0}.tools button{padding:6px 8px}.stats strong{font-size:16px}.stats div+div{padding-left:7px}.stats em{font-size:10px}.legend{gap:11px;font-size:11px}.inspect,.right{padding:14px}.inspect .row{flex-wrap:wrap}.stats{gap:3px}h1{font-size:22px}.sub{font-size:12px}.title{margin:14px 0}.group button{padding:7px 12px}.tools .group button{padding:6px 7px}.legend i{width:10px}.card{border-radius:12px}.map svg{height:70vw}.right{padding-bottom:16px}}
 select,.upl{font:inherit;color:inherit;padding:7px 10px;border:1px solid #bfd1dc;border-radius:7px;background:white;cursor:pointer}header select{background:#20384b;border-color:#4c6879;max-width:42vw}header .upl{background:#047a71;border:0}.tools{flex-wrap:wrap}.legend{flex-wrap:wrap;gap:12px}.tools .group button{padding:6px 9px}.map{overflow:hidden}.map svg{height:clamp(350px,44vh,630px);touch-action:none}.screen:fullscreen .map svg{height:80vh}.map text,.map .fg{pointer-events:none}.float{position:fixed;z-index:99;pointer-events:none;background:#061925f5;color:white;line-height:1.8;border:1px solid #6797a3;border-radius:9px;padding:8px 14px;font-size:13px}.trace:hover .wire{stroke:white}#msg{color:#a03721;font-weight:bold}#info{line-height:1.8;color:#536a7a}#identity{overflow-wrap:anywhere}.compare{border-top:1px solid #dbe5ea;padding-top:10px}.compare p{font-size:13px;margin:6px 0}.right{gap:12px}.stats strong{font-size:18px}.small{font-size:12px}.off{opacity:.5}.warntext{color:#b5461d}.sub{max-width:700px}#width{width:90px;padding:5px}.xy{color:#a6c5cd;font-size:11px;text-align:center;padding-bottom:8px}.screen .link{color:#bde7e8}.screen .link:hover{background:#30495a}.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.compare .status{display:inline-block}.soft{font-weight:400}#notice{font-size:12px;color:#695129}#board{cursor:grab}#board:active{cursor:grabbing}.tap{pointer-events:auto}.bar select{max-width:35vw}.right button.load{padding:11px 14px}.bar input[type=number]{font-family:Consolas}.screen .bar{justify-content:center}#upload,#photo,#pair{display:none}.kv{font-size:12px;padding:4px;color:#506e7d}.inspect{padding:14px 18px}.tools h2{white-space:nowrap}.extra .foot{line-height:1.9}.tag{max-width:140px;overflow-wrap:anywhere}
 @media(max-width:600px){header .brand{font-size:0;gap:0}header .row{gap:5px}.bar{gap:4px}.map svg{height:79vw}.title{gap:8px}.stats strong{font-size:14px}.stats{gap:0}.group{gap:0}.tools{gap:6px}.legend{gap:8px}.tools h2{font-size:13px}.right{padding:13px}.inspect{padding:12px}.bar button{padding:7px}.screen .bar{font-size:11px}.stats div+div{padding-left:4px}}
-.chip{display:inline-block;font-size:11px;line-height:1.5;padding:1px 6px;border-radius:5px;background:#e6f5f3;color:#0d6c63;margin-left:5px;font-weight:600;vertical-align:middle}.chip.warn{background:#ffe9dc;color:#a4421b}.chip.gray{background:#e9eef2;color:#586f80}.chip.target{background:#e3f0ff;color:#1d5d9e}.load.gray{opacity:.78;background:#f4f7f9}.load.gray:hover{background:#eef2f5}.status.hint{background:#fff3e0;color:#8a5310}#integrity{background:#fff0eb;color:#a03721;border:1px solid #f0b8a8;border-radius:10px;padding:12px 16px;margin:12px 0;font-weight:600}#verdictcard .foot{line-height:1.9}#verdictcard table{white-space:normal}#verdictcard th,#verdictcard td{padding:7px 10px;vertical-align:top}.subtable{margin:8px 0 4px;border-top:1px solid #e5edf1}.subtable td:nth-child(2),.subtable td:nth-child(3){text-align:left}#loaddetail{font-size:12px;line-height:1.8}#loaddetail b{display:block;margin-bottom:2px}#worstinfo{font-size:12px;color:#586f80;margin-top:5px}tr.unk{color:#708699;background:#f3f6f8}tr[data-con]{cursor:pointer}tr[data-con]:hover{background:#d9f4ee}#trialnote{font-size:12px;line-height:1.6;color:#7a5a1e;background:#fff8ec;border-radius:7px;padding:5px 8px;margin-top:4px}#formal small{font-weight:400;color:#586f80}#formal .status{white-space:nowrap}.quietload{background:#fbfcfd}.w08table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}.w08table th,.w08table td{padding:4px 7px;border-bottom:1px solid #e5edf1;text-align:left;vertical-align:top}.w08sec{margin:8px 0 4px;font-weight:700}</style>
+.chip{display:inline-block;font-size:11px;line-height:1.5;padding:1px 6px;border-radius:5px;background:#e6f5f3;color:#0d6c63;margin-left:5px;font-weight:600;vertical-align:middle}.chip.warn{background:#ffe9dc;color:#a4421b}.chip.gray{background:#e9eef2;color:#586f80}.chip.target{background:#e3f0ff;color:#1d5d9e}.load.gray{opacity:.78;background:#f4f7f9}.load.gray:hover{background:#eef2f5}.status.hint{background:#fff3e0;color:#8a5310}#integrity{background:#fff0eb;color:#a03721;border:1px solid #f0b8a8;border-radius:10px;padding:12px 16px;margin:12px 0;font-weight:600}#verdictcard .foot{line-height:1.9}#verdictcard table{white-space:normal}#verdictcard th,#verdictcard td{padding:7px 10px;vertical-align:top}.subtable{margin:8px 0 4px;border-top:1px solid #e5edf1}.subtable td:nth-child(2),.subtable td:nth-child(3){text-align:left}#loaddetail{font-size:12px;line-height:1.8}#loaddetail b{display:block;margin-bottom:2px}#worstinfo{font-size:12px;color:#586f80;margin-top:5px}tr.unk{color:#708699;background:#f3f6f8}tr[data-con]{cursor:pointer}tr[data-con]:hover{background:#d9f4ee}#trialnote{font-size:12px;line-height:1.6;color:#7a5a1e;background:#fff8ec;border-radius:7px;padding:5px 8px;margin-top:4px}#formal small{font-weight:400;color:#586f80}#formal .status{white-space:nowrap}.quietload{background:#fbfcfd}.w08table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}.w08table th,.w08table td{padding:4px 7px;border-bottom:1px solid #e5edf1;text-align:left;vertical-align:top}.w08sec{margin:8px 0 4px;font-weight:700}#vr{--mint:#61e1c0;--ink:#f1f8ff;--dim:#b5c9d9;--amber:#ffbb62;--blue:#6dd6ff;background:#101f2d;color:var(--ink);border-radius:16px;overflow:hidden;margin-bottom:18px;box-shadow:0 7px 19px #102c4518;font-variant-numeric:tabular-nums}
+#vr [hidden],#vr[hidden]{display:none}
+#vr .vr-head,#vr .vr-tools,#vr .vr-foot,#vr nav,#vr .vr-measure,#vrPins>div,#vrBreak>div{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
+#vr .vr-head{background:#1b3041;border-bottom:1px solid #304657;padding:10px 16px}
+#vr nav{gap:4px}
+#vr button{transition:none;background:transparent;color:var(--dim);border:1px solid transparent;border-radius:7px;padding:8px 13px;line-height:1.35}
+#vr button:hover,#vr button:focus-visible{background:#32495b;color:white}
+#vr button[aria-pressed=true]{color:#072d32;background:var(--mint)}
+#vr select{background:#1d3549;color:var(--ink);border:1px solid #415467;border-radius:6px;padding:5px 9px;max-width:100%;font:inherit}
+#vrState,#vrNote,#vrScope,.vr-kicker,#vrEvidence{font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+#vr .vr-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(295px,29%);align-items:stretch}
+#vr .vr-main{min-width:0;display:flex;flex-direction:column}
+#vr .vr-tools,#vrEvidence,#vr .vr-foot,#vrScope{padding:12px 19px}
+#vr .vr-tools{font-size:13px;color:#bdd1e2}
+#vrPlot{background:radial-gradient(#263c4e 1px,transparent 1px) 0 0/17px 17px;overflow:auto;flex:1;display:grid;align-items:center}
+#vrPlot svg{display:block;width:100%;height:clamp(325px,30vw,435px);font:15px "Microsoft YaHei",sans-serif;fill:var(--ink)}
+#vrPlot [role=button]{cursor:pointer}
+#vrPlot [role=button]:hover,#vrPlot [role=button]:focus-visible{filter:brightness(1.35);outline:1px dotted #fff}
+#vr aside{padding:20px;background:#162938;border-left:1px solid #304657;overflow-wrap:anywhere}
+#vrReading{margin:8px 0 16px}
+#vrReading strong{font:600 clamp(22px,2.3vw,36px)/1.35 system-ui;display:block;letter-spacing:-.5px}
+#vr .vr-bad{color:#ff9a89}#vr .vr-ok{color:var(--mint)}
+#vrBreak,#vrPins{width:100%;color:#cbdce7}
+#vrBreak>div,#vrPins>div{padding:4px 0}
+#vrBreak b,#vrPins b{color:var(--ink)}
+#vr .vr-measure{margin:15px 0;padding-top:13px;border-top:1px solid #365061;font-size:13px}
+#vrEffect{color:#d5e7ef;padding:12px;background:#203b4b;border-radius:8px;line-height:1.7;font-size:13px}
+#vrEvidence{border-top:1px solid #283d4b;line-height:1.7}
+#vr .vr-foot{border-top:1px solid #304657;background:#192e3e}
+#vrAmp{flex:1;min-width:105px;accent-color:var(--mint);cursor:pointer}
+#vrValue{font:600 17px system-ui;color:var(--mint);min-width:65px}
+#vr #vrReset{border-color:#486172}
+#vrScope{padding-top:6px;padding-bottom:9px;line-height:1.6;background:#192e3e}
+#vrPlot table{background:#112433;color:var(--ink);width:100%;font-size:14px;border-collapse:collapse}
+#vrPlot td,#vrPlot th{padding:12px 8px;text-align:left;background:transparent;color:inherit;white-space:nowrap;border-bottom:1px solid #284558}
+#vrPlot th{color:var(--dim)}#vrPlot tr.vr-current{background:#234450}#vrPlot td button{color:var(--mint)}#vrPlot td.vr-bad{color:#ff9a89}#vrReading .vr-alert{margin:7px 0;font-weight:600;color:#ffb096}
+@media(max-width:890px){#vr .vr-grid{display:block}#vr aside{border-left:none;border-top:1px solid #304657}#vrPlot svg{height:320px}#vr nav button{padding:7px 8px}}
+@media(max-width:540px){#vr .vr-head{padding:9px}#vr nav button{padding:7px 5px;font-size:12px}#vr .vr-tools,#vrEvidence,#vr .vr-foot,#vrScope{padding:10px 12px}#vrPlot svg{height:280px}#vrPlot svg.vr-logical{min-width:540px}#vr .vr-foot label{width:100%}}
+
+</style>
 <header><div><div class="brand"><svg viewBox="0 0 36 36" fill="none"><rect x="1" y="1" width="34" height="34" rx="10" fill="#59e5cc"/><path d="M21 5 8 20h9l-2 11 13-16h-9z" fill="#102e3b"/></svg>电之所至 <span>VoltReach</span></div><div class="bar"><select id="project" aria-label="工程"></select><label class="upl" title="同时选择快照 JSON 与 result.json">导入工程数据<input type="file" id="upload" multiple accept=".json"></label></div></div></header>
 <main><div id="msg" role="alert"></div><div id="integrity" hidden></div>
-<div class="title row"><div><h1>供电路径与压降</h1><form class="bar sub" id="volts"><label>源端 <input type="number" step="0.0001" required min="0.001" max="1000" id="vin" style="width:78px"> V</label><label>最低 <input type="number" step="0.0001" required min="0.001" max="1000" id="vmin" style="width:78px"> V</label><button class="link" id="voltapply" type="submit">应用</button><span id="voltnote"></span><span id="sub"></span></form></div><div id="modes" class="group"></div></div>
+<div class="title row"><div><h1>供电分析工作台</h1><form class="bar sub" id="volts"><label>源端 <input type="number" step="0.0001" required min="0.001" max="1000" id="vin" style="width:78px"> V</label><label>最低 <input type="number" step="0.0001" required min="0.001" max="1000" id="vmin" style="width:78px"> V</label><button class="link" id="voltapply" type="submit">应用</button><span id="voltnote"></span><span id="sub"></span></form></div><div id="modes" class="group"></div></div>
+<section id="vr" hidden aria-label="供电分析工作台">
+<div class="vr-head"><nav id="vrTabs" aria-label="切换视图"><button data-v="0">电源树</button><button data-v="1">原理图示意</button><button data-v="2">PCB 路径</button><button data-v="3">工况对比</button></nav><div id="vrState"></div></div>
+<div class="vr-grid">
+<div class="vr-main"><div class="vr-tools"><label>观察负载 <select id="vrLoad"></select></label><span id="vrNote"></span></div>
+<div id="vrPlot"></div><div id="vrNative" class="cpHost" hidden></div><div id="vrEvidence"></div></div>
+<aside><div class="vr-kicker" id="vrPair"></div><div id="vrReading" aria-live="polite"></div>
+<div id="vrBreak"></div>
+<div class="vr-measure"><label for="vrRef">表笔参考点</label> <select id="vrRef"></select><div id="vrPins"></div></div>
+<div id="vrEffect"></div></aside>
+</div>
+<div class="vr-foot"><label for="vrAmp" id="vrTarget"></label><input type="range" min="0" step="1" id="vrAmp"><output id="vrValue"></output><button id="vrReset">还原工况</button></div>
+<div id="vrScope"></div>
+</section>
+
 <div class="row card" id="formal" style="padding:11px 16px;margin-bottom:15px;flex-wrap:wrap"></div>
+<section id="headroom" class="card" hidden style="padding:14px 17px;margin-bottom:15px">
+  <div class="row"><b id="capacityTitle">扩容试算</b><small>仅改变目标负载 · 不改写正式结论</small></div>
+  <div class="bar sub">
+    <label>计划增加 <input id="extraMa" type="number" min="0" step="any" value="100" style="width:90px"> mA</label>
+    <label>下限再留 <input id="keepMv" type="number" min="0" step="any" value="0" style="width:75px"> mV</label>
+    <button id="clearMargin" class="link">恢复默认</button>
+  </div>
+  <div id="capacityAnswer" role="status" style="margin-top:9px;padding:9px 12px;border-radius:8px;line-height:1.7"></div>
+  <small>上限取全部已知约束的交集。未给出的器件、热和接触电阻限制不参与计算。零余量不等于有设计裕度。</small>
+</section>
+
 <div class="grid"><section class="card left"><div class="screen"><div class="row tools"><h2>PCB 顶视图</h2><div class="group" id="layers"><button data-layer="0">双层</button><button data-layer="1">顶层</button><button data-layer="2">底层</button></div><div class="group"><button id="zoomout">−</button><button id="fit">复位</button><button id="zoomin">＋</button><button id="full">全屏</button></div></div>
 <div class="map"><svg id="board" role="group" aria-label="点选铜线，滚轮缩放，拖动平移"></svg><div id="tip" hidden class="float"></div></div>
 <div class="legend"><span><i style="background:#32dbc0"></i>正线</span><span><i style="background:#5ab6ff"></i>回流</span><span><i style="background:#ff795a"></i>最大压降</span><span><i style="background:#ffbf68"></i>选中</span><span><i style="background:#708699"></i>未核算</span></div>
@@ -480,6 +544,320 @@ function currentFormalCase(){
  const cond=D.cond.find(k=>D.loads.every(l=>Math.abs(k.currents_A[l]-curr[D.loads.indexOf(l)])<=1e-12));
  return cond&&D.formal.a.cases[cond.name]?{name:cond.name,c:D.formal.a.cases[cond.name]}:null;
 }
+// Keep exploration separate from the official V0.6 verdict. Work in V and A.
+// Shared, read-only projection of the existing solver and trial state.
+const workbench = (() => {
+  let tab=2, watch=0, reference=-1, selected=-1, lastPreset=0;
+  const root=$('vr');
+  let probe=null;
+  function followPin(ref){
+    const i=D.loads.findIndex(l=>Object.values(D.refs.loads[l]).includes(ref));
+    if(i>=0){watch=i;focus=D.loads[i];selected=-1}
+    draw();
+  }
+  const names=['单源配电 · 模型内负载','按焊盘生成 · 非原始图纸','橙色 正线　蓝色 回流　虚线 共用段','正式工况 · 点击名称切换'];
+  const kv=(k,v)=>'<div><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>';
+  const text=(x,y,value,color='#eef8ff',size=16,anchor='start')=>
+    '<text x="'+x+'" y="'+y+'" fill="'+color+'" font-size="'+size+'" text-anchor="'+anchor+'">'+esc(value)+'</text>';
+  const path=(coords,color,width=3)=>'<path d="'+coords+'" fill="none" stroke="'+color+'" stroke-width="'+width+'" stroke-linejoin="round"/>';
+  const sign=n=>(n>1e-8?'+':'')+fmt(n,3);
+  const voltage=(a,b=a)=>finite(a)&&finite(b)?fx(a/1000,4)+(Math.abs(b-a)>1e-7?'–'+fx(b/1000,4):'')+' V':'未判定';
+  const pair=l=>l.positive+' / '+l.negative;
+  const short=x=>Array.from(String(x)).length>16?Array.from(String(x)).slice(0,15).join('')+'…':String(x);
+  const choose=(i,attrs='')=>'<g role="button" tabindex="0" data-watch="'+i+'" aria-label="观察 '+esc(D.loads[i])+'" '+attrs+'>';
+  function reset(d) {
+    watch=Math.max(0,d.loads.indexOf(d.target));
+    const host=$('vrNative');
+    host.replaceChildren();host.hidden=true;probe=null;
+    const linked=REPORT?.crossProbe && d.s===REPORT.snapshot && REPORT_DIGEST_STATE==='ok';
+    if(linked){
+      tab=1;
+      probe=mountCrossProbe(host,REPORT.crossProbe,followPin);
+      probe.show(d.refs.loads[d.loads[watch]].positive);
+    }
+    $('vrTabs').querySelector('[data-v="1"]').textContent=probe?'原理图联动':'原理图示意';
+    lastPreset=d.cond.length-1;
+    selected=reference=-1;
+    $('vrLoad').replaceChildren(...d.loads.map((l,i)=>new Option(l,i)));
+    $('vrRef').replaceChildren(new Option('源端 '+d.refs.source.negative,-1),
+      ...d.loads.map((l,i)=>new Option(l+' · '+d.refs.loads[l].negative,i)));
+    root.hidden=true;
+  }
+  function readings(fm,ts) {
+    const spec=fm?D.formal.a.spec:ts;
+    const source=spec&&!D.isPartial?spec.source_v.map(v=>v*1000):null;
+    const values=D.loads.map((l,i)=>{
+      if(!curr[i])return {status:'关断'};
+      if(!source||!computed.complete[i]||D.loadUnknown[l])return {status:'未判定'};
+      const [p,g]=computed.drop[i], drop=p+g;
+      const lo=source[0]-drop,hi=source[1]-drop;
+      const formal=fm?.c.loads[l];
+      if(![p,g,lo,hi].every(finite) || (fm&&(!formal?.enabled||
+         !finite(formal.terminal_v_low)||!finite(formal.terminal_v_high)||
+         Math.abs(lo-formal.terminal_v_low*1000)>1e-5||
+         Math.abs(hi-formal.terminal_v_high*1000)>1e-5)))return {status:'未判定'};
+      const [min,max]=spec.limits_v[l];
+      return {p,g,lo,hi,source,low:lo-min*1000,high:max*1000-hi};
+    });
+    return {source,values};
+  }
+  function inspector(values,fm){
+    const l=D.loads[watch], ep=D.refs.loads[l], v=values[watch];
+    $('vrPair').textContent='负载 '+l+'　'+pair(ep)+'　·　端电压';
+    const opts=$('vrRef').options;
+    values.forEach((x,i)=>opts[i+1].disabled=!!x.status);
+    if(reference>=0&&values[reference].status)reference=-1;
+    $('vrRef').value=reference;
+    $('vrRef').disabled=!!v.status;
+    if(v.status){
+      $('vrReading').textContent=v.status;
+      $('vrBreak').textContent=curr[watch]?'缺少完整电压或路径依据。':'关断负载不作工作电压判定。';
+      $('vrPins').textContent='—';
+      const missing=Object.values(D.r.trees).flatMap(tree=>tree.edges).filter(e=>e.kind==='via'&&e.resistance_complete!==true);
+      $('vrEffect').textContent=!curr[watch]?'切换至该负载已开启的工况，查看端电压。':
+        missing.length?'整板模型有 '+missing.length+' 条过孔边缺少孔壁电阻。当前路径仅供定位，不据此判定供电余量。':
+        D.trialReason||'缺少完整的计算依据。';
+      return;
+    }
+    const diff=Math.min(v.low,v.high);
+    $('vrReading').innerHTML='<strong>'+voltage(v.lo,v.hi)+'</strong><span class="'+(diff< -1e-7?'vr-bad':'vr-ok')+'">'+
+      (diff< -1e-7?(v.low<v.high?'欠压 ':'过压 ')+fmt(-diff,3)+' mV':'最小电压余量 '+sign(diff)+' mV')+'</span>';
+    const warnings=fm?currentViolationByLoad(fm.c)[l]:null;
+    if(warnings?.length){
+      const warn=document.createElement('div');
+      warn.className='vr-alert';
+      warn.textContent=warnings.join(' · ');
+      $('vrReading').append(warn);
+    }
+    $('vrBreak').innerHTML=kv('正线压降',fmt(v.p,3)+' mV')+kv('地抬升',fmt(v.g,3)+' mV')+
+      kv('下限 / 上限余量',sign(v.low)+' / '+sign(v.high)+' mV');
+    const offset=reference<0?0:values[reference].g;
+    $('vrPins').innerHTML=kv(ep.positive+'  正端',voltage(v.source[0]-v.p-offset,v.source[1]-v.p-offset))+
+      kv(ep.negative+'  负端',voltage(v.g-offset));
+    const effects=Object.entries(otherAffect(D,l,curr)).filter(([,mv])=>mv>1e-8);
+    $('vrEffect').textContent=effects.length?effects.map(([id,mv])=>id+' 经共用铜段使 '+l+' 端少了 '+fmt(mv,3)+' mV。').join(' '):
+      '当前其他负载没有造成可见的共用段压降。';
+  }
+  function logic(values,source){
+    const n=D.loads.length,h=Math.max(300,n*125+36),mid=h/2;
+    let s='<svg class="vr-logical" viewBox="0 0 720 '+h+'" style="min-height:'+Math.max(270,n*85)+'px">';
+    const box=(x,y,w,active)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="98" rx="10" fill="'+(active?'#194043':'#1b3142')+'" stroke="'+(active?'#60e1bf':'#526c7d')+'"/>';
+    const center=i=>18+(h-36)*(i+.5)/n;
+    const total=curr.reduce((a,b)=>a+b,0);
+    if(tab===0){
+      s+=path('M244 '+mid+' H326 M326 '+center(0)+' V'+center(n-1),'#7895a4',2);
+    }else{
+      for(const [x,k,color] of [[290,-21,'#ffba66'],[350,21,'#6dd6ff']])
+        s+=path('M244 '+(mid+k)+' H'+x+' M'+x+' '+(center(0)+k)+' V'+(center(n-1)+k),color,2);
+    }
+    s+=box(18,mid-49,226,false)+text(34,mid-19,'电源  '+short(D.r.config.positive_net),'#85e4d1',14)+
+       text(34,mid+9,source?voltage(...source):'源窗口未确认','#fff',17)+
+       text(34,mid+32,tab?short(pair(D.refs.source)):'合计 '+fmt(total,4)+' A','#b6ccdc',14);
+    values.forEach((v,i)=>{
+      const y=center(i),l=D.loads[i],active=i===watch;
+      if(tab===0)s+=path('M326 '+y+' H443 m-9 -6 l9 6 -9 6',active?'#64debf':'#7792a4',active?4:2);
+      else s+=path('M290 '+(y-21)+' H444','#ffba66',active?4:2)+path('M350 '+(y+21)+' H444','#6dd6ff',active?4:2);
+      const tone=v.status?'#c0d4e2':Math.min(v.low,v.high)<-1e-7?'#ff9a89':'#61e1c0';
+      s+=choose(i)+box(445,y-49,256,active)+text(459,y-22,short(l)+'   '+fmt(curr[i],4)+' A','#f8fbff',16)+
+        text(459,y+5,v.status||voltage(v.lo,v.hi),tone,18)+
+        text(459,y+31,tab?short(pair(D.refs.loads[l])):v.status?'—':'最小余量 '+sign(Math.min(v.low,v.high))+' mV','#c6dae7',14)+'</g>';
+    });
+    return s+'</svg>';
+  }
+  function compare(fm){
+    const l=D.loads[watch];
+    let s='<table><thead><tr><th>工况</th><th>电流 A</th><th>端电压 V</th><th>正线 mV</th><th>地抬升 mV</th><th>电压余量 mV</th></tr></thead><tbody>';
+    D.cond.forEach((c,i)=>{
+      const f=D.formal?.a.cases[c.name]?.loads[l],a=c.currents_A[l];
+      const ok=!D.isPartial&&a>0&&f?.enabled&&[f.terminal_v_low,f.terminal_v_high,f.margin_low_mv,f.margin_high_mv,f.positive_drop_mv,f.return_rise_mv].every(finite);
+      const margin=ok?Math.min(f.margin_low_mv,f.margin_high_mv):null;
+      s+='<tr class="'+(fm?.name===c.name?'vr-current':'')+'"><td><button data-vrmode="'+i+'">'+esc(c.name)+'</button></td><td>'+fmt(a,4)+'</td><td>'+
+        (ok?voltage(f.terminal_v_low*1000,f.terminal_v_high*1000).replace(' V',''):a?'未判定':'关断')+'</td><td>'+
+        (ok?fmt(f.positive_drop_mv,3):'—')+'</td><td>'+(ok?fmt(f.return_rise_mv,3):'—')+
+        '</td><td class="'+(ok&&margin<-1e-7?'vr-bad':'')+'">'+(ok?sign(margin):'—')+'</td></tr>';
+    });
+    return s+'</tbody></table>';
+  }
+  function pcb(values){
+    const l=D.loads[watch], {left,top,W,H}=D;
+    const k=Math.min(600/W,310/H);
+    const X=x=>60+(x-left)*k,Y=y=>24+(top-y)*k;
+    const w=W*k,h=H*k;
+    let s='<svg viewBox="'+Math.min(0,(w-270)/2)+' 0 '+Math.max(390,w+120)+' '+(h+48)+'" aria-label="当前观察负载的铜段与焊盘">'+
+      '<rect x="60" y="24" width="'+w+'" height="'+h+'" rx="4" stroke="#557386" fill="#102c38" fill-opacity=".7"/>';
+    const stroke=(e,width,color,attr='')=>{
+      const [x,y,u,v]=e;
+      return '<line x1="'+X(x)+'" y1="'+Y(y)+'" x2="'+X(u)+'" y2="'+Y(v)+'" stroke="'+color+'" stroke-width="'+width+'" stroke-linecap="round" '+attr+'/>';
+    };
+    for(const e of D.s.lines)s+=stroke([e.x1,e.y1,e.x2,e.y2],Math.max(1,k*e.width),'#334d5d');
+    for(const p of D.s.pads)s+='<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="3" fill="#506878"/>';
+    D.edges.forEach((e,i)=>{
+      if(!e.served.includes(l))return;
+      const width=Math.max(3,k*e.width),color=e.unknown?'#a7b4c2':e.positive?'#ffbb62':'#6dd6ff';
+      if(i===selected)s+=stroke(e.xy,width+5,'#fff');
+      s+=stroke(e.xy,width,color);
+      if(e.served.length>1)s+=stroke(e.xy,1.7,'#173448','stroke-dasharray="5 5"');
+      s+=stroke(e.xy,Math.max(width,13),'transparent','role="button" tabindex="0" aria-label="'+esc(e.id)+'" data-copper="'+i+'"');
+    });
+    for(const v of D.s.vias||[]){
+      s+='<circle cx="'+X(v.x)+'" cy="'+Y(v.y)+'" r="3.5" fill="#102737" stroke="#a2b6c5" stroke-width="1.4"/>';
+    }
+    const owners=[...D.s.components].sort((a,b)=>b.id.length-a.id.length);
+    const padMap=new Map();
+    for(const p of D.s.pads){
+      const c=owners.find(o=>p.id.startsWith(o.id));
+      if(c)padMap.set(c.designator+'.'+p.padNumber,p);
+    }
+    const tip=(ref,positive,active)=>{
+      const p=padMap.get(ref);if(!p)return '';
+      const x=X(p.x),y=Y(p.y),right=x>60+w/2,offset=positive?-11:20;
+      const color=active?(positive?'#ffbb62':'#6dd6ff'):'#95adbb';
+      const outer=(right?60+w-x:x-60)<Math.min(90,w*.2)&&ref.length<=6;
+      const tx=outer?(right?66+w:54):x;
+      const ty=outer?y+4:Math.max(29,Math.min(h+40,y+offset));
+      const anchor=outer?(right?'start':'end'):'middle';
+      return '<circle cx="'+x+'" cy="'+y+'" r="7" fill="#0d2030" stroke="'+color+'" stroke-width="3"/>'+
+        '<g style="paint-order:stroke;stroke:#102737;stroke-width:3px;stroke-linejoin:round">'+
+        text(tx,ty,short(ref),color,13,anchor)+'</g>';
+    };
+    s+=tip(D.refs.source.positive,true,true)+tip(D.refs.source.negative,false,true);
+    for(const [i,id] of D.loads.entries()){
+      const ep=D.refs.loads[id];
+      s+=choose(i)+tip(ep.positive,true,i===watch)+tip(ep.negative,false,i===watch)+'</g>';
+    }
+    const v=values[watch], a=curr[watch];
+    const label=v.status||voltage(v.lo,v.hi);
+    s+=text(60+w/2,16,short(l)+'  ·  '+fmt(a,4)+' A  ·  '+label,
+      v.status?'#b5c9d9':Math.min(v.low,v.high)<-1e-7?'#ff9a89':'#61e1c0',14,'middle');
+    if(probe){
+      const current=probe.current();
+      REPORT.crossProbe.parts.forEach((part,i)=>part.pins.forEach((pin,j)=>{
+        const ref=part.ref+'.'+pin.num, active=ref===current;
+        s+='<circle role="button" tabindex="0" data-native="'+i+','+j+'" aria-label="定位 '+esc(ref)+'" cx="'+X(pin.px)+'" cy="'+Y(pin.py)+'" r="'+(active?7:4.8)+'" stroke="'+(active?'#fff':'#b9cbd3')+'" fill="'+(active?'#ff8e2b':'#354d60')+'"><title>'+esc(ref)+' · 原图定位</title></circle>';
+      }));
+    }
+    return s+'</svg>';
+  }
+  function render(fm,ts){
+    const l=D.loads[watch],i=D.loads.indexOf(D.target);
+    const {values,source}=readings(fm,ts);
+    const baseline=D.isPartial||!D.formal;
+    const hasOver=!!fm?.c.current_limits?.violations?.length;
+    $('vrState').textContent=baseline?'部分数据 · 电压未判定':fm?'正式工况 · '+fm.name+(hasOver?' · 存在电流超限':''):'交互试算 · 不改写报告';
+    const native=!!probe&&tab===1;
+    $('vrNative').hidden=!native;
+    $('vrPlot').hidden=native;
+    $('vrNote').textContent=native?'同工程引脚配对 · 同网不代表导通':names[tab];
+    $('vrLoad').value=watch;
+    root.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.v)===tab));
+    $('vrPlot').innerHTML=tab===2?pcb(values):tab===3?compare(fm):logic(values,source);
+    inspector(values,fm);
+    const e=D.edges[selected];
+    const hints=['电源树只表示当前单源配电。点选负载切换观察对象。','按配置连接正负引脚，线条不代表板内走线路径。','点焊盘选负载，点铜段查数据。上下层交叉处不表示相连。','表格保留原始工况。当前试算只影响观察区。'];
+    let hint=hints[tab];
+    if(tab===2&&e&&e.served.includes(l)){
+      const [amps,r,drop,loss]=computed.rows[selected];
+      hint=[e.net,e.layer===1?'顶层':'底层',e.uid,fmt(e.width,3)+' mil',fmt(amps,4)+' A',
+            r==null?'电阻未核算':fmt(drop,3)+' mV / '+fmt(loss,3)+' mW',e.served.length>1?'共用 '+e.served.join('、'):'独立支路'].join(' · ');
+    }
+    $('vrEvidence').textContent=native?'器件和焊盘均可点击。右侧电压始终针对观察负载，选中负载引脚时自动切换。':hint;
+    $('vrTarget').textContent=i>=0&&D.targetKnown?'调节 '+D.target+' 电流':'未指定反求目标';
+    $('vrAmp').disabled=baseline||!D.trialEligible||i<0;
+    $('vrAmp').max=$('slider').max;
+    $('vrAmp').value=$('slider').value;
+    $('vrValue').textContent=i>=0&&D.targetKnown?fmt(curr[i],4)+' A':'—';
+    $('vrScope').textContent=(D.trialReason||'平面铜直流估算。电压余量不含热和瞬态限制。')+
+      '　参考点仅改变表笔读数。完整电流限制与改宽试算见下方报告。';
+    root.hidden=false;
+  }
+  root.onclick=ev=>{
+    const marker=ev.target.closest('[data-native]');
+    if(probe&&marker){
+      const [i,j]=marker.dataset.native.split(',').map(Number);
+      const part=REPORT.crossProbe.parts[i],ref=part.ref+'.'+part.pins[j].num;
+      probe.show(ref);tab=1;followPin(ref);return;
+    }
+    const el=ev.target.closest('[data-watch],[data-copper],[data-v],[data-vrmode]');
+    if(!el||!D)return;
+    const a=el.dataset;
+    if(a.v!=null)tab=+a.v;
+    if(a.watch!=null){watch=+a.watch;probe?.show(D.refs.loads[D.loads[watch]].positive);selected=-1;focus=D.loads[watch]}
+    if(a.copper!=null){selected=+a.copper;sel=selected;focus=D.loads[watch];layer=0}
+    if(a.vrmode!=null){
+      comp=trial=null;voltDirty=false;
+      if(D.formal){vin=D.formal.a.spec.source_v[0]*1000;floorV=Math.min(...D.loads.map(l=>D.formal.a.spec.limits_v[l][0]))*1000}
+      preset(+a.vrmode);return;
+    }
+    draw();
+  };
+  root.onkeydown=ev=>{
+    if(ev.target.closest('#vrNative'))return;
+    const el=ev.target.closest('[role=button]');
+    if(el&&['Enter',' '].includes(ev.key)){ev.preventDefault();el.dispatchEvent(new MouseEvent('click',{bubbles:true}))}
+  };
+  $('vrRef').onchange=ev=>{reference=+ev.target.value;draw()};
+  $('vrLoad').onchange=ev=>{watch=+ev.target.value;probe?.show(D.refs.loads[D.loads[watch]].positive);selected=-1;focus=D.loads[watch];draw()};
+  $('vrAmp').oninput=ev=>{
+    if(!D||D.isPartial||!D.trialEligible)return;
+    curr[D.loads.indexOf(D.target)]=ev.target.value/100;draw();
+  };
+  $('vrReset').onclick=()=>{
+    const i=lastPreset;
+    if(D.formal){vin=D.formal.a.spec.source_v[0]*1000;floorV=Math.min(...D.loads.map(l=>D.formal.a.spec.limits_v[l][0]))*1000}
+    voltDirty=false;trial=comp=null;preset(i);
+  };
+  return {reset,render,remember:i=>{lastPreset=i}};
+})();
+
+function renderCapacity(fm){
+ const box=$('headroom');
+ box.hidden=true;
+ $('capacityAnswer').textContent='';
+ if(!fm || !D.formal || D.isPartial || trial || comp)return;
+ const c=fm.c, interval=c.on_interval, target=interval.target, spec=D.formal.a.spec;
+ const now=interval.now_a;
+ box.hidden=false;
+ $('capacityTitle').textContent='扩容试算 · '+fm.name+' · '+target+' 当前 '+fmt(now,5)+' A';
+ const show=(message,good=false)=>{
+   const a=$('capacityAnswer');
+   a.className=good?'good':'bad';
+   a.textContent=message;
+ };
+ const add=$('extraMa').valueAsNumber/1000, reserve=$('keepMv').valueAsNumber/1000;
+ if(!finite(add)||!finite(reserve)||add<0||reserve<0||!finite(now+add))return show('请输入非负、有限的增量和余量。');
+ if(interval.status==='NO_FEASIBLE_ON')return show('目标开启时没有可行区间。请先检查固定负载、源电压及已知电流约束。');
+ if(!['CONDITIONAL','NO_FINITE_BOUND'].includes(interval.status))return show('无法确认电流区间。');
+ const next=now+add, lower=interval.min_a??0;
+ let upper=interval.max_a??Infinity, why=(interval.binding||[]).map(shortTag);
+ const result=[];
+ for(const id of D.loads){
+   const t=c.loads[id];
+   if(id!==target&&!t.enabled)continue;
+   const k=t.slope_ohm, d=t.fixed_drop_v;
+   if(!finite(k)||k<0||!finite(d))return show('缺少路径系数，不进行扩容试算。');
+   const low=spec.source_v[0]-d, budget=low-spec.limits_v[id][0]-reserve;
+   if(k===0&&budget < -1e-12)return show(id+' 已不满足预留量，改变目标电流无法解决。');
+   if(k>0){
+     const cap=budget/k;
+     if(cap<upper-1e-10){upper=cap;why=[id+' 电压下限含预留量']}
+     else if(reserve>0&&Math.abs(cap-upper)<=1e-10&&!why.includes(id+' 电压下限含预留量'))why.push(id+' 电压下限含预留量');
+   }
+   if(id===target&&next===0)continue;
+   const v=low-k*next;
+   if(!finite(v))return show('输入超出可计算范围。');
+   result.push(id+' 最低 '+v.toFixed(5)+' V');
+ }
+ if(upper<=0||upper+1e-12<lower)return show('按指定预留量，目标开启时无解。');
+ const room=upper-now;
+ const hint=finite(upper)?(room < -1e-10?'原电流至少需降 '+fmt(-room*1000,5)+' mA':'从当前值到上限 '+fmt(Math.max(room,0)*1000,5)+' mA')+'（'+why.join('、')+'）':'没有已知有限上界，不能推断无限供电';
+ if(next===0)return show('目标仍关断。开启后需重新判定。'+hint);
+ const ok=next>=lower-1e-12&&next<=upper+1e-12;
+ const reason=next<lower-1e-12?'低于开启下界 '+fmt(lower,6)+' A':next>upper+1e-12?'超过上界 '+fmt((next-upper)*1000,5)+' mA':'满足已知约束'+(finite(upper)?'，增加后还剩 '+fmt(Math.max(0,upper-next)*1000,5)+' mA':'');
+ show('计划 '+fmt(next,6)+' A，'+reason+'。'+hint+'。'+result.join('，')+'。',ok);
+}
+for(const id of ['extraMa','keepMv'])$(id).oninput=()=>renderCapacity(currentFormalCase());
+$('clearMargin').onclick=()=>{$('extraMa').value=100;$('keepMv').value=0;renderCapacity(currentFormalCase())};
+
 function draw(){
  const d=D;if(!d)return;
  $('notice').textContent='';$('tip').hidden=true;
@@ -490,6 +868,7 @@ function draw(){
  $('voltnote').textContent=d.formal?(d.trialEligible?(d.voltEditable?'':'各负载窗口不同：试算沿用各自正式窗口，电压输入不可改。'):'电压试算已禁用'):'';
  uiCond=d.cond.find(k=>d.loads.every(l=>Math.abs(k.currents_A[l]-curr[d.loads.indexOf(l)])<=1e-12))||null;
  const fm=currentFormalCase(),mode=fm?'formal':(d.formal?'trial':'local');
+ renderCapacity(fm);
  const ts=d.formal?trialSpecFor(d):null;
  const ti=(mode==='trial'&&d.trialEligible)?trialInterval(d,ts):null;
  computed=calc(d,curr);
@@ -501,6 +880,7 @@ function draw(){
  $('amp').textContent=d.targetKnown?fmt(curr[tiIdx],4)+' A':'—';
  $('trialnote').textContent=d.trialEligible?(d.voltEditable?'可拖动目标电流或修改源端/最低电压作交互试算；试算不改写正式结论。':'可拖动目标电流作交互试算（各负载窗口固定）；试算不改写正式结论。'):(d.trialReason||'试算未启用');
  $('trialnote').hidden=!$('trialnote').textContent;
+ workbench.render(fm,ts);
  let cards,banner,flagText,flagCls,limBudget,limLoss,limBound='';
  if(mode==='formal'){
   const c=fm.c;banner=bannerFormal(fm.name,c);cards=cardsFormal(c);flagText=d.isPartial?'正式报告 · 含未核算项':'正式报告 · 平面铜估算';flagCls='good';
@@ -550,8 +930,9 @@ function draw(){
  document.querySelectorAll('[data-mode],[data-layer]').forEach(el=>el.classList.toggle('active',el.dataset.mode!=null?d.loads.every((l,j)=>d.cond[+el.dataset.mode].currents_A[l]===curr[j]):+el.dataset.layer===layer));
  board();
 }
-function preset(i){const c=D.cond[i];if(!c)return;curr=D.loads.map(l=>c.currents_A[l]);focus=null;layer=0;sel=-1;draw()}
+function preset(i){const c=D.cond[i];if(!c)return;workbench.remember(i);curr=D.loads.map(l=>c.currents_A[l]);focus=null;layer=0;sel=-1;draw()}
 function init(d){
+ workbench.reset(d);
  D=d;comp=null;trial=null;bg=null;layer=0;focus=null;zoom=1;dx=dy=0;sel=-1;uiCons=[];$('tip').hidden=true;
  $('msg').textContent='';$('notice').textContent='';$('integrity').hidden=true;
  if(d.formal){vin=d.formal.a.spec.source_v[0]*1000;floorV=Math.min(...d.loads.map(l=>d.formal.a.spec.limits_v[l][0]))*1000}else{vin=null;floorV=null}

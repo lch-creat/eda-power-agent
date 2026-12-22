@@ -1,0 +1,16 @@
+.cpHost{background:#102637;color:#ecf6ff;min-width:0;border-radius:12px;overflow:hidden;font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+.cpHost[hidden]{display:none}
+.cpHost .cpBar,.cpHost .cpCaption{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cpHost .cpBar{padding:12px 16px}
+.cpHost .cpCaption{padding:7px 14px;border-bottom:1px solid #cbd7df;font-weight:600}
+.cpHost .cpCaption span{font-weight:400;font-size:12px}
+.cpHost select,.cpHost button{font:inherit;border:1px solid #506573;background:#203b50;color:white;border-radius:6px;padding:6px;max-width:100%;cursor:pointer}
+.cpHost button{margin-left:auto}
+.cpHost .cpInfo,.cpHost .cpFoot{overflow-wrap:anywhere;padding:8px 16px;background:#203b50;color:#8df0d4}
+.cpHost .cpFoot{color:#bfd3e3;font-size:13px}
+.cpHost .cpBox{background:white;color:#1d435d;overflow:auto}
+.cpHost .cpDark{background:#102637;color:#d6e8f8}
+.cpHost .cpDark .cpCaption{border-color:#344e61}
+.cpHost svg{display:block;width:100%;height:auto;max-height:clamp(230px,37vh,440px);min-width:560px}
+.cpHost [role=button]:hover,.cpHost [role=button]:focus-visible{stroke:#ff8f00;stroke-width:3px;outline:none}
+.cpHost .cpDark svg{max-height:clamp(230px,32vh,385px)}

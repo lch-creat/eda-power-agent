@@ -1,0 +1,39 @@
+{
+  "controller": "U1",
+  "en_intentionally_open": true,
+  "vin_v": 12,
+  "nominal_v": 5,
+  "load_window_v": [
+    4.85,
+    5.15
+  ],
+  "loads": [
+    {
+      "id": "A",
+      "positive": "J2.1",
+      "negative": "J2.2",
+      "current_a": 0.5
+    },
+    {
+      "id": "B",
+      "positive": "J3.1",
+      "negative": "J3.2",
+      "current_a": 1.5
+    }
+  ],
+  "vary": "B",
+  "add_a": 0.5,
+  "copper": {
+    "copper_thickness_um": 35,
+    "resistivity_ohm_m": 1.75e-08,
+    "temperature_C": 20,
+    "source": "20 ℃、35 µm 为演示假设，非实测"
+  },
+  "inductor": {
+    "ref": "L1",
+    "isat_a": 4.5,
+    "irms_a": 4.2,
+    "source": "原型数学假设，仅用于演示，L1 尚未选型"
+  },
+  "explicit_copper_only": true
+}

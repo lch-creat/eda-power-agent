@@ -1,0 +1,82 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const {pathToFileURL}=require('node:url')
+const path=require('node:path')
+;(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'})
+ try {
+  const page=await browser.newPage({viewport:{width:1360,height:900}})
+  const errors=[]
+  page.on('pageerror',e=>{errors.push(e.message);console.log('error',e.message)})
+  const open=async id=>{
+    await page.goto(pathToFileURL(path.resolve(process.argv[2],id,'voltreach_report.html')).href)
+    await page.waitForSelector('#vr:not([hidden])',{timeout:3200})
+  }
+  const txt=id=>page.locator('#vr'+id).innerText()
+  const go=i=>page.click('#vrTabs [data-v="'+i+'"]')
+  const shot=async id=>{if(process.argv[3])await page.screenshot({path:path.join(process.argv[3],id+'.png')})}
+  await open('case_b')
+  await shot('board')
+  assert.match(await txt('Reading'),/4.8320 V/)
+  assert.match(await txt('Pins'),/4.8940 V/)
+  assert.match(await txt('Pins'),/0.0620 V/)
+  assert.match(await txt('Effect'),/10 mV/)
+  await page.selectOption('#vrRef','1')
+  assert.match(await txt('Pins'),/4.8320 V/)
+  assert.match(await txt('Pins'),/0.0000 V/)
+  assert.match(await txt('Reading'),/4.8320 V/)
+  await page.selectOption('#vrRef','0')
+  assert.match(await txt('Pins'),/4.8565 V/)
+  await page.locator('[data-copper]').first().focus()
+  await page.keyboard.press('Enter')
+  assert.match(await txt('Evidence'),/mil/)
+  await go(1)
+  await shot('schematic')
+  await page.click('#vrPlot [data-watch="0"]')
+  assert.match(await txt('Reading'),/4.8775 V/)
+  assert.match(await txt('Effect'),/30 mV/)
+  await go(0)
+  await shot('tree')
+  assert.equal(await page.inputValue('#vrLoad'),'0')
+  await page.locator('#vrAmp').evaluate(el=>{el.value=100;el.dispatchEvent(new Event('input'))})
+  assert.match(await txt('State'),/试算/)
+  assert.match(await txt('Reading'),/4.8875 V/)
+  assert.match(await txt('Effect'),/20 mV/)
+  await go(3)
+  await shot('compare')
+  assert.match(await txt('Plot'),/4.9075/)
+  assert.match(await txt('Plot'),/4.8775/)
+  await page.click('[data-vrmode="1"]')
+  assert.match(await txt('Reading'),/关断/)
+  await page.selectOption('#vrLoad','1')
+  assert.match(await txt('Reading'),/4.8420/)
+  assert.equal(await page.inputValue('#vrRef'),'-1')
+  await page.click('[data-vrmode="2"]')
+  await go(2)
+  await page.click('#vrPlot [data-watch="0"] circle:first-child')
+  assert.match(await txt('Pair'),/J2.2/)
+  await page.getByRole('button',{name:'还原工况',exact:true}).click()
+  for(const name of ['v05_only','via_partial','v042_partial','source_cap','edge_cap','upper_window','multi_id','target_a','window_pass']){
+    await open(name)
+    if(['v05_only','via_partial','v042_partial'].includes(name)){
+      assert.doesNotMatch(await txt('Reading'),/余量|欠压|过压/)
+      assert.equal(await page.isDisabled('#vrRef'),true)
+    }
+    if(name==='source_cap'){
+      assert.match(await txt('Reading'),/源总电流超限/)
+      assert.match(await txt('State'),/存在电流超限/)
+    }
+    if(['source_cap','edge_cap','upper_window','via_partial','v05_only','v042_partial'].includes(name))
+      assert.equal(await page.isDisabled('#vrAmp'),true)
+    for(const i of [0,1,2,3])await go(i)
+  }
+  await open('case_b')
+  await page.setViewportSize({width:390,height:860})
+  for(const i of [0,1,2,3]){
+    await go(i)
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+  }
+  assert.deepEqual(errors,[])
+  console.log('Workbench checks OK')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

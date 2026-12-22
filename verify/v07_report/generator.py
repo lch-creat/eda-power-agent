@@ -227,6 +227,11 @@ def encode_payload(payload):
 def build_html(result, snapshot, snapshot_sha256=None, config_sha256=None, spec_sha256=None,
                generated_at=None, template=None, widen=None):
     payload = build_payload(result, snapshot, snapshot_sha256, config_sha256, spec_sha256, generated_at, widen=widen)
+    return render_payload(payload, template)
+
+
+def render_payload(payload, template=None):
+    """Encode the already checked report and any validated local overlays together."""
     text, b64, digest = encode_payload(payload)
     if template is None:
         with open(TEMPLATE_PATH, "r", encoding="utf-8") as f:
