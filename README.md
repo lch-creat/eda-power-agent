@@ -1,20 +1,122 @@
-# eda-power-agent
+# 电之所至 VoltReach · 电源设计与供电余量分析
 
-**把网表里抽象的网络，变成板上有长度、有宽度、有电流、有余量的实体，摆在眼前。**
+想知道一块板还能加多少负载，先确认电源输出有多少余量，再看正线和回流用了多少。只要有一条必需路径没算清，就把缺口留在报告里。
 
-`GND` 三个字母本身没有物理量。这个工具把它变成：**一条 591 mil 长、10 mil 宽的铜，
-1 A 流过去升到 13.2 °C，离 10 °C 准则还差 3.2 °C，这一段自己吃掉 29 mV** ——
-而且**每一段都能点开查**：这段多长、这段吃掉多少毫伏、这段是不是瓶颈，板上一眼标出来。
+## 第一次使用
 
-> 「7480 mil」这种数不存在。电流走的是**导线**，不是网络名：
-> 一条回路上串联的若干段才是 1 A 真正流过的东西，把整个网络的段相加没有物理意义。
-> 两条选定路径按 1 A 试载约 81 / 95 mV 只是试载估算，且共享铜段，不能据此推真实分流
-> （旧稿「95 mV/路、并联 48 mV、7.7 倍」已撤销，见 `docs/ERRATA-V0.1.md`）。
-> 所以本项目的实体单位是**段**，计算单位是**路径**，网络只是索引。
+需要 Python 3.10 或更高版本。先在终端运行下列命令。前两步下载源码并进入项目目录，第三步使用仓库自带样例，无需打开 EDA。
 
-实体化之后才谈得上判定，所以它接着回答两件事：**这条回路的铜够不够**，
-**在嘉立创的工艺约束里改不改得动**（加宽会不会顶穿间距、要不要换铜厚），
-并且能直接在 EDA 里改、复检、撤销。
+~~~sh
+git clone https://github.com/lch-creat/eda-power-agent.git
+cd eda-power-agent
+python -B verify/joint_review.py --net tests/fixtures/tps54302_review.net --pcb tests/fixtures/v05_compat_v042_snapshot.json --config design/examples/joint_review.json --out out/joint-first
+~~~
+
+用浏览器打开 `out/joint-first/review.html`。再次运行时换一个新的输出目录。使用支持本地 Skill 的 Agent 时，让它加载仓库根目录的 [SKILL.md](SKILL.md)，并允许它运行本地 Python 脚本。可以先说「用自带的配电板案例，检查双开时哪一路先欠压，解释还可以增加多少电流」。
+
+## 用自己的板子看反馈和布局
+
+需要嘉立创 EDA 专业版及可用的 CLI。同一工程限单页原理图、单块 PCB，引脚与焊盘需一一对应。先点原理图画布，运行第一行。再点同一工程的 PCB 画布，运行第二行。两次之间暂停编辑。
+
+~~~sh
+python -B verify/current_sheet.py --component-view --out out/my-page.json
+python -B verify/workbench.py --current --sheet out/my-page.json --out out/my-board
+~~~
+
+打开 `out/my-board/index.html`。只看 PCB 时可省略第一行和第二行的 `--sheet out/my-page.json`，此时不核对料号。没有唯一窗口时先用 `python -B verify/current_board.py --list` 确认会话。
+
+| 想知道什么 | 在哪里看 |
+|---|---|
+| 哪个转换级给哪一路供电 | 电源树 → 转换路径，点击芯片与输出网络 |
+| 图纸阻值和料号能否算出相同输出 | 电源树 → 反馈与布局，核对上下臂、参考电压和资料来源 |
+| 只换一颗反馈电阻会怎样 | 展开修改预览，输入目标，比较理论解、相邻 E24 和分压电流 |
+| 反馈和开关网络哪里靠得近 | 点击同层最近位置。仅比较已采集的走线和可用填充轮廓 |
+| 负载接地点会影响另一路吗 | 按 [双路说明](docs/DUAL_DC.md) 核实端点与工况，再附加条件重算 |
+
+以上入口只读。页面中的阻值推算不会改板，也不会替换双路工况。双路数值模型另需 NumPy 和 SciPy。工作台的器件覆盖、计算边界和离线验证见 [工作台说明](docs/WORKBENCH.md)。采集的原理图、工程快照和报告可能包含设计资料，请在本地保存。
+
+## 供电分析工作台
+
+打开本次分析生成的 `voltreach_report.html`，在电源树、原理图示意、PCB 路径和工况对比中切换。选取一个负载查看正负焊盘，点共用段看电流和压降。观察负载与调节目标可以不同。更换表笔参考点只改变正负端读数，端电压保持不变。
+
+选择双开工况，观察 A，把 B 从 1.5 A 拖到 1 A，可在下方离线配电例子中看见 A 恢复 10 mV。点击“还原工况”返回正式值。未给定的额定值、热与瞬态要求不计入电压结论。原理图示意来自配置端点，不能用于确认原始图页上的元件位置或内部接线。详见 [工作台框架](docs/WORKBENCH.md)。
+
+## 真实原理图和 PCB 双向查线
+
+缺少负载参数时也可以查线。只支持同一个嘉立创专业版工程内的单图页、单 PCB、位号唯一、引脚与焊盘一一对应。命令从仓库根目录运行，输出路径须为新文件。先在编辑器点原理图画布，执行第一条。再点同一工程的 PCB 画布，执行第二条。多窗口可先用 `current_board.py --list`，给两条采集命令加同一个 `--session`。两次采集中间不要编辑。
+
+```sh
+python -B verify/current_sheet.py --out out/page.json
+python -B verify/current_board.py --out out/pcb.json
+python -B verify/sheet_link.py --sheet out/page.json --snapshot out/pcb.json --out out/pins.html
+```
+
+点原图符号、引脚或 PCB 焊盘即可互相定位。点击器件本体默认选择其首个引脚，精确定位请选引脚。橙色为选中脚，青色为同网对象。图页是 EDA 原生区域渲染，定位靠源数据坐标和结构化网表。板图只展示走线和焊盘中心，不能据此判断铜面、过孔导通或电流分布。
+
+如已用同一份 PCB JSON 完成供电分析，可把图页加入工作台。
+
+```sh
+python -B verify/sheet_link.py --sheet out/page.json --snapshot out/pcb.json --result out/analysis/result.json --out out/linked.html
+```
+
+`--result` 指向已有分析输出，替换为实际路径。程序复核工程 ID、PCB ID、位号集合、脚号、网络和 PCB 快照摘要。校验不能证明两次采集之间没有改动元件参数，修改后应重新采集。只有联动页时可不提供电流。生成成功不代表电气通过。运行时不改动 EDA，也不会把网页点击回写到 EDA。图纸和报告含设计内容，勿上传用户私有工程。
+
+## 直接读取当前打开的嘉立创 PCB
+
+当用户说“看一下我现在打开的板子”，先使用本地 CLI 查询可见窗口。只读已有会话，禁止为了读取而打开、切换、保存或关闭用户的文档。不要从截图猜测走线。
+
+```sh
+python -B verify/current_board.py --list
+python -B verify/current_board.py --out out/live-first.json
+```
+
+- 使用嘉立创专业版，单击目标 PCB 画布。若有多个可见窗口，给第二条命令追加 `--session 会话ID`。缺少 CLI 时用 `--cli` 指向本机可执行文件。可以用 `--net VOUT` 缩小屏幕上的端点列表，保存的仍是整板数据。省略 `--out` 不保存快照。
+- 只读最后获得输入焦点的 PCB 标签，连续采集两次并比对。切换文档或数据变化时停止。读取的是当前画布，可能包含未保存编辑，不代表磁盘版本或 DRC 通过。采集期间请暂停编辑，修改后用新的文件名重新读取。
+- 流程完成后用下方 `board_intake.py run` 的参数格式，把输入路径换为刚生成的 JSON。让用户确认源与负载、额定值和建模范围。工程包含多块板时仅提供当前板快照。铜面、圆弧、叠层等存在未建模项时仅做端点查看，不能绕过限制给出余量。遇到输出已存在或采集失败，切勿用旧文件代替本次读取。
+- 快照和报告含板级设计数据，默认只供本地分析，请勿提交到公开仓库。
+
+## 用自己的 PCB 快照快速分析
+
+可以直接对 Skill 说“看一下这份快照，J1 供电，J2 接 500 mA，J3 接 1.5 A。两路同时开，J3 还能加多少？” 附上本工具回读的 PCB JSON。由助手把已确认的信息转成命令，无需手写两份 JSON。命令本身接收结构化参数。
+
+1. 先运行 `scan`，按网络列出位号和焊盘。大板可加 `--net VOUT` 筛选。不要把所有同网器件都认作负载，也不要从引脚编号猜极性。
+2. 核对正负网络、单一电源和两路恒流负载、源端电压窗口、共同的负载允许范围、反馈方式、铜参数及是否存在铺铜。只问缺少的内容。若有已知源电流上限，追加 `--source-max 2A` 等实际约束。远端反馈、铺铜、并联路径以及不同负载窗口不走此快捷入口。
+3. 确认后运行 `run`。以下两条命令针对仓库里的演示快照。铜参数依次为厚度 µm、对应温度下电阻率 Ω·m、温度 ℃。示例数值不得默认用于用户工程。
+
+```sh
+python -B verify/board_intake.py scan tests/fixtures/v05_case_b_snapshot.json
+python -B verify/board_intake.py run tests/fixtures/v05_case_b_snapshot.json --rails VIN GND --source J1 --load A J2 500mA --load B J3 1.5A --vary B --volts 4.95 4.95 --limits 4.85 5.15 --copper 35 1.75e-8 20 --feedback none --explicit-only --out out/board-first
+```
+
+`--explicit-only` 表示已确认相关网络没有未采集的铜面，不能根据缺少铺铜字段自行添加。反馈方式 `none` 表示无反馈，`local_pad` 表示源端焊盘本地采样。若位号对应多脚，使用正焊盘/负焊盘，例如 `J2.2/J2.1`。目标名称与 `--load` 的第一个参数一致。
+
+输出到新目录，保留配置、计算明细和 `voltreach_report.html`。先回答双开下的负载电压、谁先触限以及可增加或需减少多少电流。返回 0 表示已建模项目通过，1 表示存在违规，2 表示输入错误或未能判定。示例预期返回 1。缺少的热、器件或电流限制必须另行说明。
+
+## 从两个离线例子开始
+
+在仓库根目录运行，使用 Python 3.10 或更高版本。以下命令只读输入，不打开嘉立创 EDA。
+
+**我画了一块 TPS54302 降压板，哪里值得先查？**
+
+```sh
+python -B verify/joint_review.py --net tests/fixtures/tps54302_review.net --pcb tests/fixtures/v05_compat_v042_snapshot.json --config design/examples/joint_review.json --out out/joint-first
+```
+
+打开 `out/joint-first/review.html`，点选器件和路径，查看反馈分压、输出压降预算和布局。示例的反馈最坏下限距负载下限只剩约 16 mV，回流模型也不完整。不能据此给整板定额。每次用新输出目录。返回 0 表示已生成待复核结果，2 表示输入或审查受阻。
+
+**已有单源树形配电板，再接 100 mA 能带动吗？**
+
+```sh
+python -B verify/power_tree_cli.py --snapshot tests/fixtures/v05_case_b_snapshot.json --config tests/fixtures/v05_case_b_config.json --load-spec tests/fixtures/v06_case_b_load_spec.json --out-dir out/first --html
+```
+
+打开 `out/first/voltreach_report.html`，切换到双开，输入增量和希望在各负载电压下限之上再留的毫伏数。这个独立例子中 B 原本已超过模型上界 250 mA，命令预期返回 1，仍会生成报告。试算只改变目标负载，保留其它已开启负载与已知电流限制。页面不改写正式判定或 PCB。
+
+### 换成自己的板子
+
+- 联合审查限当前 TPS54302 双负载拓扑。导出同一版 Protel2 网表和本工具的 PCB 回读 JSON。复制 `design/examples/joint_review.json`，核对位号、正负引脚、EN 悬空意图、工况、器件额定值及来源。仅当确认分析网络没有铺铜等其它导体时设置 `explicit_copper_only=true`。不确定时填 false，跳过正线反求。省略 `--pcb` 可只查网表。
+- 配电扩容使用另一个配置格式。按示例分别提供快照、正负根节点和负载配置、源与负载电压范围及已知电流上限。只在单源、恒流、树形回路且数据完整时给出条件区间。接入新支路、改变拓扑或换电源后须重新采集计算。
+- 两个例子是不同工程。把结果分为已知风险、条件估算、待补资料。先告诉用户负载端能否满足要求、哪项限制先到，再给端点、图元和假设。没有校核的温升、瞬态和实际器件余量不能算作通过。
 
 > **V0.1 勘误（2026-12-16）**：旧稿中的「真实路径 95 mV/路」「并联后 48 mV」「高估 7.7 倍」
 > 「13.2 °C 是几何极限 / 2 oz 是唯一解」「铺铜短路是下界」等结论均已撤销；统一见

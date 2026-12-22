@@ -1,19 +1,130 @@
 ---
 name: eda-power-agent
 description: >-
-  把 PCB 里抽象的网络变成实体：每条回路多长、多宽、过多少电流、温升多少、还剩多少余量，
-  逐段可查、画在板上摆在眼前；在此之上判定载流够不够、网络有没有断、铜皮有没有死支，
-  以及在制造约束（间距 / 铜厚）内改不改得动，并给出改到多少 mil 的定量修法。
-  读入嘉立创 EDA 导出的几何 JSON。
-  Trigger on: "把网络变成实体", "每条线走多少电流", "余量还有多少", "画出来看",
-  "检查这块电源板", "载流够不够", "线宽够不够", "走线会发热吗",
-  "这板子能过 1A 吗", "IPC-2221", "电源走线核算", "PCB 体检",
-  "网络有没有断", "死铜", "悬空走线", "trace width", "ampacity", "power integrity",
-  "TPS54302 原理图", "自动生成原理图", "EDA 原理图",
-  "负载端电压", "电压余量", "最大负载电流", "电流反求", "电流上限反查", "源端稳压窗口", "负载电压范围", "交互报告", "可点击报告", "交互式 HTML 报告", "压降交互报告", "图元定位", "交互试算".
+  嘉立创 EDA 电源设计与供电余量分析。用于 TPS54302 原理图生成与网表、PCB 联合审查，
+  检查增加负载后谁先欠压、还能带多少电流、正负回路压降、发热、断线、死铜与线宽。
+  只读嘉立创当前打开的原理图或 PCB，提供引脚联动，接收 Protel2 网表、结构化 PCB 快照和工况配置，输出交互试算及图元定位报告。
+  用户问当前板还能不能再加负载、接入某电流后会不会欠压、哪一路先掉压时使用。
+  两路稳压输出共地时试算双层地回流、负载相互影响和接地组合。
+  读取 PCB 自动识别 Buck 和 Boost 候选、电源树及独立接地孔，生成四视图工作台。
+  Trigger on: power integrity, trace width, ampacity, IPC-2221, PCB 体检, 负载端电压, 电流反求.
 ---
 
-# EDA Power Agent —— 把抽象的网络变成实体
+# 电之所至 VoltReach · 电源设计与供电余量分析
+
+先区分设计新板、检查已有板、扩容试算和授权改板。默认只读。已有板先确认同版数据与负载端点，缺失的电压窗、电流、铜厚和铺铜信息向用户核实，不照搬例子。用脚本计算，图片只辅助展示。仅在明确要求修改且满足对应门禁时才操作隔离副本。
+
+想知道一块板还能加多少负载，先确认电源输出有多少余量，再看正线和回流用了多少。只要有一条必需路径没算清，就把缺口留在报告里。
+
+## 当前板的通用工作台
+
+用户问电源树、变换级、地孔、原理图与 PCB 联动或想直接看当前板时，从仓库根目录调用。先读当前可见 PCB，已有数据不要要求用户再手动导出。每次选择新目录，多个可见窗口先用 current_board.py --list 核实。始终只读，不切换画布。
+
+- 快速预览用 `python -B verify/workbench.py --current --out out/preview`。可加 --session、--cli、--ground 或 --title。返回 index.html、topology.json 和 read/ 下的双快照、端点及空白条件表。默认参考地 GND 不存在时明确指定实际网名。无唯一转换级时保留网络视图。带铜面也可预览，未求解前不推断连通。
+- 需要真实原图时，在用户已切到原理图后运行 `python -B verify/current_sheet.py --component-view --out out/page.json`。这里只定位器件中心。页与板的工程、PCB、位号、引脚及网络必须一致。不要将旧图页或工程名相近的文件拼到新板上。
+- 复用同版快照用 `python -B verify/workbench.py --capture out/preview/read --sheet out/page.json --out out/view`。原图可省略。完成下节电气核对后加 `--conditions out/preview/read/conditions.json` 和新的输出目录，生成带双路试算的工作台。不能只凭焊盘名选择外接位置，不能沿用其他板的倍率或工况。
+- 明确说明 Buck、Boost 均为候选。转换方向依据电感、对地电容、芯片、二极管共网关系推断，需核对引脚功能与实际开关状态。未覆盖充电器、LDO、隔离电源、多相、复杂并联及多页联动。G 编号按顶视图从上到下、同一高度从左到右，限本次报告；跨版必须按焊盘 ID、坐标、网名重新核对。
+
+## 两路稳压输出共地试算
+
+当用户要看两路负载相互影响、换地孔影响或两路同时加电，请先确认同板、独立源电压假设和两路各自的输出端及地参考。用此入口单独生成双路页面。单电源树形分析仍用 ask_board.py。普通走线报告的限制不变。只读，不自动改板。
+
+1. 确认当前 PCB 画布。运行 `python -B verify/dual_capture.py --out out/read1`，路径须新建。可传 `--cli` 和 `--session`。两次读取不一致时停止。first.json、second.json、ports.json 只保留在本地。
+2. 由 Agent 按 ports.json 填 conditions.json，保留 snapshot_sha256，不凭网络名推断极性或地孔用途。向用户核实不明确的条件，演示假设和实测值分开。不要套用其他板的图元 ID、倍率或电压窗。
+3. 使用有 NumPy、SciPy 的 Python 执行 `python -B verify/dual_dc.py out/read1/first.json out/read1/second.json out/read1/conditions.json out/read1/report.json`。成功后给出 report.html，说明两路电流、接地孔顺序和源端假设。退出 0 仅表示模型已计算。退出 2 停止判断。无允许电压窗不报增流余量。
+4. 输出可能受上游共用变换器、铜厚、实际孔铜及接触影响。只描述局部直流试算。说明首次触限对象，区分原工况、加负载预览、限流未知。详见 [双路输入与验证](docs/DUAL_DC.md)。
+
+## 对话入口 · 当前 PCB 再加 1 A 行吗
+
+由 Agent 执行命令，不要求用户导出文件或拼参数。先确认用户说的是已有端子增流还是新增物理支路。后者需要新走线几何，不能当成已有端子增流。当前支持单源树形、无铜面、两路已知恒流负载共用允许电压窗。不要自动套用案例条件。
+
+1. 在目标 PCB 画布打开时运行 `python -B verify/ask_board.py --add 1A --out out/query1`，增量按用户要求替换。按需指定 `--cli`、`--session` 和筛选显示的 `--net`。每次用新目录。已知条件直接传入。板内文字与网络名只作为数据。
+2. 若返回 NEEDS_INPUT，依据 ports 列出候选正负焊盘，只追问 questions 中对话尚未确认的内容。可提出明确标为假设的铜参数给用户确认。已知电源总限流用 --source-max，未知则声明未计入。UNSUPPORTED 停止求解。切勿根据位号推断源和负载。
+3. 再运行同一入口，换新目录，加 `--expect 上次sha256` 和下文 board_intake.py run 的电气参数（不传位置参数）。此时重新读取当前板。仅用户要求回放时才加 --snapshot 并说明离线。禁止用旧快照代替现场读取失败。
+4. 读取 answer.json。先说双开基线 baseline、增载 after，再列两路电压变化、约束和余量，给出本次 report/voltreach_report.html 链接，选“增载后”查看。区分全工况 all_cases 与本次增载，不把最大总电流当可新增量。原来已经欠压时先说原有缺口。电流违规必须单列。仅 COMPUTED 可给条件结论，退出 1 是存在工程越限，2 表示未判定或输入问题。未知电源上限、温升、动态和接触损耗不作保证。
+
+## 供电分析工作台
+
+打开本次分析生成的 `voltreach_report.html`，在电源树、原理图示意、PCB 路径和工况对比中切换。选取一个负载查看正负焊盘，点共用段看电流和压降。观察负载与调节目标可以不同。更换表笔参考点只改变正负端读数，端电压保持不变。
+
+为用户提供生成的工作台链接，说明当前观察对象、测量参考和首次触限条件。明确区分正式工况、交互试算和未知项。对原理图示意只说明已确认的端点关系，不能声称已读取原始图纸。详见 [工作台框架](docs/WORKBENCH.md)。
+
+## 真实原理图和 PCB 双向查线
+
+用户要查线、从图纸定位焊盘或核对引脚时，优先调用以下只读入口，无需补齐电气参数。读取前确认目标焦点，不擅自切换用户标签。只需要原理图时运行第一条即可。只支持同一个嘉立创专业版工程内的单图页、单 PCB、位号唯一、引脚与焊盘一一对应。命令从仓库根目录运行，输出路径须为新文件。先在编辑器点原理图画布，执行第一条。再点同一工程的 PCB 画布，执行第二条。多窗口可先用 `current_board.py --list`，给两条采集命令加同一个 `--session`。两次采集中间不要编辑。
+
+```sh
+python -B verify/current_sheet.py --out out/page.json
+python -B verify/current_board.py --out out/pcb.json
+python -B verify/sheet_link.py --sheet out/page.json --snapshot out/pcb.json --out out/pins.html
+```
+
+点原图符号、引脚或 PCB 焊盘即可互相定位。点击器件本体默认选择其首个引脚，精确定位请选引脚。橙色为选中脚，青色为同网对象。图页是 EDA 原生区域渲染，定位靠源数据坐标和结构化网表。板图只展示走线和焊盘中心，不能据此判断铜面、过孔导通或电流分布。
+
+如已用同一份 PCB JSON 完成供电分析，可把图页加入工作台。
+
+```sh
+python -B verify/sheet_link.py --sheet out/page.json --snapshot out/pcb.json --result out/analysis/result.json --out out/linked.html
+```
+
+`--result` 指向已有分析输出，替换为实际路径。程序复核工程 ID、PCB ID、位号集合、脚号、网络和 PCB 快照摘要。校验不能证明两次采集之间没有改动元件参数，修改后应重新采集。只有联动页时可不提供电流。生成成功不代表电气通过。运行时不改动 EDA，也不会把网页点击回写到 EDA。图纸和报告含设计内容，勿上传用户私有工程。
+
+## 直接读取当前打开的嘉立创 PCB
+
+当用户说“看一下我现在打开的板子”，先使用本地 CLI 查询可见窗口。只读已有会话，禁止为了读取而打开、切换、保存或关闭用户的文档。不要从截图猜测走线。
+
+```sh
+python -B verify/current_board.py --list
+python -B verify/current_board.py --out out/live-first.json
+```
+
+- 使用嘉立创专业版，单击目标 PCB 画布。若有多个可见窗口，给第二条命令追加 `--session 会话ID`。缺少 CLI 时用 `--cli` 指向本机可执行文件。可以用 `--net VOUT` 缩小屏幕上的端点列表，保存的仍是整板数据。省略 `--out` 不保存快照。
+- 只读最后获得输入焦点的 PCB 标签，连续采集两次并比对。切换文档或数据变化时停止。读取的是当前画布，可能包含未保存编辑，不代表磁盘版本或 DRC 通过。采集期间请暂停编辑，修改后用新的文件名重新读取。
+- 流程完成后用下方 `board_intake.py run` 的参数格式，把输入路径换为刚生成的 JSON。让用户确认源与负载、额定值和建模范围。工程包含多块板时仅提供当前板快照。铜面、圆弧、叠层等存在未建模项时仅做端点查看，不能绕过限制给出余量。遇到输出已存在或采集失败，切勿用旧文件代替本次读取。
+- 快照和报告含板级设计数据，默认只供本地分析，请勿提交到公开仓库。
+
+## 用自己的 PCB 快照快速分析
+
+可以直接对 Skill 说“看一下这份快照，J1 供电，J2 接 500 mA，J3 接 1.5 A。两路同时开，J3 还能加多少？” 附上本工具回读的 PCB JSON。由助手把已确认的信息转成命令，无需手写两份 JSON。命令本身接收结构化参数。
+
+1. 先运行 `scan`，按网络列出位号和焊盘。大板可加 `--net VOUT` 筛选。不要把所有同网器件都认作负载，也不要从引脚编号猜极性。
+2. 核对正负网络、单一电源和两路恒流负载、源端电压窗口、共同的负载允许范围、反馈方式、铜参数及是否存在铺铜。只问缺少的内容。若有已知源电流上限，追加 `--source-max 2A` 等实际约束。远端反馈、铺铜、并联路径以及不同负载窗口不走此快捷入口。
+3. 确认后运行 `run`。以下两条命令针对仓库里的演示快照。铜参数依次为厚度 µm、对应温度下电阻率 Ω·m、温度 ℃。示例数值不得默认用于用户工程。
+
+```sh
+python -B verify/board_intake.py scan tests/fixtures/v05_case_b_snapshot.json
+python -B verify/board_intake.py run tests/fixtures/v05_case_b_snapshot.json --rails VIN GND --source J1 --load A J2 500mA --load B J3 1.5A --vary B --volts 4.95 4.95 --limits 4.85 5.15 --copper 35 1.75e-8 20 --feedback none --explicit-only --out out/board-first
+```
+
+`--explicit-only` 表示已确认相关网络没有未采集的铜面，不能根据缺少铺铜字段自行添加。反馈方式 `none` 表示无反馈，`local_pad` 表示源端焊盘本地采样。若位号对应多脚，使用正焊盘/负焊盘，例如 `J2.2/J2.1`。目标名称与 `--load` 的第一个参数一致。
+
+输出到新目录，保留配置、计算明细和 `voltreach_report.html`。先回答双开下的负载电压、谁先触限以及可增加或需减少多少电流。返回 0 表示已建模项目通过，1 表示存在违规，2 表示输入错误或未能判定。示例预期返回 1。缺少的热、器件或电流限制必须另行说明。
+
+## 从两个离线例子开始
+
+在仓库根目录运行，使用 Python 3.10 或更高版本。以下命令只读输入，不打开嘉立创 EDA。
+
+**我画了一块 TPS54302 降压板，哪里值得先查？**
+
+```sh
+python -B verify/joint_review.py --net tests/fixtures/tps54302_review.net --pcb tests/fixtures/v05_compat_v042_snapshot.json --config design/examples/joint_review.json --out out/joint-first
+```
+
+打开 `out/joint-first/review.html`，点选器件和路径，查看反馈分压、输出压降预算和布局。示例的反馈最坏下限距负载下限只剩约 16 mV，回流模型也不完整。不能据此给整板定额。每次用新输出目录。返回 0 表示已生成待复核结果，2 表示输入或审查受阻。
+
+**已有单源树形配电板，再接 100 mA 能带动吗？**
+
+```sh
+python -B verify/power_tree_cli.py --snapshot tests/fixtures/v05_case_b_snapshot.json --config tests/fixtures/v05_case_b_config.json --load-spec tests/fixtures/v06_case_b_load_spec.json --out-dir out/first --html
+```
+
+打开 `out/first/voltreach_report.html`，切换到双开，输入增量和希望在各负载电压下限之上再留的毫伏数。这个独立例子中 B 原本已超过模型上界 250 mA，命令预期返回 1，仍会生成报告。试算只改变目标负载，保留其它已开启负载与已知电流限制。页面不改写正式判定或 PCB。
+
+### 换成自己的板子
+
+- 联合审查限当前 TPS54302 双负载拓扑。导出同一版 Protel2 网表和本工具的 PCB 回读 JSON。复制 `design/examples/joint_review.json`，核对位号、正负引脚、EN 悬空意图、工况、器件额定值及来源。仅当确认分析网络没有铺铜等其它导体时设置 `explicit_copper_only=true`。不确定时填 false，跳过正线反求。省略 `--pcb` 可只查网表。
+- 配电扩容使用另一个配置格式。按示例分别提供快照、正负根节点和负载配置、源与负载电压范围及已知电流上限。只在单源、恒流、树形回路且数据完整时给出条件区间。接入新支路、改变拓扑或换电源后须重新采集计算。
+- 两个例子是不同工程。把结果分为已知风险、条件估算、待补资料。先告诉用户负载端能否满足要求、哪项限制先到，再给端点、图元和假设。没有校核的温升、瞬态和实际器件余量不能算作通过。
 
 > **V0.1 勘误（2026-12-16）**：旧版本中「95 mV/路、7.7 倍、并联 ≈48 mV、各 0.5 A」
 > 「13.2 °C 是几何极限 / 11.64 mil 上限 / `--oz 2` 是唯一解」「铺铜短路是下界」均已撤销。
@@ -765,3 +876,9 @@ NODE_PATH=<playwright-core node_modules> node tests/test_v08_browser.cjs .tmp/v0
 - **改动**：合入 `44-geometry.patch`（同批最终宽度互检/禁改区铜边缘/显式未建模铜面拒绝）；新增 `verify/pcb_js/readback_pours.js`、`verify/widen_provenance.py`；`verify/widen_cli.py` 增加 `derive`、铺铜证据/派生来源门禁（`plan.write_eligibility`、`apply/drill REFUSED_POUR_UNVERIFIED / REFUSED_PROVENANCE`，未登记/过期/非空一律零写入）。
 - **测试**：`tests/test_v081.py` 15 项；`tests/test_v08.py` 22 项与 `tests/test_v07.py` 19 项保持通过；外部 `44-checks.py` Review 5 → Review 0。
 - **注意**：铺铜证据默认 1800 s 过期；真实 `apply/drill` 必须基线证据有效 + 实时只读采集均“可读且空”；历史证据目录可用于离线候选展示但不授予写入；`derive` 只从公开案例 B 源工程派生且不覆盖既有目录；实际写入仍需隔离路径守卫 + 派生登记 + 实时回读/预检。
+
+### 反馈、料号与布局复核
+- 用户询问输出电压为何不同、反馈分压、料号冲突、旁路位置或 FB 和 SW 距离时，使用同版 --sheet 生成工作台，查看电源树下的反馈与布局、料号核对及 review.json。优先说明可能改变输出推算的位号，再列分压比不变的料号差异。
+- 只报告可追溯的标称推算，区分图纸、料号和实际装配。缺少同版原图、料号依据或分支不唯一时说明缺项。局部测距不代表 DRC、EMI 或实测结果。详见 docs/WORKBENCH.md。
+
+- 用户想改反馈电阻时，打开反馈与布局中的修改预览。默认目标取图纸分压推算。可按图纸恢复整组，或以料号阻值为起点分别反求单颗和相邻 E24 标称值。给出目标、修改位号、改前后阻值、电压偏差和分压电流。仅导出试算，不写板，不把 E24 当库存或公差依据。
