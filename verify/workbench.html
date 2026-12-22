@@ -1,0 +1,217 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>电之所至 · 供电工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f4;color:#193543;font:15px/1.65 "Microsoft YaHei",sans-serif}
+header{background:#102f38;color:#fff;display:flex;align-items:center;gap:24px;padding:16px 4%}header strong{font-size:20px;color:#80e3c9}header span:last-child{margin-left:auto;color:#b5dcd7;font-size:13px}
+main{max-width:1420px;margin:auto;padding:20px 3%}#nav,.tools,.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#nav{margin-bottom:15px}
+button,select{font:inherit;border:1px solid #cad9df;border-radius:8px;background:white;color:inherit;padding:7px 12px;cursor:pointer;max-width:100%}button:hover,button:focus-visible{border-color:#008474}button.on{background:#076e65;color:white}
+#layout{display:grid;grid-template-columns:minmax(0,1fr) 295px;gap:16px}#layout.wide{grid-template-columns:1fr}
+.panel,#side,#groundMap{background:white;border:1px solid #dfe7e9;border-radius:14px;padding:19px;min-width:0}
+#layout h2,#layout h3{margin:0 0 8px}#layout h2{font-size:21px}#layout h3{font-size:17px}
+#layout p{margin:8px 0}#layout .hint{font-size:14px;color:#59717c}.note{padding:11px;background:#fff3df;color:#81400d;border-radius:8px;margin:12px 0}
+#levels{display:grid;gap:10px;margin-top:14px}.stage{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1.1fr) 24px minmax(0,1fr);align-items:center;gap:6px;background:#f1f6f7;padding:13px;border-radius:12px;border:1px solid transparent}
+.stage.hot{border-color:#21a590;background:#e4f7f3}.stage button{overflow-wrap:anywhere;font-weight:600;min-height:58px}.stage span{color:#23867c;text-align:center;font-size:22px}.stage small{grid-column:1/-1;overflow-wrap:anywhere}
+.mini button{margin:4px 5px 2px 0;padding:5px 8px;font-size:14px}
+#side{overflow-wrap:anywhere}#part,#net{width:100%;margin:6px 0}#side .actions{margin-top:12px}
+#layout svg{display:block;width:100%;height:auto;max-height:60vh;margin:12px 0;border-radius:9px}
+#board,#lugs{background:#0f2d39}#sheet{background:#fafafa;border:1px solid #d5e4e4}
+svg [role=button]{cursor:pointer}svg [role=button]:hover,svg [role=button]:focus{filter:brightness(1.3);outline:2px solid #f49c38}
+#groundMap{display:grid;grid-template-columns:minmax(220px,365px) 1fr;align-items:center;gap:18px;background:#f5f9fa;margin-bottom:18px}
+#groundMap #lugs{margin:0;max-height:290px}#lugStatus{color:#076e65;font-weight:bold}#pinlist{max-height:245px;overflow:auto}
+#layout [hidden]{display:none!important}#layout details{margin-top:12px}summary{cursor:pointer}
+@media(max-width:850px){#layout,#groundMap{grid-template-columns:1fr}header span:last-child{display:none}.panel,#side,#groundMap{padding:10px}.stage{padding:7px;gap:2px;grid-template-columns:minmax(0,1fr) 16px minmax(0,1.1fr) 16px minmax(0,1fr)}.stage button{font-size:13px;padding:4px}.stage span{font-size:14px}#nav button{padding:5px 8px;font-size:14px}}
+#auditTabs{margin:14px 0}#auditTop:not(:empty){background:#eef7f6;border-left:3px solid #008474;padding:10px;margin:12px 0}
+#layout .checkRow{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid #dfe9eb;overflow-wrap:anywhere;font-size:14px}
+#layout .checkRow.mismatch{background:#fff5e7;color:#803b10;border-bottom-color:#f2dfc6}
+#layout a{color:#096c67}#auditBody h3{margin:18px 0 7px}
+.resultPair,.measureList{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.resultPair>div{padding:12px;background:#edf5f7;border-radius:9px}.resultPair strong{display:block;font-size:24px;color:#08675f}
+.measureList button{text-align:left;font-size:14px}
+@media(max-width:990px){#layout .checkRow,.measureList{grid-template-columns:1fr}.resultPair{gap:4px}.resultPair strong{font-size:18px}.resultPair>div{padding:7px}}
+#layout .feedbackPlan{padding:12px 15px;border:1px solid #8bcfc4;background:#f7fcfb;border-radius:12px;margin-bottom:12px;overflow-wrap:anywhere}
+.feedbackPlan summary{font-weight:bold;color:#06675d}.planInputs{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}.planInputs label{flex:1 1 130px;min-width:0;font-size:14px}
+.planInputs input{display:block;width:100%;padding:8px;border:1px solid #bfd4d7;border-radius:7px;font:inherit;color:#123b45;margin-top:4px}
+#fpChoices strong{display:block;margin-top:12px}#fpChoices button{color:#096e67}.feedbackPlan button:disabled{opacity:.5;cursor:default}
+</style>
+<header><strong>电之所至</strong><span id="projectTitle"></span><span>本地快照 · 只读</span></header>
+<main>
+<nav id="nav"><button>电源树</button><button>原理图定位</button><button>PCB 与地孔</button><button>双路工况对比</button></nav>
+<div id="layout"><div class="panel" id="topology"><h2>电源转换路径</h2>
+<div class=hint id=stats></div><div id=auditTabs class=tools></div><div id=auditBody hidden></div><div id=treeView><div id=auditTop class=mini></div><div id=levels></div><p class=hint>箭头表示推断方向。根据电感、芯片、对地电容和二极管的连接识别，功能脚核对见“反馈与布局”，二极管极性待核实。点击中间器件可查看引脚。</p>
+<div id=links class=mini></div><div id=uncertain></div>
+<div id=evidence></div></div></div>
+<div class=panel hidden><h2>原理图定位</h2><div id=sheetTools class=tools><button id=zoom>放大选中器件</button><button id=all>查看全图</button></div><svg id=sheet></svg><p id=sheetHint class=hint></p></div>
+<div class=panel hidden><h2>PCB 与接地点</h2><div class=tools><select id=layer aria-label="铜层"><option value="0">双层</option><option value="1">顶层</option><option value="2">底层</option></select><button id=showGround>显示所有地孔</button><button id=locate>放大选中器件</button></div><svg id=board></svg><div id=point></div><p id=coverage class=hint></p><div class=mini id=holes></div></div>
+<div class=panel hidden><div id=trialReview hidden class="note mini"></div><div id=groundMap><svg id=lugs></svg><div><h2>选择负载接地点</h2><div class=tools id=targets></div><small>先选负载，再点地孔。按 PCB 顶视图从上到下、从左到右编号。灰点仅定位。</small><p id=lugStatus></p><p id=lugHint class=hint></p><div class=mini id=lugButtons></div></div></div>
+<!--TRIAL--><div id=missing></div></div>
+<aside id=side><h3>器件与网络</h3><label>器件<select id=part></select></label><label>观察网络<select id=net></select></label><div id=partInfo></div><div id=checkHint></div><div class=mini id=pinlist></div><div class=actions><button id=toSheet>原图定位</button><button id=toBoard class=on>焊盘定位</button></div><details open><summary>同网端点</summary><div class=mini id=neighbors></div></details></aside>
+</div></main>
+<script>
+(()=>{
+const D=/*MODEL*/, $=id=>document.getElementById(id), ns='http://www.w3.org/2000/svg'
+const pins=new Map(D.pads.map(p=>[p.id,p])),refs=Object.keys(D.parts).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))
+const nets=[...new Set(D.pads.map(p=>p.net).filter(Boolean))].sort(), stages=D.stages
+let ref=stages[0]?.chip||refs[0],rail=stages[0]?.output||nets[0],selected=0,zoom=false,near=false,lug=D.lugs[0],target=0
+const text=(node,t,tag='p')=>{const a=document.createElement(tag);a.textContent=t;node.append(a);return a}
+const btn=(node,t,fn)=>{const b=text(node,t,'button');b.onclick=fn;return b}
+const elem=(root,tag,props,label)=>{const a=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(props))a.setAttribute(k,v);if(label!=null)a.textContent=label;root.append(a);return a}
+const click=(a,label,fn)=>{a.setAttribute('role','button');a.setAttribute('aria-label',label);a.setAttribute('tabindex','0');elem(a,'title',{},label);a.onclick=fn;a.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();fn()}}}
+const owner=p=>Object.hasOwn(D.owners,p.id)?D.owners[p.id]:null
+const padName=p=>owner(p)?owner(p)+'.'+p.padNumber:p.id
+const coord=p=>'X '+p.x.toFixed(1)+' / Y '+p.y.toFixed(1)+' mil'
+const short=id=>D.lugs.includes(id)?'G'+(D.lugs.indexOf(id)+1):id
+const names=D.spec?.lugs||[]
+const shown=id=>D.lugs.includes(id)?short(id)+' · '+id:id
+$('projectTitle').textContent=D.title
+for(const n of refs)$('part').add(new Option(n,n))
+for(const n of nets)$('net').add(new Option(n,n))
+$('stats').textContent=refs.length+' 个器件　·　'+stages.length+' 个转换级候选　·　'+D.lugs.length+' 个独立地孔　·　'+D.ground+' 为参考地'
+function view(k){
+ document.querySelectorAll('#layout > .panel').forEach((a,i)=>a.hidden=k!==i)
+ $('layout').classList.toggle('wide',k===3);$('side').hidden=k===3
+ ;[...$('nav').children].forEach((b,i)=>b.classList.toggle('on',i===k))
+ if(k===3)drawLugs()
+}
+;[...$('nav').children].forEach((b,i)=>b.onclick=()=>view(i))
+function choose(r,n){
+ if(focusPair?.gap)$('layer').value='0'
+ focusPair=null;ref=r;rail=n||Object.values(D.parts[r]).find(v=>v&&v!==D.ground)||D.ground
+ const i=stages.findIndex(t=>[t.chip,t.coil,t.diode].includes(ref))
+ if(i>=0)selected=i
+ else{const j=audit.stages.findIndex(s=>stageRefs(s).includes(r));if(j>=0)selected=j}
+ $('part').value=ref;$('net').value=rail
+ const a=D.page?.parts.find(p=>p.ref===ref)
+ $('partInfo').textContent=[a?.m,a?.v].filter(Boolean).join(' · ')
+ $('pinlist').replaceChildren();$('neighbors').replaceChildren()
+ for(const [k,v] of Object.entries(D.parts[ref])){const b=btn($('pinlist'),k+' · '+(v||'未分配'),()=>choose(ref,v));b.disabled=!v;b.classList.toggle('on',v===rail)}
+ for(const p of D.pads.filter(p=>p.net===rail))btn($('neighbors'),padName(p),()=>hit(p))
+ document.querySelectorAll('.stage').forEach((a,i)=>a.classList.toggle('hot',i===selected))
+ evidence();auditBody();drawSheet();drawBoard()
+}
+function evidence(){
+ const t=stages[selected],node=$('evidence');node.replaceChildren()
+ if(!t)return
+ text(node,t.chip+' 的连接依据','h3')
+ text(node,'开关节点候选 '+t.switch+'　·　输入电容 '+t.cin.join('、')+'　·　输出电容 '+t.cout.join('、'))
+ const tools=text(node,'','div');tools.className='mini'
+ for(const r of [t.chip,t.coil,t.diode,...t.cin,...t.cout].filter(Boolean))btn(tools,r,()=>choose(r))
+ text(node,'输出侧焊盘 '+t.positive.map(id=>padName(pins.get(id))).join('、')+'　·　候选地参考 '+t.references.map(id=>padName(pins.get(id))).join('、'))
+ const taps=text(node,'','div');taps.className='mini'
+ for(const id of t.taps)btn(taps,'查看输出孔 '+id,()=>hit(pins.get(id)))
+ for(const [k,b] of stages.entries())if(t.output===b.source){btn(taps,'下一级 '+b.chip+' → '+b.output,()=>select(k))}
+}
+function select(i){selected=i;choose(stages[i].chip,stages[i].output)}
+for(const [i,t] of stages.entries()){
+ const node=text($('levels'),'','div');node.className='stage'
+ btn(node,t.source,()=>{selected=i;choose(t.chip,t.source)});text(node,'→','span')
+ btn(node,t.chip+' · '+(t.kind==='Boost'?'升压候选':'降压候选'),()=>select(i))
+ text(node,'→','span');btn(node,t.output,()=>{selected=i;choose(t.diode||t.coil,t.output)})
+ text(node,'电感 '+t.coil+(t.diode?'　整流候选 '+t.diode:'')+'　输出电容 '+t.cout.join('、'),'small')
+}
+if(!stages.length)text($('levels'),'没有唯一匹配的转换级。可按网络和焊盘查看连接。').className='note'
+if(D.links.length)text($('links'),'可能的供电切换或旁路 · 导通状态待确认','h3')
+for(const l of D.links)btn($('links'),l.ref+'　'+l.nets.join(' ↔ '),()=>choose(l.ref))
+if(D.unresolved.length)text($('uncertain'),'未自动判定 '+D.unresolved.map(x=>x.coil+'（'+x.count+' 个匹配）').join('、')).className='note'
+$('part').onchange=e=>choose(e.target.value);$('net').onchange=e=>choose(ref,e.target.value)
+$('toSheet').onclick=()=>{view(1);zoom=true;drawSheet()};$('toBoard').onclick=()=>{view(2);near=true;drawBoard()}
+$('zoom').onclick=()=>{zoom=true;drawSheet()};$('all').onclick=()=>{zoom=false;drawSheet()}
+function drawSheet(){
+ const svg=$('sheet'),q=D.page
+ if(!q){svg.hidden=true;$('sheetTools').hidden=true;$('sheetHint').textContent='没有同版原图。当前只能查看 PCB 的器件网络。可在原理图画布采集器件视图后重新生成。';return}
+ const r=q.region,w=r.maxX-r.minX,h=r.maxY-r.minY
+ if(!svg.children.length){
+  elem(svg,'image',{href:'data:image/png;base64,'+q.png,width:w,height:h,preserveAspectRatio:'none'})
+  for(const a of q.parts){const c=elem(svg,'circle',{cx:a.x-r.minX,cy:r.maxY-a.y,r:8,'stroke-width':1.4});click(c,a.ref,()=>choose(a.ref))}
+ }
+ const a=q.parts.find(t=>t.ref===ref)
+ svg.setAttribute('viewBox',(zoom?[a.x-r.minX-180,r.maxY-a.y-125,360,250]:[0,0,w,h]).join(' '))
+ svg.querySelectorAll('circle').forEach(c=>{const yes=c.getAttribute('aria-label')===ref;c.setAttribute('fill',yes?'#ff611148':'#10b89920');c.setAttribute('stroke',yes?'#ed5400':'#189980')})
+ $('sheetHint').textContent='选中 '+ref+'。圆点代表器件中心，网络连接按结构化引脚核对。'
+}
+const frame=D.polylines.filter(p=>p.layer===11).map(p=>p.polygon),rect=frame.length===1&&frame[0]?.[0]==='R'&&frame[0][5]===0?frame[0]:null
+const coords=D.pads.concat(D.lines.flatMap(l=>[{x:l.x1,y:l.y1},{x:l.x2,y:l.y2}]),D.vias)
+const ext=(key,op)=>coords.reduce((a,c)=>op(a,c[key]),coords[0][key])
+const x0=rect?rect[1]:ext('x',Math.min),y0=rect?-rect[2]:-ext('y',Math.max),w=rect?rect[3]:ext('x',Math.max)-x0,h=rect?rect[4]:-ext('y',Math.min)-y0
+const unit=Math.max(w,h,100)/100
+function background(svg){
+ svg.replaceChildren();svg.setAttribute('viewBox',[x0-5*unit,y0-5*unit,w+10*unit,h+10*unit].join(' '))
+ elem(svg,'rect',{x:x0,y:y0,width:w,height:h,rx:rect?rect[6]||0:0,fill:'#153747',stroke:'#6794a2','stroke-width':unit*.3,'stroke-dasharray':rect?'none':unit})
+}
+function hit(p){
+ if(D.lugs.includes(p.id))lug=p.id
+ near=false;view(2);$('layer').value='0';choose(owner(p)||ref,p.net)
+ $('point').textContent=padName(p)+' · '+(p.net||'未分配')+' · '+coord(p)
+}
+function mark(svg,id,fn,small){
+ const p=pins.get(id),r=(small?4.1:2.65)*unit
+ const attached=small&&D.spec?D.spec.rails.filter((r,i)=>names[$('dG'+i).selectedIndex]===id).length:0
+ const a=elem(svg,'g',{}),active=small?names.includes(id):id===lug
+ elem(a,'circle',{cx:p.x,cy:-p.y,r,fill:attached?'#6ef4cd':active?'#ffda70':'#3c667a',stroke:attached?'#fff':active?'#ffc548':'#b4d4df','stroke-width':unit*.25})
+ elem(a,'text',{x:p.x,y:-p.y,'text-anchor':'middle','dominant-baseline':'central',fill:active?'#142d39':'white','font-size':r*.91,'font-weight':'bold'},short(id))
+ click(a,shown(id)+' · '+coord(p),fn)
+}
+function drawBoard(){
+ const svg=$('board'),layer=+$('layer').value; background(svg)
+ const allow=p=>!layer||p.layer===layer||p.layer===12
+ const pts=D.pads.filter(p=>owner(p)===ref)
+ if(near&&pts.length){
+  const cx=pts.reduce((t,p)=>t+p.x,0)/pts.length,cy=pts.reduce((t,p)=>t-p.y,0)/pts.length
+  const size=Math.max(unit*15,...pts.map(p=>Math.max(Math.abs(p.x-cx),Math.abs(-p.y-cy))+100))
+  svg.setAttribute('viewBox',[cx-size*1.25,cy-size,size*2.5,size*2].join(' '))
+ }
+ $('locate').textContent=near?'查看全板':'放大选中器件'
+ for(const f of (D.regions||[]).filter(r=>r.net===rail&&allow(r))){
+  const d=f.rings.map(r=>'M'+r.map(([x,y])=>x+','+(-y)).join('L')+'Z').join('')
+  elem(svg,'path',{d,fill:f.layer===1?'#ef9a4f':'#52c3ff','fill-rule':'evenodd',opacity:.5})
+ }
+ for(const l of D.lines.filter(allow).sort((a,b)=>(a.net===rail)-(b.net===rail))){
+  const a=elem(svg,'line',{x1:l.x1,x2:l.x2,y1:-l.y1,y2:-l.y2,stroke:l.net===rail?l.layer===1?'#ffb752':'#76cbff':'#456270','stroke-width':l.width,'stroke-linecap':'round'})
+  click(a,l.net+' · '+l.width+' mil',()=>{if(l.net)choose(ref,l.net);$('point').textContent=l.id+' · '+l.width+' mil'})
+ }
+ for(const a of D.vias)elem(svg,'circle',{cx:a.x,cy:-a.y,r:a.diameter/2,stroke:a.net===rail?'#63fec7':'#75949e',fill:'#0f2d39','stroke-width':unit*.2})
+ for(const p of D.pads.filter(allow)){
+  const pad=p.pad||[],a=pad[1]||unit,b=pad[2]||a
+  const item=elem(svg,'rect',{x:p.x-a/2,y:-p.y-b/2,width:a,height:b,rx:pad[0]==='RECT'?0:Math.min(a,b)/2,transform:'rotate('+(-p.rotation)+' '+p.x+' '+(-p.y)+')',fill:p.net===rail?'#ffdc76':'#709399',stroke:owner(p)===ref?'#70ffcf':'#123444','stroke-width':owner(p)===ref?unit*.28:1})
+  click(item,padName(p)+' · '+p.net,()=>hit(p))
+ }
+ for(const id of D.lugs)mark(svg,id,()=>hit(pins.get(id)),false)
+ $('point').textContent='选中器件 '+ref+'　·　观察 '+rail+'　·　黄色为同网焊盘，青框为器件。'
+ measure(svg)
+ if(focusPair?.gap){$('coverage').textContent='仅显示选定层的两网走线及已采集填充轮廓。焊盘和过孔不参与测距。';return}
+ $('coverage').textContent=(rect?'':'虚线框仅为图元范围。')+(D.regions?'覆铜着色来自填充采样。':'未建模填充，不根据空白判断断路。')+' 焊盘形状仅示意。G 编号是本报告按坐标排列的独立地孔。'
+}
+$('layer').onchange=()=>{focusPair=null;drawBoard()};$('locate').onclick=()=>{focusPair=null;near=!near;drawBoard()}
+$('showGround').onclick=()=>{near=false;$('layer').value='0';choose(ref,D.ground)}
+for(const id of D.lugs)btn($('holes'),shown(id),()=>hit(pins.get(id)))
+function drawLugs(){
+ const svg=$('lugs');background(svg)
+ for(const p of D.pads)elem(svg,'circle',{cx:p.x,cy:-p.y,r:.8*unit,fill:'#567685'})
+ const ids=[...new Set([...D.lugs,...names])]
+ for(const id of ids)mark(svg,id,()=>setLug(id),true)
+ $('lugStatus').textContent=D.spec?D.spec.rails.map((r,i)=>r.net+' 接 '+shown(names[$('dG'+i).selectedIndex])).join('　'):'未加载双路试算条件'
+ if(D.spec){
+  const activeId=names[$('dG'+target).selectedIndex]
+  $('lugHint').textContent='当前 '+D.spec.rails[target].net+'　'+shown(activeId)+'　'+coord(pins.get(activeId))+'。绿色为已选，黄色可切换。'
+ }
+ ;[...$('targets').children].forEach((b,i)=>b.classList.toggle('on',target===i))
+}
+function setLug(id){
+ const k=names.indexOf(id)
+ if(k<0){$('lugHint').textContent=shown(id)+'　'+coord(pins.get(id))+'。该孔未参与试算，当前接线未变。';return}
+ const node=$('dG'+target);node.selectedIndex=k;node.dispatchEvent(new Event('input',{bubbles:true}))
+ drawLugs()
+}
+if(D.spec){
+ D.spec.rails.forEach((r,k)=>{btn($('targets'),'给 '+r.net+' 选地孔',()=>{target=k;drawLugs()})
+  ;[...$('dG'+k).options].forEach((opt,i)=>opt.textContent=shown(names[i]))
+ })
+
+ $('dual').addEventListener('input',drawLugs)
+ $('dual').addEventListener('click',()=>queueMicrotask(drawLugs))
+
+}else $('missing').textContent='只读预览。需要核对端子、填充倍率、材料与电气条件后才能试算。'
+for(const id of D.lugs)btn($('lugButtons'),shown(id),()=>setLug(id))
+/*REVIEW*/
+choose(ref,rail);view(0)
+})()
+</script></html>

@@ -1,0 +1,67 @@
+{
+  "parts": {
+    "CL31A226KAHNNNE": {
+      "value": "22µF",
+      "url": "https://jlcpcb.com/partdetail/CL31A226KAHNNNE/C12891"
+    },
+    "HGC1206R5106K500NSPJ": {
+      "value": "10µF",
+      "url": "https://www.lcsc.com/product-detail/Multilayer-Ceramic-Capacitors-MLCC-SMD-SMT_Chinocera-HGC1206R5106K500NSPJ_C7432781.html"
+    },
+    "YSPI0630A-220M": {
+      "value": "22µH",
+      "url": "https://www.lcsc.com/product-detail/Power-Inductors_YJYCOIN-YSPI0630A-220M_C497873.html"
+    },
+    "RS-03K1201FT": {
+      "value": "1.2kΩ",
+      "url": "https://www.lcsc.com/pl/product-detail/C118396.html"
+    },
+    "0603WAF1103T5E": {
+      "value": "110kΩ",
+      "url": "https://www.lcsc.com/product-detail/Chip-Resistor-Surface-Mount_UNI-ROYAL-Uniroyal-Elec-0603WAF1103T5E_C25805.html"
+    },
+    "0603WAF1502T5E": {
+      "value": "15kΩ",
+      "url": "https://jlcpcb.com/partdetail/0603WAF1502T5E/C22809"
+    },
+    "0603B104K500NT": {
+      "value": "100nF",
+      "url": "https://jlcpcb.com/partdetail/0603B104K500NT/C30926"
+    }
+  },
+  "chips": {
+    "MT3608": {
+      "kind": "Boost",
+      "vin": "5",
+      "gnd": "2",
+      "sw": "1",
+      "fb": "3",
+      "vref": 0.6,
+      "url": "https://mit.ek.dk/media/gplat2ay/mt3608_datasheet.pdf",
+      "note": "第 2–3 页 · 典型值"
+    },
+    "TPS5430DDAR": {
+      "kind": "Buck",
+      "vin": "7",
+      "gnd": "6",
+      "sw": "8",
+      "fb": "4",
+      "vref": 1.221,
+      "url": "https://www.ti.com/lit/ds/symlink/tps5430.pdf",
+      "note": "SLVS632L 第 3、5 页 · 典型值",
+      "boot": "1",
+      "boot_value": "10nF",
+      "bypass_mm": 1
+    },
+    "TPS54302DDCR": {
+      "kind": "Buck",
+      "vin": "3",
+      "gnd": "1",
+      "sw": "2",
+      "fb": "4",
+      "vref": 0.596,
+      "url": "https://www.ti.com/lit/ds/symlink/tps54302.pdf",
+      "note": "第 3、5 页 · 仅 VIN = 12 V 条件参考"
+    }
+  }
+}
