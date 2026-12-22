@@ -1,0 +1,52 @@
+<div id="dual">
+<style>
+#dual{font:14px/1.6 "Microsoft YaHei",sans-serif;color:#183743;min-width:0;--accent:#046f67}
+#dual *{box-sizing:border-box}#dual h2,#dual h3{margin:0}#dual small{color:#536c79;font-size:13px}
+#dual button,#dual input,#dual select{font:inherit;border:1px solid #cadadd;background:#fff;padding:5px 10px;border-radius:7px;color:#153746;max-width:100%}
+#dual button,#dual select{cursor:pointer}#dual button:hover{border-color:var(--accent)}
+#dual .active,#dual button[aria-pressed=true]{background:var(--accent);color:white}
+#dual input[type=number]{width:79px;font-family:Consolas,monospace}#dual input[type=range]{width:100%;accent-color:var(--accent);padding:0}
+#dual .line{display:flex;align-items:center;flex-wrap:wrap;gap:8px}#dual .line.between{justify-content:space-between}
+#dual .panes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:13px 0}
+#dual .tile{border-radius:12px;background:#f4f8f9;border:1px solid #dce8e9;padding:13px;min-width:0}
+#dual .tile:nth-child(2){background:#f1f6fb}
+#dual .headline{font:bold 25px/1.5 Consolas,monospace;color:#006958}
+#dual .detail{background:#e4f5ef;padding:12px 14px;border-radius:9px;margin:9px 0}
+#dual .bad{background:#fff0de;color:#96371a}
+#dual .railInfo{padding:6px 0;font-size:14px}#dual .tile label{white-space:nowrap}
+#dual canvas{width:100%;display:block;border-radius:10px;margin:9px 0}
+#dual .scroll{overflow:auto}#dual table{width:100%;border-collapse:collapse;white-space:nowrap}
+#dual th,#dual td{padding:8px 5px;text-align:right;color:inherit;border-bottom:1px solid #d8e3e7}
+#dual td:first-child,#dual th:first-child{text-align:left}
+#dual .marked{background:#dcf3eb}#dual .top{margin:10px 0}
+#dual .legend{display:inline-block;width:90px;height:8px;border-radius:4px;background:linear-gradient(to right,#25487a,#0b9d96,#ffd261,#f05c3d)}
+#dual .error{color:#a43217;font-weight:bold;margin:8px 0}
+#dual details{padding:10px 12px;margin:8px 0;border:1px solid #dce6ea;border-radius:8px}#dual summary{cursor:pointer}
+#dual .tuple{font:16px Consolas,monospace}#dual [hidden]{display:none!important}
+@media(max-width:940px){#dual .panes{grid-template-columns:1fr}}
+</style>
+<div class="line between"><h2>两路一起开，电压会变多少？</h2><button id="dReset">还原试算</button></div>
+<small>双路直流试算 · 假设两路稳压源独立，只计共享地铜引起的相互影响。参数仅用于当前试算，滑块上限不代表额定电流。</small>
+<div id="dRails" class="panes"></div>
+<div class="line"><b>对照工况</b><button id="dOnly0"></button><button id="dOnly1"></button><button id="dBoth">恢复两路</button><span id="dPreset"></span></div>
+<div id="dError" class="error" role="alert"></div>
+<div id="dReport">
+<div id="dSummary" class="detail"></div>
+<div class="line"><b>给哪一路增流</b><select id="dVary" aria-label="选择增流对象"></select><small>其余负载电流固定，按两路允许电压和已填电流上限联合反求。</small></div>
+<div class="line top"><label>再加 <input id="dAdd" type="number" step=".05" min="0" max="10" value="1"> A</label>
+<small>仅在同一端子试算。下方热图和地孔组合保持原工况。</small></div>
+<div id="dTrial" class="scroll"></div>
+<div id="dCap" class="detail"></div>
+<div class="panes">
+<div><div class="line between"><h3>地铜电流分布</h3><div><button id="dTop">顶层</button> <button id="dBottom">底层</button></div></div>
+<canvas id="dHeat" width="940" height="780"></canvas>
+<small>0 <span class="legend"></span> <span id="dMax"></span>　面电流密度，颜色不代表温升</small>
+<p id="dProbe"></p></div>
+<div><h3 id="dPairTitle">接地组合</h3><small>点击组合切换。端电压按各路本地地端计算，关断路不判定。</small>
+<div class="scroll" style="max-height:330px"><table id="dTable"></table></div><p id="dCompare"></p>
+<details open><summary>跨层电流较大的孔</summary><div id="dVias"></div></details>
+</div></div>
+<details><summary>如何看待试算结果</summary><p id="dBasis"></p>
+<p>电压变化以该路单独工作时为基准。另一支路电流改变两处参考地的电位差，故变化可能为正或负。两路共用的上游变换器、控制环路、输入跌落、温度、动态与接触电阻均未建模。零电流表示该负载关断，不代表器件断电。</p>
+<p>回流采用两层覆铜及同网矩形、长圆贴片焊盘，扣除钻孔，圆地孔孔外 10 mil 内已有铜等势，槽孔按外包圆扣除，未计槽孔跨层导电和细走线。正向采用电感输出焊盘至输出孔旁 6 mil 范围顶层铜。热图在叠加有符号电流矢量后取幅值，定量电压计算使用未量化矩阵。色标按本工况双层第 99 百分位饱和。电压窗与限流均为输入条件，不能当成器件额定值或打样依据。</p></details>
+</div></div>

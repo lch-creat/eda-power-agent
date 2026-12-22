@@ -1,0 +1,231 @@
+function dualBudget(forward,M,rails,ports,vary){
+ let lo=0,hi=Infinity,possible=true,bindings=[]
+ const rows=rails.map((r,k)=>{
+  const i=ports[k],j=ports[1-k],self=M[i][i]+forward[k][1],cross=M[i][j]
+  const own=self*r.a,other=cross*rails[1-k].a,terminal=r.v-(own+other)/1000
+  const fixed=k===vary?other:own,slope=k===vary?self:cross
+  if(r.low!==null)for(const [sign,v,tag] of [[1,r.low,'电压下限'],[-1,r.high,'电压上限']]){
+   const a=sign*slope,b=sign*((r.v*1000-fixed)-1000*v)
+   if(Math.abs(a)<1e-12){if(b< -1e-9)possible=false;continue}
+   if(a>0){hi=Math.min(hi,b/a);bindings.push([b/a,k,tag])}
+   else lo=Math.max(lo,b/a)
+  }
+  if(r.cap!==null){
+   if(k===vary){hi=Math.min(hi,r.cap);bindings.push([r.cap,k,'电流上限'])}
+   else if(r.a>r.cap)possible=false
+  }
+  return {terminal,own,other,change:-other,ground:M[i][i]*r.a+other}
+ })
+ const feasible=possible&&hi>=lo-1e-10&&hi>=0
+ const now=rails[vary].a,inside=feasible&&now>=lo-1e-10&&now<=hi+1e-10
+ return {rows,feasible,lo,hi,inside,more:inside?Math.max(0,hi-now):null,
+   tags:bindings.filter(([b])=>Math.abs(b-hi)<1e-9)}
+}
+function startDual(D){
+ const el=id=>document.getElementById('d'+id),rails=D.spec.rails,names=rails.map(r=>r.net)
+ const M=D.meshes.at(-1).matrix,paths=D.basis,gs=D.spec.lugs
+ const fmt=(x,n=3)=>Math.abs(x)<.5*10**-n?(0).toFixed(n):x.toFixed(n)
+ const change=x=>Math.abs(x)<.001?'约 0 mV':(x>0?'升高 ':'降低 ')+fmt(Math.abs(x))+' mV'
+ const count=gs.length
+ const pairs=gs.flatMap((_,i)=>gs.map((_,j)=>[i,count+j]))
+ const label=i=>D.lug_labels?.[i%count]||gs[i%count]
+ el('PairTitle').textContent=pairs.length+' 种接地组合'
+ let face=0,remembered=[1,1],last=null
+ const canvas=el('Heat'),context=canvas.getContext('2d')
+ const decoded=paths.map(p=>{
+  const raw=atob(p.field.raw),v=new Float32Array(raw.length)
+  for(let i=0;i<raw.length;i++){
+   const q=raw.charCodeAt(i),s=(q-128)/127
+   v[i]=q?s*Math.abs(s)*p.field.peak:NaN
+  }
+  return v
+ })
+ function heat(r,ports){
+  const field=paths[0].field,w=field.width,h=field.height,n=w*h
+  const A=decoded[ports[0]],B=decoded[ports[1]],mag=new Float32Array(2*n),samples=[]
+  for(let k=0;k<2*n;k++){
+   const x=A[k]*r[0].a+B[k]*r[1].a,y=A[k+2*n]*r[0].a+B[k+2*n]*r[1].a
+   const v=mag[k]=Math.sqrt(x*x+y*y)
+   if(Number.isFinite(v)&&k%7===0)samples.push(v)
+  }
+  samples.sort((a,b)=>a-b)
+  const max=samples[Math.floor(samples.length*.99)]||0
+  el('Max').textContent=(max?'≥ ':'')+fmt(max)+' A/mm'
+  const buf=document.createElement('canvas');buf.width=w;buf.height=h
+  const g=buf.getContext('2d'),img=g.createImageData(w,h),palette=[[37,72,122],[11,157,150],[255,210,97],[240,92,61]]
+  for(let k=0;k<n;k++){
+   const v=mag[k+face*n];if(!Number.isFinite(v))continue
+   const t=max?Math.min(3,3*Math.sqrt(v/max)):0,j=Math.min(2,Math.floor(t))
+   for(let c=0;c<3;c++)img.data[k*4+c]=palette[j][c]*(1+j-t)+palette[j+1][c]*(t-j)
+   img.data[k*4+3]=255
+  }
+  g.putImageData(img,0,0)
+  const scale=Math.min(900/w,738/h),x=(940-scale*w)/2,y=(780-scale*h)/2
+  context.fillStyle='#112e3b';context.fillRect(0,0,940,780);context.drawImage(buf,x,y,w*scale,h*scale)
+  const pitch=D.meshes.at(-1).pitch
+  const project=(u,v)=>[x+(u-D.origin[0])*scale/pitch,y+(D.origin[1]-v)*scale/pitch]
+  const bVias=new Map(paths[ports[1]].vias.map(v=>[v.id,v.amps]))
+  const vias=paths[ports[0]].vias.map(v=>({...v,amps:v.amps*r[0].a+bVias.get(v.id)*r[1].a}))
+   .filter(v=>Math.abs(v.amps)>.00005).sort((a,b)=>Math.abs(b.amps)-Math.abs(a.amps)).slice(0,5)
+  el('Vias').replaceChildren()
+  for(const v of vias){
+   context.beginPath();context.arc(...project(v.x,v.y),10,0,2*Math.PI);context.strokeStyle='white';context.lineWidth=2;context.stroke()
+   const line=document.createElement('div');line.textContent=v.id+'　'+(v.amps>0?'顶 → 底':'底 → 顶')+'　'+fmt(Math.abs(v.amps)*1000,1)+' mA';el('Vias').append(line)
+  }
+  if(!vias.length)el('Vias').textContent='无大于 0.05 mA 的模型跨层电流'
+  const markers=new Map()
+  for(const i of ports){
+   const q=paths[i],k=Math.floor(i/count)
+   if(!r[k].a)continue
+   markers.set(label(i),q.source);markers.set(names[k]+' 地参考',q.sink)
+  }
+  for(const [name,pt] of markers){
+   const [u,v]=project(...pt)
+   context.fillStyle='white';context.beginPath();context.arc(u,v,6,0,Math.PI*2);context.fill()
+   context.font='bold 23px Microsoft YaHei';context.textAlign=u>700?'right':'left'
+   const left=u+(u>700?-10:10)
+   context.strokeStyle='#102b38';context.lineWidth=6;context.strokeText(name,left,v-7);context.fillText(name,left,v-7)
+  }
+  el('Probe').textContent='白圈为跨层电流幅值前五位。移动鼠标查看局部值。'
+  canvas.onpointermove=e=>{
+   const rect=canvas.getBoundingClientRect()
+   const i=Math.floor(((e.clientX-rect.left)*940/rect.width-x)/scale),j=Math.floor(((e.clientY-rect.top)*780/rect.height-y)/scale)
+   const v=i>=0&&j>=0&&i<w&&j<h?mag[face*n+j*w+i]:NaN
+   el('Probe').textContent=Number.isFinite(v)?'局部约 '+fmt(v,4)+' A/mm　·　X '+fmt(D.origin[0]+(i+.5)*pitch,1)+' / Y '+fmt(D.origin[1]-(j+.5)*pitch,1)+' mil':'此处无回流网格'
+  }
+ }
+ function makeInputs(){
+  rails.forEach((r,i)=>{
+   const div=document.createElement('div');div.className='tile'
+   div.innerHTML='<div class="line between"><h3></h3><select aria-label="接地孔" id="dG'+i+'"></select></div>'+
+    '<div class="line between"><strong class="headline" id="dVout'+i+'"></strong><span id="dStatus'+i+'"></span></div>'+
+    '<div class="railInfo" id="dEffect'+i+'"></div>'+
+    '<div class="line"><label>负载 <input id="dA'+i+'" type="number" min="0" max="10" step="0.01"> A</label><label>源端 <input type="number" id="dS'+i+'" step="0.001"> V</label></div>'+
+    '<input type="range" min="0" max="10" step="0.01" aria-label="负载试算" id="dSlider'+i+'">'+
+    '<div class="line"><label>允许下限 <input type="number" placeholder="待填" id="dLow'+i+'" step="0.001"></label><label>上限 <input type="number" placeholder="待填" id="dHigh'+i+'" step="0.001"> V</label></div>'+
+    '<div class="line top"><label>电流上限 <input type="number" placeholder="未知" id="dLimit'+i+'" step="0.01"> A</label></div>'
+   div.querySelector('h3').textContent=r.net
+   el('Rails').append(div)
+   gs.forEach((g,k)=>el('G'+i).add(new Option(label(k),g)))
+   el('Only'+i).textContent='仅 '+r.net
+   el('Vary').add(new Option(r.net))
+   el('Slider'+i).oninput=()=>{el('A'+i).value=el('Slider'+i).value;update()}
+   el('A'+i).oninput=()=>{el('Slider'+i).value=el('A'+i).value;update()}
+   for(const f of ['G','S','Low','High','Limit'])el(f+i).oninput=update
+   el('Only'+i).onclick=()=>{currents(i===0?[remembered[0],0]:[0,remembered[1]])}
+  })
+ }
+ function currents(a){
+  a.forEach((v,i)=>{el('Slider'+i).value=v;el('A'+i).value=v});update()
+ }
+ function setPorts(pair){
+  pair.forEach((n,i)=>el('G'+i).selectedIndex=n%count);update()
+ }
+ function reset(){
+  rails.forEach((r,i)=>{
+   el('S'+i).value=r.source_v;el('G'+i).selectedIndex=0
+   el('Low'+i).value=r.limits_v?.[0]??'';el('High'+i).value=r.limits_v?.[1]??''
+   el('Limit'+i).value=r.max_a??''
+  })
+  el('Add').value=1;face=0;el('Vary').selectedIndex=0;remembered=rails.map(r=>r.amps||1);currents(rails.map(r=>r.amps))
+ }
+ function read(id){
+  const f=el(id)
+  return f.validity.badInput?NaN:f.value===''?null:f.valueAsNumber
+ }
+ function update(){
+  const r=rails.map((_,i)=>({a:read('A'+i),v:read('S'+i),low:read('Low'+i),high:read('High'+i),cap:read('Limit'+i)}))
+  const valid=r.every(q=>q.a!==null&&q.a>=0&&q.a<=10&&q.v>0&&q.v<=100&&(q.low===null&&q.high===null||q.low>0&&q.high>=q.low&&q.high<=100)&&(q.cap===null||q.cap>0&&q.cap<=100))
+  el('Error').textContent=valid?'':'请检查电流（0–10 A）、源端电压与成对输入的电压上下限。电压和可选电流上限须大于 0 且不超过 100。'
+  el('Report').hidden=!valid
+  if(!valid){for(let i=0;i<2;i++)for(const k of ['Vout','Effect','Status'])el(k+i).textContent='—';return}
+  r.forEach((q,i)=>{if(q.a>0)remembered[i]=q.a})
+  const target=el('Vary').selectedIndex,idx=count*el('G0').selectedIndex+el('G1').selectedIndex
+  const data=pairs.map(p=>dualBudget(D.forward,M,r,p,target)),sel=data[idx],ports=pairs[idx]
+  sel.rows.forEach((row,k)=>{
+   const q=r[k],v=row.terminal
+   el('Vout'+k).textContent=q.a?fmt(v,6)+' V':'关断'
+   const warn=[]
+   if(q.a&&q.low!==null){if(v<q.low-1e-10)warn.push('欠压');if(v>q.high+1e-10)warn.push('过压')}
+   if(q.cap!==null&&q.a>q.cap)warn.push('电流超限')
+   el('Status'+k).textContent=!q.a?'不判定':warn.length?warn.join(' · '):q.low===null?'未填电压窗':'电压在窗内'
+   el('Effect'+k).textContent=q.a?'单开压降 '+fmt(row.own)+' mV · 另一支路使端电压'+change(row.change)+'。当前地端相对源地 '+fmt(row.ground)+' mV。':'该负载不取流，未判断空载电压。'
+  })
+  const coupling=M[ports[0]][ports[1]]
+  el('Summary').textContent='另一支路每增加 1 A，本路端电压变化约 '+(Math.abs(coupling)<.001?'0':fmt(-coupling))+' mV。'+(Math.abs(coupling)<.001?'小于本页显示精度，不能认定没有耦合。':coupling<0?'参考地电位差使影响方向反转，不能当成稳压能力提升。':'两路共用地铜，增流会使另一端电压降低。')
+  const values=D.meshes.map(m=>-m.matrix[ports[0]][ports[1]])
+  el('Summary').textContent+=' 三档网格复算范围 '+fmt(Math.min(...values),4)+' 至 '+fmt(Math.max(...values),4)+' mV/A。'
+  const add=read('Add'),trial=el('Trial')
+  trial.replaceChildren()
+  if(!(add>0&&add+r[target].a<=10))trial.textContent='请填写正增量，试算后的电流不能超过界面范围 10 A。'
+  else{
+   const next=r.map((x,i)=>({...x,a:x.a+(i===target?add:0)}))
+   const after=dualBudget(D.forward,M,next,ports,target)
+   const tbl=document.createElement('table'),head=tbl.insertRow()
+   for(const s of ['端子','电流 A','原电压','增载后','变化','增载后约束']){const th=document.createElement('th');th.textContent=s;head.append(th)}
+   after.rows.forEach((x,k)=>{
+    const tr=tbl.insertRow(),q=next[k],limits=[]
+    if(q.a){
+     if(q.low===null)limits.push('电压窗未知')
+     else if(x.terminal<q.low-1e-10)limits.push('欠压 '+fmt((q.low-x.terminal)*1000,2)+' mV')
+     else if(x.terminal>q.high+1e-10)limits.push('过压 '+fmt((x.terminal-q.high)*1000,2)+' mV')
+     else limits.push('电压在窗内')
+     if(q.cap===null)limits.push('限流未知')
+     else if(q.a>q.cap+1e-10)limits.push('电流超限')
+     if(q.a>q.cap&&q.cap!==null||q.low!==null&&(x.terminal<q.low-1e-10||x.terminal>q.high+1e-10))tr.className='bad'
+    }
+    const cols=[names[k],fmt(r[k].a,2)+' → '+fmt(q.a,2),r[k].a?fmt(sel.rows[k].terminal,5)+' V':'关断',q.a?fmt(x.terminal,5)+' V':'关断',r[k].a?change(1000*(x.terminal-sel.rows[k].terminal)):'—',q.a?limits.join(' · '):'关断']
+    for(const c of cols)tr.insertCell().textContent=c
+   })
+   trial.append(tbl)
+  }
+  const cap=el('Cap');cap.className='detail'
+  if(r[1-target].a===0)cap.textContent='另一支路已关断，双开增流区间暂停显示。可查看上表单路试算。'
+  else if(r.some(q=>q.low===null))cap.textContent='填入两路允许电压范围后，才计算增流余量。可先选择示例窗口试算。'
+  else{
+   const tag=sel.tags.map(([,i,k])=>names[i]+' '+k).join('、')
+   const info=!sel.feasible?'当前约束下无可用区间。':!sel.inside?'当前电流不在可用区间内。': '仅按已填约束还可增加 '+fmt(sel.more)+' A。'
+   cap.textContent=info+(sel.feasible?' 条件区间 '+fmt(sel.lo)+'–'+fmt(sel.hi)+' A，继续增流先碰到 '+tag+'。':'')+
+    ' 两路均按接通约束计算。'+(r.some(q=>q.cap===null)?'未填的电流上限未计入。':'')+' 不代表安全载流。'
+   if(!sel.inside)cap.classList.add('bad')
+  }
+  const table=el('Table');table.replaceChildren()
+  const header=table.insertRow()
+  for(const label of ['地孔组合',...names,'最大压降']){let th=document.createElement('th');th.textContent=label;header.append(th)}
+  const scores=data.map((q,j)=>{
+   const row=table.insertRow();if(idx===j)row.className='marked'
+   const b=document.createElement('button');b.textContent=pairs[j].map(x=>label(x)).join(' / ');b.onclick=()=>setPorts(pairs[j]);row.insertCell().append(b)
+   q.rows.forEach((a,i)=>row.insertCell().textContent=r[i].a?fmt(a.terminal,5)+' V':'关断')
+   const score=Math.max(0,...q.rows.map((x,i)=>r[i].a?x.own+x.other:0));row.insertCell().textContent=fmt(score,2)+' mV'
+   return score
+  })
+  const min=Math.min(...scores)
+  const spans=pairs.map(pair=>{
+   const values=D.meshes.flatMap(mesh=>[0,1,2].map(h=>Math.max(0,...pair.map((i,j)=>r[j].a?
+     (mesh.matrix[i][i]+D.forward[j][h])*r[j].a+mesh.matrix[i][pair[1-j]]*r[1-j].a:0))))
+   return [Math.min(...values),Math.max(...values)]
+  })
+  const smallest=scores.indexOf(min)
+  const close=spans.filter(([low,high])=>low<=spans[smallest][1]&&high>=spans[smallest][0]).length
+  if(count>2){
+   const indices=pairs.map((_,i)=>i).sort((a,b)=>a===b?0:a===idx?-1:b===idx?1:scores[a]-scores[b])
+   const rows=Array.from(table.rows).slice(1)
+   for(const j of indices)rows[j].parentElement.append(rows[j])
+  }
+  el('Compare').textContent='地孔顺序与表头一致。'+(r.every(q=>!q.a)?'两路均已关断。':'按最大压降最小比较，'+scores.map((s,i)=>s<min+.005?pairs[i].map(x=>label(x)).join(' / '):'').filter(Boolean).slice(0,3).join('、')+' 的模型值较低。未据此判断电压合格。')
+  if(r.every(q=>q.a>0)&&close>1)el('Compare').textContent+=' 有 '+close+' 组的复算范围与最低值方案重叠，不能据此认定唯一最优。'
+  for(const [i,k] of ['Top','Bottom'].entries())el(k).setAttribute('aria-pressed',String(face===i))
+  const key=JSON.stringify([ports,r[0].a,r[1].a,face])
+  if(key!==last){heat(r,ports);last=key}
+ }
+ makeInputs()
+ el('Both').onclick=()=>currents(remembered);el('Reset').onclick=reset
+ el('Top').onclick=()=>{face=0;update()};el('Bottom').onclick=()=>{face=1;update()}
+ el('Vary').onchange=update;el('Add').oninput=update
+ const d=D.spec
+ el('Basis').textContent='各路正端与地参考焊盘 ID 分别为 '+rails.map(r=>r.net+' '+r.positive+' → '+r.out+'，地参考 '+r.reference).join('；')+'。假设双面铜厚 '+d.copper_um+' µm、层间 '+d.length_mm+' mm、孔铜 '+d.plating_um+' µm、电阻率 '+d.rho+' Ω·m。6 / 5 / 4 mil 三档网格检查，显示采用 4 mil。'
+ const sample=document.createElement('button');sample.textContent='试用标称 ±1% 窗口'
+ sample.onclick=()=>{rails.forEach((r,i)=>{el('Low'+i).value=Number((r.source_v*.99).toPrecision(10));el('High'+i).value=Number((r.source_v*1.01).toPrecision(10))});update()}
+ el('Preset').append(sample);reset()
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={dualBudget}
