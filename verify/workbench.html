@@ -44,7 +44,9 @@ svg [role=button]{cursor:pointer}svg [role=button]:hover,svg [role=button]:focus
 <div class=panel hidden><h2>PCB 与接地点</h2><div class=tools><select id=layer aria-label="铜层"><option value="0">双层</option><option value="1">顶层</option><option value="2">底层</option></select><button id=showGround>显示所有地孔</button><button id=locate>放大选中器件</button></div><svg id=board></svg><div id=point></div><p id=coverage class=hint></p><div class=mini id=holes></div></div>
 <div class=panel hidden><div id=trialReview hidden class="note mini"></div><div id=groundMap><svg id=lugs></svg><div><h2>选择负载接地点</h2><div class=tools id=targets></div><small>先选负载，再点地孔。按 PCB 顶视图从上到下、从左到右编号。灰点仅定位。</small><p id=lugStatus></p><p id=lugHint class=hint></p><div class=mini id=lugButtons></div><div id=loopPath hidden><h3>沿供电回路查板</h3><small>按电流方向列出端点。点击查看板图，试算条件保留。</small><div class=mini id=loopPins></div></div></div></div>
 <!--TRIAL--><div id=missing></div></div>
-<aside id=side><h3>器件与网络</h3><label>器件<select id=part></select></label><label>观察网络<select id=net></select></label><div id=partInfo></div><div id=checkHint></div><div class=mini id=pinlist></div><div class=actions><button id=toSheet>原图定位</button><button id=toBoard class=on>焊盘定位</button></div><details open><summary>同网端点</summary><div class=mini id=neighbors></div></details></aside>
+<aside id=side><h3>器件与网络</h3>
+<label>快速查找<input type="search" id="findPin" autocomplete="off" placeholder="位号、引脚、网络、G 编号或焊盘 ID" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #abc8c6;border-radius:7px"></label>
+<div id="hits" class="mini" aria-live="polite"></div><div id="freePad" class="note" hidden></div><label>器件<select id=part></select></label><label>观察网络<select id=net></select></label><div id=partInfo></div><div id=checkHint></div><div class=mini id=pinlist></div><div class=actions><button id=toSheet>原图定位</button><button id=toBoard class=on>焊盘定位</button></div><details open><summary>同网端点</summary><div class=mini id=neighbors></div></details></aside>
 </div></main>
 <script>
 (()=>{
@@ -77,16 +79,22 @@ let activePad=null,liveRefresh=()=>{}
 function choose(r,n,pad=null){
  activePad=pad
  if(focusPair?.gap)$('layer').value='0'
- focusPair=null;ref=r;rail=n||Object.values(D.parts[r]).find(v=>v&&v!==D.ground)||D.ground
+ focusPair=null;ref=r;rail=pad?pad.net:n||Object.values(D.parts[r]).find(v=>v&&v!==D.ground)||D.ground
  const i=stages.findIndex(t=>[t.chip,t.coil,t.diode].includes(ref))
  if(i>=0)selected=i
  else{const j=audit.stages.findIndex(s=>stageRefs(s).includes(r));if(j>=0)selected=j}
- $('part').value=ref;$('net').value=rail
+ const free=pad&&!owner(pad)
+ $('part').value=free?'':ref;$('net').value=rail
+ $('freePad').hidden=!free
+ $('freePad').textContent=free?'独立焊盘 '+shown(pad.id)+' · '+(pad.net||'未分配')+'。没有关联的原理图器件。':''
+ for(const id of ['partInfo','checkHint','pinlist'])$(id).hidden=!!free
+ $('toSheet').disabled=!!free||!D.page
+ $('toBoard').textContent=free?'放大独立焊盘':'焊盘定位'
  const a=D.page?.parts.find(p=>p.ref===ref)
  $('partInfo').textContent=[a?.m,a?.v].filter(Boolean).join(' · ')
  $('pinlist').replaceChildren();$('neighbors').replaceChildren()
- for(const [k,v] of Object.entries(D.parts[ref])){const b=btn($('pinlist'),k+' · '+(v||'未分配'),()=>choose(ref,v,D.pads.find(p=>owner(p)===ref&&String(p.padNumber)===k)));b.disabled=!v;b.classList.toggle('on',v===rail)}
- for(const p of D.pads.filter(p=>p.net===rail))btn($('neighbors'),padName(p),()=>hit(p))
+ for(const [k,v] of Object.entries(D.parts[ref])){const b=btn($('pinlist'),k+' · '+(v||'未分配'),()=>choose(ref,v,D.pads.find(p=>owner(p)===ref&&String(p.padNumber)===k)));b.disabled=!v;b.classList.toggle('on',pad?owner(pad)===ref&&String(pad.padNumber)===k:v===rail)}
+ for(const p of D.pads.filter(p=>rail&&p.net===rail))btn($('neighbors'),padName(p),()=>hit(p))
  document.querySelectorAll('.stage').forEach((a,i)=>a.classList.toggle('hot',i===selected))
  evidence();auditBody();drawSheet();drawBoard();liveRefresh()
 }
@@ -114,6 +122,33 @@ if(!stages.length)text($('levels'),'没有唯一匹配的转换级。可按网�
 if(D.links.length)text($('links'),'可能的供电切换或旁路 · 导通状态待确认','h3')
 for(const l of D.links)btn($('links'),l.ref+'　'+l.nets.join(' ↔ '),()=>choose(l.ref))
 if(D.unresolved.length)text($('uncertain'),'未自动判定 '+D.unresolved.map(x=>x.coil+'（'+x.count+' 个匹配）').join('、')).className='note'
+const searchRows=[
+ ...refs.map(r=>[r,'器件',()=>choose(r)]),
+ ...nets.map(n=>[n,'网络',()=>{near=false;choose(ref,n);view(2)}]),
+ ...D.pads.map(p=>[owner(p)?padName(p):short(p.id),'焊盘',()=>hit(p),p.id,p.net])
+]
+function find(){
+ const box=$('hits'),q=$('findPin').value.trim().toUpperCase()
+ box.replaceChildren()
+ if(!q)return
+ const scores=[]
+ for(const [name,type,fn,id,n] of searchRows){
+  const a=name.toUpperCase(),b=id?.toUpperCase()
+  const score=a===q||b===q?0:a.startsWith(q)||b?.startsWith(q)?1:a.includes(q)||b?.includes(q)?2:3
+  if(score<3)scores.push({score,name,type,fn,id,n})
+ }
+ scores.sort((a,b)=>a.score-b.score)
+ text(box,scores.length?'匹配 '+scores.length+' 项'+(scores.length>10?'，显示前 10 项':''):'未找到，请检查位号或网络名。','small')
+ for(const x of scores.slice(0,10))btn(box,[x.type,x.name,x.id!==x.name?x.id:'',x.n].filter(Boolean).join(' · '),()=>{
+  $('findPin').value='';box.replaceChildren();x.fn()
+ })
+}
+$('findPin').oninput=find
+$('findPin').onkeydown=e=>{
+ if(e.isComposing)return
+ if(e.key==='Escape'){$('findPin').value='';find()}
+ if(e.key==='Enter'&&$('hits').querySelectorAll('button').length===1)$('hits').querySelector('button').click()
+}
 $('part').onchange=e=>choose(e.target.value);$('net').onchange=e=>choose(ref,e.target.value)
 $('toSheet').onclick=()=>{view(1);zoom=true;drawSheet()};$('toBoard').onclick=()=>{view(2);near=true;drawBoard()}
 $('zoom').onclick=()=>{zoom=true;drawSheet()};$('all').onclick=()=>{zoom=false;drawSheet()}
@@ -125,10 +160,11 @@ function drawSheet(){
   elem(svg,'image',{href:'data:image/png;base64,'+q.png,width:w,height:h,preserveAspectRatio:'none'})
   for(const a of q.parts){const c=elem(svg,'circle',{cx:a.x-r.minX,cy:r.maxY-a.y,r:8,'stroke-width':1.4});click(c,a.ref,()=>choose(a.ref))}
  }
+ const independent=activePad&&!owner(activePad)
  const a=q.parts.find(t=>t.ref===ref)
- svg.setAttribute('viewBox',(zoom?[a.x-r.minX-180,r.maxY-a.y-125,360,250]:[0,0,w,h]).join(' '))
- svg.querySelectorAll('circle').forEach(c=>{const yes=c.getAttribute('aria-label')===ref;c.setAttribute('fill',yes?'#ff611148':'#10b89920');c.setAttribute('stroke',yes?'#ed5400':'#189980')})
- $('sheetHint').textContent='选中 '+ref+'。圆点代表器件中心，网络连接按结构化引脚核对。'
+ svg.setAttribute('viewBox',(zoom&&!independent?[a.x-r.minX-180,r.maxY-a.y-125,360,250]:[0,0,w,h]).join(' '))
+ svg.querySelectorAll('circle').forEach(c=>{const yes=!independent&&c.getAttribute('aria-label')===ref;c.setAttribute('fill',yes?'#ff611148':'#10b89920');c.setAttribute('stroke',yes?'#ed5400':'#189980')})
+ $('sheetHint').textContent=independent?'独立焊盘没有对应原图器件。可点击原图圆点选择器件。':'选中 '+ref+'。圆点代表器件中心，网络连接按结构化引脚核对。'
 }
 const frame=D.polylines.filter(p=>p.layer===11).map(p=>p.polygon),rect=frame.length===1&&frame[0]?.[0]==='R'&&frame[0][5]===0?frame[0]:null
 const coords=D.pads.concat(D.lines.flatMap(l=>[{x:l.x1,y:l.y1},{x:l.x2,y:l.y2}]),D.vias)
@@ -167,13 +203,14 @@ function drawBoard(){
   elem(svg,'path',{d,fill:f.layer===1?'#ef9a4f':'#52c3ff','fill-rule':'evenodd',opacity:.5})
  }
  for(const l of D.lines.filter(allow).sort((a,b)=>(a.net===rail)-(b.net===rail))){
-  const a=elem(svg,'line',{x1:l.x1,x2:l.x2,y1:-l.y1,y2:-l.y2,stroke:l.net===rail?l.layer===1?'#ffb752':'#76cbff':'#456270','stroke-width':l.width,'stroke-linecap':'round'})
+  const a=elem(svg,'line',{x1:l.x1,x2:l.x2,y1:-l.y1,y2:-l.y2,stroke:rail&&l.net===rail?l.layer===1?'#ffb752':'#76cbff':'#456270','stroke-width':l.width,'stroke-linecap':'round'})
   click(a,l.net+' · '+l.width+' mil',()=>{if(l.net)choose(ref,l.net);$('point').textContent=l.id+' · '+l.width+' mil'})
  }
- for(const a of D.vias)elem(svg,'circle',{cx:a.x,cy:-a.y,r:a.diameter/2,stroke:a.net===rail?'#63fec7':'#75949e',fill:'#0f2d39','stroke-width':unit*.2})
+ for(const a of D.vias)elem(svg,'circle',{cx:a.x,cy:-a.y,r:a.diameter/2,stroke:rail&&a.net===rail?'#63fec7':'#75949e',fill:'#0f2d39','stroke-width':unit*.2})
  for(const p of D.pads.filter(allow)){
   const pad=p.pad||[],a=pad[1]||unit,b=pad[2]||a
-  const item=elem(svg,'rect',{x:p.x-a/2,y:-p.y-b/2,width:a,height:b,rx:pad[0]==='RECT'?0:Math.min(a,b)/2,transform:'rotate('+(-p.rotation)+' '+p.x+' '+(-p.y)+')',fill:p.net===rail?'#ffdc76':'#709399',stroke:owner(p)===ref?'#70ffcf':'#123444','stroke-width':owner(p)===ref?unit*.28:1})
+  const owned=(!activePad||owner(activePad))&&owner(p)===ref
+  const item=elem(svg,'rect',{x:p.x-a/2,y:-p.y-b/2,width:a,height:b,rx:pad[0]==='RECT'?0:Math.min(a,b)/2,transform:'rotate('+(-p.rotation)+' '+p.x+' '+(-p.y)+')',fill:rail&&p.net===rail?'#ffdc76':'#709399',stroke:owned?'#70ffcf':'#123444','stroke-width':owned?unit*.28:1})
   click(item,padName(p)+' · '+p.net,()=>hit(p))
  }
  for(const id of D.lugs)mark(svg,id,()=>hit(pins.get(id)),false)

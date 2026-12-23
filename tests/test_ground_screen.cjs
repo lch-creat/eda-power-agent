@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict')
+const {screenGround}=require('../verify/dual_panel.js')
+const d={forward:[[1,2,3],[0,0,0]],meshes:[1,2,4].map(k=>({matrix:[[k,-1],[-1,3]]}))}
+const a={a:1,v:5,low:4.99,high:5.01,cap:1},b={...a,a:2,cap:null}
+const run=(x,y)=>screenGround(d,[x,y],[[0,1]])
+const q=run(a,b)
+assert.equal(q.results[0].margin,5)
+assert(q.missing)
+assert.equal(run({...a,high:4.999},b).results[0].limiter.side,'上限')
+assert.equal(run({...a,high:4.999},b).results[0].margin,-1)
+assert.equal(run({...a,low:4.996},b).results[0].margin,-1)
+assert(run({...a,a:0},{...b,a:0}).reason)
+assert(run({...a,cap:.9},b).reason)
+assert(run(a,{...b,low:null}).reason)
+assert.equal(run(a,{...b,a:0,low:null}).results[0].margin,3)
+assert.equal(run(a,{...b,a:0,low:null}).missing,false)
+console.log('Ground screen: nine combinations, signed coupling, upper/lower, off and current limits OK')

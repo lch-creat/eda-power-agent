@@ -21,6 +21,29 @@ function dualBudget(forward,M,rails,ports,vary){
  return {rows,feasible,lo,hi,inside,more:inside?Math.max(0,hi-now):null,
    tags:bindings.filter(([b])=>Math.abs(b-hi)<1e-9)}
 }
+function screenGround(D,r,pairs){
+ const on=r.map((q,i)=>i).filter(i=>r[i].a>0)
+ if(!on.length)return {reason:'两路均关断，请先给至少一路设置负载。'}
+ if(on.some(i=>r[i].cap!==null&&r[i].a>r[i].cap))
+  return {reason:'已超出所填电流上限。换地孔无法降低设定电流，请先调整负载。'}
+ if(on.some(i=>r[i].low===null))
+  return {reason:'请先填写开启支路的允许电压上下限。下方仍可按压降查看接地组合。'}
+ const results=pairs.map((ports,index)=>{
+  let margin=Infinity,limiter
+  for(const mesh of D.meshes)for(const h of [0,1,2])for(const k of on){
+   const i=ports[k],j=ports[1-k],q=r[k],m=mesh.matrix
+   const v=q.v*1000-(m[i][i]+D.forward[k][h])*q.a-m[i][j]*r[1-k].a
+   const low=v-q.low*1000,high=q.high*1000-v
+   if(Math.min(low,high)<margin){
+    margin=Math.min(low,high)
+    limiter={rail:k,side:low<=high?'下限':'上限'}
+   }
+  }
+  return {index,margin,limiter}
+ })
+ if(results.some(x=>!Number.isFinite(x.margin)))return {reason:'复算数据不完整，无法排序。'}
+ return {results,on,missing:on.some(i=>r[i].cap===null)}
+}
 function startDual(D){
  const el=id=>document.getElementById('d'+id),rails=D.spec.rails,names=rails.map(r=>r.net)
  const M=D.meshes.at(-1).matrix,paths=D.basis,gs=D.spec.lugs
@@ -133,15 +156,72 @@ function startDual(D){
   const f=el(id)
   return f.validity.badInput?NaN:f.value===''?null:f.valueAsNumber
  }
+ let baseline=null,current=null
+ function comparePoint(point){
+  current=point
+  el('Keep').disabled=!point
+  el('Restore').disabled=el('Forget').disabled=!baseline
+  el('Delta').hidden=!baseline||!point
+  const t=el('Diff')
+  t.replaceChildren()
+  el('What').textContent=''
+  if(!baseline||!point)return
+  const fields=[['a','电流'],['v','源电压'],['low','下限'],['high','上限'],['cap','限流']]
+  const changes=[]
+  const head=t.insertRow()
+  for(const name of ['电源','接地点','负载 A','源电压 V','正线 mV','地端 mV','端电压 V','端电压变化','约束状态']){
+   const h=document.createElement('th');h.textContent=name;head.append(h)
+  }
+  const pair=(a,b)=>a===b?a:a+' → '+b
+  const brief=(q,x)=>{
+   if(!q.a)return '关断'
+   const flags=[]
+   if(q.low===null)flags.push('电压窗未知')
+   else flags.push(x.terminal<q.low-1e-10?'欠压':x.terminal>q.high+1e-10?'过压':'窗内')
+   flags.push(q.cap===null?'限流未知':q.a>q.cap?'电流超限':'电流未超限')
+   return flags.join(' · ')
+  }
+  for(const [i,q] of point.r.entries()){
+   const a=baseline.r[i],x=baseline.rows[i],y=point.rows[i]
+   const g=baseline.ports[i],h=point.ports[i]
+   const changed=fields.filter(([key])=>a[key]!==q[key]).map(([key,tag])=>
+    tag+' '+(a[key]??'未填')+' → '+(q[key]??'未填')+(['a','cap'].includes(key)?' A':' V'))
+   if(g!==h)changed.unshift('接地点')
+   if(changed.length)changes.push(names[i]+' 改了'+changed.join('、'))
+   const volts=(r,z)=>r.a?fmt(z.terminal,6):'关断'
+   const drop=(r,z)=>r.a?fmt(z):'—'
+   const tr=t.insertRow()
+   for(const col of [names[i],pair(label(g),label(h)),pair(String(a.a),String(q.a)),pair(String(a.v),String(q.v)),
+     pair(drop(a,a.a*D.forward[i][1]),drop(q,q.a*D.forward[i][1])),
+     pair(drop(a,x.ground),drop(q,y.ground)),pair(volts(a,x),volts(q,y)),
+     a.a&&q.a?change((y.terminal-x.terminal)*1000):'—',pair(brief(a,x),brief(q,y))]){
+    tr.insertCell().textContent=col
+   }
+  }
+  el('What').textContent=changes.length?changes.join('。')+'。两路一起复算，数值变化包含所有改动。':'已记住这组条件。试试改接地点或拖动负载。'
+ }
+ el('Keep').onclick=()=>{if(current){baseline=current;comparePoint(current)}}
+ el('Forget').onclick=()=>{baseline=null;comparePoint(current)}
+ el('Restore').onclick=()=>{
+  if(!baseline)return
+  baseline.r.forEach((q,i)=>{
+   for(const [k,v] of Object.entries({A:q.a,Slider:q.a,S:q.v,Low:q.low,High:q.high,Limit:q.cap}))el(k+i).value=v??''
+   el('G'+i).selectedIndex=baseline.ports[i]%count
+  })
+  remembered=baseline.memory.slice()
+  update()
+  el('G0').dispatchEvent(new Event('input',{bubbles:true}))
+ }
  function update(){
   const r=rails.map((_,i)=>({a:read('A'+i),v:read('S'+i),low:read('Low'+i),high:read('High'+i),cap:read('Limit'+i)}))
   const valid=r.every(q=>q.a!==null&&q.a>=0&&q.a<=10&&q.v>0&&q.v<=100&&(q.low===null&&q.high===null||q.low>0&&q.high>=q.low&&q.high<=100)&&(q.cap===null||q.cap>0&&q.cap<=100))
   el('Error').textContent=valid?'':'请检查电流（0–10 A）、源端电压与成对输入的电压上下限。电压和可选电流上限须大于 0 且不超过 100。'
   el('Report').hidden=!valid
-  if(!valid){for(let i=0;i<2;i++)for(const k of ['Vout','Effect','Status'])el(k+i).textContent='—';return}
+  if(!valid){el('Options').replaceChildren();el('Screen').textContent='';comparePoint(null);for(let i=0;i<2;i++)for(const k of ['Vout','Effect','Status'])el(k+i).textContent='—';return}
   r.forEach((q,i)=>{if(q.a>0)remembered[i]=q.a})
   const target=el('Vary').selectedIndex,idx=count*el('G0').selectedIndex+el('G1').selectedIndex
   const data=pairs.map(p=>dualBudget(D.forward,M,r,p,target)),sel=data[idx],ports=pairs[idx]
+  comparePoint({r,ports,rows:sel.rows,memory:remembered.slice()})
   sel.rows.forEach((row,k)=>{
    const q=r[k],v=row.terminal
    el('Vout'+k).textContent=q.a?fmt(v,6)+' V':'关断'
@@ -151,6 +231,26 @@ function startDual(D){
    el('Status'+k).textContent=!q.a?'不判定':warn.length?warn.join(' · '):q.low===null?'未填电压窗':'电压在窗内'
    el('Effect'+k).textContent=q.a?'单开压降 '+fmt(row.own)+' mV · 另一支路使端电压'+change(row.change)+'。当前地端相对源地 '+fmt(row.ground)+' mV。':'该负载不取流，未判断空载电压。'
   })
+  const screen=screenGround(D,r,pairs),options=el('Options')
+  options.replaceChildren()
+  if(screen.reason)el('Screen').textContent=screen.reason
+  else{
+   const {results,on,missing}=screen,now=results[idx]
+   // Keep the inactive port fixed so it cannot inflate the number of choices.
+   const pool=results.filter(x=>ports.every((v,i)=>on.includes(i)||pairs[x.index][i]===v))
+   const ranked=pool.filter(x=>x.margin>=-1e-7).sort((a,b)=>b.margin-a.margin||a.index-b.index)
+   const limit=x=>names[x.limiter.rail]+' '+x.limiter.side
+   el('Screen').textContent='当前最小余量 '+fmt(now.margin)+' mV，受 '+limit(now)+' 限制。'+
+    (on.length===1?'关断路接点固定。':'')+ranked.length+' / '+pool.length+' 组在九次复算中均未越过电压窗。'+
+    (missing?'未填的电流上限未计入。':'')+(ranked.length?'点击候选只切换试算接地点。':'请复核负载和源电压。')
+   for(const x of ranked.slice(0,3)){
+    const b=document.createElement('button'),p=pairs[x.index]
+    b.textContent=p.map(label).join(' / ')+' · '+fmt(x.margin)+' mV · '+limit(x)
+    b.setAttribute('aria-pressed',String(x.index===idx))
+    b.onclick=()=>setPorts(p)
+    options.append(b)
+   }
+  }
   const coupling=M[ports[0]][ports[1]]
   el('Summary').textContent='另一支路每增加 1 A，本路端电压变化约 '+(Math.abs(coupling)<.001?'0':fmt(-coupling))+' mV。'+(Math.abs(coupling)<.001?'小于本页显示精度，不能认定没有耦合。':coupling<0?'参考地电位差使影响方向反转，不能当成稳压能力提升。':'两路共用地铜，增流会使另一端电压降低。')
   const values=D.meshes.map(m=>-m.matrix[ports[0]][ports[1]])
@@ -228,4 +328,4 @@ function startDual(D){
  sample.onclick=()=>{rails.forEach((r,i)=>{el('Low'+i).value=Number((r.source_v*.99).toPrecision(10));el('High'+i).value=Number((r.source_v*1.01).toPrecision(10))});update()}
  el('Preset').append(sample);reset()
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={dualBudget}
+if(typeof module!=='undefined'&&module.exports)module.exports={dualBudget,screenGround}

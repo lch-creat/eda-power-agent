@@ -29,7 +29,16 @@
 <small>双路直流试算 · 假设两路稳压源独立，只计共享地铜引起的相互影响。参数仅用于当前试算，滑块上限不代表额定电流。</small>
 <div id="dRails" class="panes"></div>
 <div class="line"><b>对照工况</b><button id="dOnly0"></button><button id="dOnly1"></button><button id="dBoth">恢复两路</button><span id="dPreset"></span></div>
-<div id="dError" class="error" role="alert"></div>
+<div class="line">
+<button id="dKeep">记住当前工况</button><button id="dRestore" disabled>恢复对照工况</button>
+<button id="dForget" disabled>清除对照</button>
+<small>只保留在本页，刷新后清除。</small></div>
+<div id="dDelta" class="tile" hidden>
+<h3>对照工况 → 当前工况</h3>
+<p id="dWhat"></p><div class="scroll"><table id="dDiff"></table></div>
+<small>正线与地端均为压降分量。地端为负表示负载地电位低于本路源地。变化按未舍入值计算，关断时不比较端电压。</small>
+</div>
+<div id="dError"  class="error" role="alert"></div>
 <div id="dReport">
 <div id="dSummary" class="detail"></div>
 <div class="line"><b>给哪一路增流</b><select id="dVary" aria-label="选择增流对象"></select><small>其余负载电流固定，按两路允许电压和已填电流上限联合反求。</small></div>
@@ -37,6 +46,9 @@
 <small>仅在同一端子试算。下方热图和地孔组合保持原工况。</small></div>
 <div id="dTrial" class="scroll"></div>
 <div id="dCap" class="detail"></div>
+<div class="tile"><h3>换一个接地点，能留多少电压余量？</h3>
+<p id="dScreen" role="status"></p><div class="line" id="dOptions"></div>
+<small>按当前负载，取各开启支路到电压上下限的最小距离。比较三档地铜网格 × 三档正线估算，按九次复算中的最小余量排序。负值表示至少一次越界。只作模型筛选，未计接触电阻和温升。</small></div>
 <div class="panes">
 <div><div class="line between"><h3>地铜电流分布</h3><div><button id="dTop">顶层</button> <button id="dBottom">底层</button></div></div>
 <canvas id="dHeat" width="940" height="780"></canvas>
