@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="530" viewBox="0 0 960 530">
+<rect width="960" height="530" fill="#fafdfc"/>
+<g fill="#1a4050" font-family="Arial,sans-serif" font-size="18">
+<text x="36" y="43" font-size="24" font-weight="bold">MT3608   /   BOOST</text><text x="745" y="43" font-size="15">TEACHING EXAMPLE</text>
+<g stroke="#08756a" stroke-width="3" fill="none" stroke-linejoin="round">
+<path d="M45 135H220 q12 -34 24 0 q12 -34 24 0 q12 -34 24 0 q12 -34 24 0 H565 M595 135H905 M100 135V278 M100 292V460H865V292 M865 278V135 M180 135V330H310 M180 250H310 M435 135V205 M435 380V460 M560 300H720 M720 135V195 M720 255V345 M720 405V460"/>
+<path d="M565 115V155L595 135Z M595 115V155 M75 278H125 M75 292H125 M840 278H890 M840 292H890 M412 460H458 M420 470H450 M429 480H441"/>
+<rect x="708" y="195" width="24" height="60" fill="white"/><rect x="708" y="345" width="24" height="60" fill="white"/>
+<rect x="310" y="205" width="250" height="175" rx="5" fill="#e6f7f4"/>
+</g>
+<g fill="#08756a"><circle cx="100" cy="135" r="5"/><circle cx="180" cy="135" r="5"/><circle cx="180" cy="250" r="5"/><circle cx="435" cy="135" r="5"/><circle cx="435" cy="460" r="5"/><circle cx="720" cy="135" r="5"/><circle cx="720" cy="300" r="5"/><circle cx="720" cy="460" r="5"/><circle cx="865" cy="135" r="5"/></g>
+<text x="45" y="116">VIN</text><text x="846" y="116">OUT</text><text x="232" y="95">L1  22 µH</text><text x="568" y="98">D1</text>
+<text x="48" y="254">C1</text><text x="825" y="254">C2</text>
+<text x="325" y="256">IN</text><text x="325" y="336">EN</text><text x="418" y="230">SW</text><text x="520" y="306">FB</text><text x="414" y="367">GND</text>
+<text x="435" y="297" text-anchor="middle" font-weight="bold">U1 · MT3608</text>
+<g font-weight="bold" fill="#a54b16"><text x="750" y="218">R1</text><text x="750" y="242">100 kΩ</text><text x="750" y="368">R2</text><text x="750" y="392">10 kΩ</text></g>
+</g></svg>
