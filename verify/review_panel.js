@@ -111,7 +111,8 @@ function auditBody(){
   }).className='on'
   text(body,'仅比较同层'+(D.regions?'走线和填充轮廓':'走线，未提供填充轮廓')+'。不含焊盘、过孔和轮廓包含关系，不能替代 DRC 或预测噪声。').className='hint'
  }
- const inputs=s.distances.filter(d=>d.tag==='VIN 旁路').map(d=>({r:d.ref,v:d.mm,g:s.distances.find(x=>x.ref===d.ref&&x.tag==='地回路').mm})).sort((a,b)=>Math.max(a.v,a.g)-Math.max(b.v,b.g))
+ if(s.skipped_distances?.length)text(body,'测距端点不唯一，已跳过 '+s.skipped_distances.map(d=>d.ref+' '+d.tag).join('、')+'。请按焊盘 ID 复核。').className='note'
+ const inputs=s.distances.filter(d=>d.tag==='VIN 旁路'&&s.distances.some(x=>x.ref===d.ref&&x.tag==='地回路')).map(d=>({r:d.ref,v:d.mm,g:s.distances.find(x=>x.ref===d.ref&&x.tag==='地回路').mm})).sort((a,b)=>Math.max(a.v,a.g)-Math.max(b.v,b.g))
  if(inputs.length){
   const best=inputs[0]
   text(body,'优先复核 '+best.r+' · VIN '+best.v.toFixed(2)+' mm，GND '+best.g.toFixed(2)+' mm。按两端较大距离从小到大选取。').className='note'

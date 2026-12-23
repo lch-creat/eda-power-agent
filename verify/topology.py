@@ -35,6 +35,7 @@ def index_board(b,s=None):
     check(len(set(refs))==len(refs) and all(isinstance(x,str) and x for x in refs),'位号重复或缺失')
     parts={k:{} for k in refs}
     ids=set()
+    locations=defaultdict(list)
     for p in b['pads']:
         pid=p['id']
         check(pid and pid not in ids,'焊盘 ID 重复')
@@ -44,7 +45,18 @@ def index_board(b,s=None):
         if ref is None:continue
         check(ref in parts and type(p['padNumber']) in (str,int),'焊盘归属或编号无效')
         pin=str(p['padNumber'])
-        check(pin.strip() and pin not in parts[ref],'同一引脚有多个焊盘，暂不自动映射')
+        check(pin.strip(),'焊盘编号为空')
+        sites=locations[ref,pin]
+        if sites:
+            for q in [*sites,p]:
+                check(type(q.get('layer')) is int and q['layer']>0 and
+                      all(type(q.get(axis)) in (int,float) and math.isfinite(q[axis]) for axis in ('x','y')),
+                      ref+'.'+pin+' 多焊盘的位置或层缺失')
+            check(all((q['x'],q['y'],q['layer'])!=(p['x'],p['y'],p['layer']) for q in sites),
+                  ref+'.'+pin+' 多焊盘同层位置重合，无法区分')
+        sites.append(p)
+        if pin in parts[ref]:
+            check(p['net'].strip() and p['net']==parts[ref][pin],ref+'.'+pin+' 重复脚号网络不一致或未分配')
         parts[ref][pin]=p['net'] or ''
     check(set(b['owners'])<=ids and all(parts.values()),'器件焊盘信息不完整')
     if s:
@@ -141,5 +153,8 @@ def describe(board,ground,sheet=None,profile=None):
     result['lugs']=[p['id'] for p in sorted(pads,key=lambda q:(-q['y'],q['x']))
                     if p['net']==ground and p['id'] not in board['owners'] and p['layer']==12
                     and p.get('metallization') is True and (p.get('hole') or [None])[0]=='ROUND']
+    from loop_candidates import groups
+    result['multi_pads']=[dict(ref=r,pin=k,net=parts[r][k],ids=[p['id'] for p in group])
+                          for (r,k),group in groups(board).items() if len(group)>1]
     result['parts']=parts
     return result

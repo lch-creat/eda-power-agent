@@ -217,11 +217,16 @@ function startDual(D){
   const valid=r.every(q=>q.a!==null&&q.a>=0&&q.a<=10&&q.v>0&&q.v<=100&&(q.low===null&&q.high===null||q.low>0&&q.high>=q.low&&q.high<=100)&&(q.cap===null||q.cap>0&&q.cap<=100))
   el('Error').textContent=valid?'':'请检查电流（0–10 A）、源端电压与成对输入的电压上下限。电压和可选电流上限须大于 0 且不超过 100。'
   el('Report').hidden=!valid
+  el('Rails').stageBudget=null
   if(!valid){el('Options').replaceChildren();el('Screen').textContent='';comparePoint(null);for(let i=0;i<2;i++)for(const k of ['Vout','Effect','Status'])el(k+i).textContent='—';return}
   r.forEach((q,i)=>{if(q.a>0)remembered[i]=q.a})
   const target=el('Vary').selectedIndex,idx=count*el('G0').selectedIndex+el('G1').selectedIndex
   const data=pairs.map(p=>dualBudget(D.forward,M,r,p,target)),sel=data[idx],ports=pairs[idx]
   comparePoint({r,ports,rows:sel.rows,memory:remembered.slice()})
+  el('Rails').stageBudget=r.map((q,i)=>{
+   const band=dualBudget(D.forward,M,r,ports,i)
+   return {...q,terminal:sel.rows[i].terminal,band}
+  })
   sel.rows.forEach((row,k)=>{
    const q=r[k],v=row.terminal
    el('Vout'+k).textContent=q.a?fmt(v,6)+' V':'关断'

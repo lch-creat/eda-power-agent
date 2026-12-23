@@ -36,6 +36,10 @@ svg [role=button]{cursor:pointer}svg [role=button]:hover,svg [role=button]:focus
 .supplyCard.picked{border-color:#057967;background:#e4f6ed}
 .supplyCard button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
 .supplyCard .tools{margin:0 0 5px}
+.stageCalc{margin-top:10px;border-top:1px solid #bdd4d1;padding:10px 0}
+.stageCalc summary{cursor:pointer;font-weight:600}.calcGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:9px}
+.calcGrid label{font-size:13px}.calcGrid input{width:100%;box-sizing:border-box;padding:7px;border-radius:6px;border:1px solid #a1bfbd}
+.stageResult{font-variant-numeric:tabular-nums;line-height:1.7;padding:8px 0;color:#11564d}
 </style>
 <header><strong>电之所至</strong><span id="projectTitle"></span><span>本地快照 · 只读</span></header>
 <main>
@@ -45,7 +49,7 @@ svg [role=button]{cursor:pointer}svg [role=button]:hover,svg [role=button]:focus
 <div id=links class=mini></div><div id=uncertain></div>
 <div id=evidence></div></div></div>
 <div class=panel hidden><h2>原理图定位</h2><div id=sheetTools class=tools><button id=zoom>放大选中器件</button><button id=all>查看全图</button></div><svg id=sheet></svg><p id=sheetHint class=hint></p></div>
-<div class=panel hidden><h2>PCB 与接地点</h2><div class=tools><select id=layer aria-label="铜层"><option value="0">双层</option><option value="1">顶层</option><option value="2">底层</option></select><button id=showGround>显示所有地孔</button><button id=locate>放大选中器件</button></div><svg id=board></svg><div id=point></div><p id=coverage class=hint></p><div class=mini id=holes></div></div>
+<div class=panel hidden><h2>PCB 与接地点</h2><div class=tools><select id=layer aria-label="铜层"><option value="0">双层</option><option value="1">顶层</option><option value="2">底层</option></select><button id=showGround>显示所有地孔</button><button id=locate>放大选中器件</button></div><svg id=board></svg><div id=loopLegend class=mini hidden></div><div id=point></div><p id=coverage class=hint></p><div class=mini id=holes></div></div>
 <div class=panel hidden><div id=trialReview hidden class="note mini"></div><div id=groundMap><svg id=lugs></svg><div><h2>选择负载接地点</h2><div class=tools id=targets></div><small>先选负载，再点地孔。按 PCB 顶视图从上到下、从左到右编号。灰点仅定位。</small><p id=lugStatus></p><p id=lugHint class=hint></p><div class=mini id=lugButtons></div><div id=loopPath hidden><h3>沿供电回路查板</h3><small>按电流方向列出端点。点击查看板图，试算条件保留。</small><div class=mini id=loopPins></div></div></div></div>
 <!--TRIAL--><div id=missing></div></div>
 <aside id=side><h3>器件与网络</h3>
@@ -63,7 +67,15 @@ const btn=(node,t,fn)=>{const b=text(node,t,'button');b.onclick=fn;return b}
 const elem=(root,tag,props,label)=>{const a=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(props))a.setAttribute(k,v);if(label!=null)a.textContent=label;root.append(a);return a}
 const click=(a,label,fn)=>{a.setAttribute('role','button');a.setAttribute('aria-label',label);a.setAttribute('tabindex','0');elem(a,'title',{},label);a.onclick=fn;a.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();fn()}}}
 const owner=p=>Object.hasOwn(D.owners,p.id)?D.owners[p.id]:null
-const padName=p=>owner(p)?owner(p)+'.'+p.padNumber:p.id
+const padGroups=new Map()
+const pinKey=(r,k)=>JSON.stringify([r,String(k)])
+for(const p of D.pads)if(owner(p)){
+ const key=pinKey(owner(p),p.padNumber)
+ if(!padGroups.has(key))padGroups.set(key,[])
+ padGroups.get(key).push(p)
+}
+const pinGroup=(r,k)=>padGroups.get(pinKey(r,k))||[]
+const padName=p=>owner(p)?owner(p)+'.'+p.padNumber+(pinGroup(owner(p),p.padNumber).length>1?' · '+p.id:''):p.id
 const coord=p=>'X '+p.x.toFixed(1)+' / Y '+p.y.toFixed(1)+' mil'
 const short=id=>D.lugs.includes(id)?'G'+(D.lugs.indexOf(id)+1):id
 const names=D.spec?.lugs||[]
@@ -77,11 +89,12 @@ function view(k){
  $('layout').classList.toggle('wide',k===3);$('side').hidden=k===3
  ;[...$('nav').children].forEach((b,i)=>b.classList.toggle('on',i===k))
  if(k===3){backToLoop.hidden=true;drawLugs()}
+ if(k===0&&mode==='supply')auditBody()
 }
 ;[...$('nav').children].forEach((b,i)=>b.onclick=()=>view(i))
 let activePad=null,liveRefresh=()=>{}
 function choose(r,n,pad=null){
- activePad=pad
+ activePad=pad;loopView=null
  if(focusPair?.gap)$('layer').value='0'
  focusPair=null;ref=r;rail=pad?pad.net:n||Object.values(D.parts[r]).find(v=>v&&v!==D.ground)||D.ground
  const i=stages.findIndex(t=>[t.chip,t.coil,t.diode].includes(ref))
@@ -97,7 +110,13 @@ function choose(r,n,pad=null){
  const a=D.page?.parts.find(p=>p.ref===ref)
  $('partInfo').textContent=[a?.m,a?.v].filter(Boolean).join(' · ')
  $('pinlist').replaceChildren();$('neighbors').replaceChildren()
- for(const [k,v] of Object.entries(D.parts[ref])){const b=btn($('pinlist'),k+' · '+(v||'未分配'),()=>choose(ref,v,D.pads.find(p=>owner(p)===ref&&String(p.padNumber)===k)));b.disabled=!v;b.classList.toggle('on',pad?owner(pad)===ref&&String(pad.padNumber)===k:v===rail)}
+ for(const [k,v] of Object.entries(D.parts[ref])){
+  const list=pinGroup(ref,k)
+  for(const p of list){
+   const b=btn($('pinlist'),k+' · '+(v||'未分配')+(list.length>1?' · '+p.id:''),()=>choose(ref,v,p))
+   b.disabled=!v;b.classList.toggle('on',pad?pad.id===p.id:v===rail)
+  }
+ }
  for(const p of D.pads.filter(p=>rail&&p.net===rail))btn($('neighbors'),padName(p),()=>hit(p))
  document.querySelectorAll('.stage').forEach((a,i)=>a.classList.toggle('hot',i===selected&&!D.supply?.nodes.some(n=>n.chip===ref&&n.kind==='LDO')))
  evidence();auditBody();drawSheet();drawBoard();liveRefresh()
@@ -200,6 +219,7 @@ function mark(svg,id,fn,small){
  click(a,shown(id)+' · '+coord(p),fn)
 }
 function drawBoard(){
+ $('loopLegend').hidden=!loopView
  const svg=$('board'),layer=+$('layer').value; background(svg)
  const allow=p=>!layer||p.layer===layer||p.layer===12
  const pts=activePad?[activePad]:D.pads.filter(p=>owner(p)===ref)
@@ -225,6 +245,7 @@ function drawBoard(){
   click(item,padName(p)+' · '+p.net,()=>hit(p))
  }
  for(const id of D.lugs)mark(svg,id,()=>hit(pins.get(id)),false)
+ if(loopView){paintLoop(svg,allow);return}
  if(activePad&&allow(activePad)){
   const p=activePad
   elem(svg,'circle',{cx:p.x,cy:-p.y,r:Math.max(unit*3.6,Math.max(...p.pad.slice(1,3).filter(Number.isFinite),0)*.66),
@@ -236,7 +257,7 @@ function drawBoard(){
  if(focusPair?.gap){$('coverage').textContent='仅显示选定层的两网走线及已采集填充轮廓。焊盘和过孔不参与测距。';return}
  $('coverage').textContent=(rect?'':'虚线框仅为图元范围。')+(D.regions?'覆铜着色来自填充采样。':'未建模填充，不根据空白判断断路。')+' 焊盘形状仅示意。G 编号是本报告按坐标排列的独立地孔。'
 }
-$('layer').onchange=()=>{focusPair=null;drawBoard()};$('locate').onclick=()=>{focusPair=null;near=!near;drawBoard()}
+$('layer').onchange=()=>{focusPair=null;drawBoard()};$('locate').onclick=()=>{focusPair=null;loopView=null;near=!near;drawBoard()}
 $('showGround').onclick=()=>{near=false;$('layer').value='0';choose(ref,D.ground)}
 for(const id of D.lugs)btn($('holes'),shown(id),()=>hit(pins.get(id)))
 const backToLoop=btn($('holes').parentNode,'返回双路试算',()=>view(3))

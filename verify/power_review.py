@@ -93,7 +93,8 @@ def review(board, topology, page):
     parts,ground = topology['parts'],topology['ground']
     items = {a['ref']:a for a in page['parts']} if page else {}
     rows = {r:compare(r,items.get(r,{})) for r in sorted(parts) if re.fullmatch('[RCL][0-9]+',r)}
-    pads = {(board['owners'][p['id']],str(p['padNumber'])):p for p in board['pads'] if p['id'] in board['owners']}
+    from loop_candidates import groups
+    pads=groups(board)
     extra = {p['net'] for p in board['pads'] if p['id'] not in board['owners']}
     stages = []
     for t in topology['stages']:
@@ -112,8 +113,12 @@ def review(board, topology, page):
         fb = pin[c['fb']]
         s.update(source=c, fb=fb, state='反馈连接不唯一或不支持')
         def distance(tag, key, ref, net):
-            a = pads[chip,c[key]]
-            b = next(pads[ref,k] for k,n in parts[ref].items() if n==net)
+            aa=pads[chip,c[key]]
+            bb=[p for k,n in parts[ref].items() if n==net for p in pads[ref,k]]
+            if len(aa)!=1 or len(bb)!=1:
+                s.setdefault('skipped_distances',[]).append(dict(tag=tag,ref=ref))
+                return
+            a,b=aa[0],bb[0]
             mm = math.hypot(a['x']-b['x'],a['y']-b['y'])*.0254
             s['distances'].append(dict(tag=tag,ref=ref,a=a['id'],b=b['id'],mm=mm,net=net))
         for r in t['cin']:
