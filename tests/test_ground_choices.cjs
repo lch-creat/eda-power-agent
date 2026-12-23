@@ -35,8 +35,22 @@ for(let i=0;i<count;i++)for(let j=count;j<2*count;j++)for(let k=0;k<16;k++){
     await page.selectOption('#dG'+i,c.lugs[i])
     assert((await page.innerText('#lugHint')).includes(c.lugs[i]))
    }
+   const r=data.spec.rails[1]
+   assert.deepEqual(await page.locator('#loopPins button').evaluateAll(bs=>bs.map(b=>b.dataset.pad)),
+     [r.positive,r.out,c.lugs[1],r.reference])
    for(const i of [0,1])assert.equal(await page.innerText('#dVout'+i),
      data.spec.rails[i].amps?c.targets[0].rows[i].terminal_v.toFixed(6)+' V':'关断')
+  }
+  for(const i of [0,1]){
+   await page.locator('#targets button').nth(i).click()
+   const saved=await page.inputValue('#dG'+i)
+   const r=data.spec.rails[i]
+   for(const [j,pad] of [r.positive,r.out,saved,r.reference].entries()){
+    await page.locator('#loopPins button').nth(j).click()
+    assert.equal(await page.locator('#board [data-focus]').getAttribute('data-focus'),pad)
+    await page.getByText('返回双路试算',{exact:true}).click()
+    assert.equal(await page.inputValue('#dG'+i),saved)
+   }
   }
   assert.deepEqual(errors,[])
   console.log(count**2,'pairs;',checks,'grid checks OK')

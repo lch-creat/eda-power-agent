@@ -1,7 +1,7 @@
 // Embedded inside the workbench. Only catalog links leave the local report.
 const audit=D.review, rows=Object.values(audit.components), mismatch=rows.filter(x=>x.state==='mismatch')
 const volts=a=>a?a.volts.toFixed(5).replace(/0$/,'')+' V':'待核实'
-const stageRefs=s=>[...(s.upper||[]),...(s.lower||[]),...s.boot]
+const stageRefs=s=>[...(s.feedforward||[]),...(s.upper||[]),...(s.lower||[]),...s.boot]
 const link=(box,url,label)=>{if(!url||!url.startsWith('https://'))return
  const a=text(box,label,'a');a.href=url;a.target='_blank';a.rel='noopener noreferrer'}
 const tabs=$('auditTabs'), body=$('auditBody')
@@ -65,6 +65,10 @@ function auditBody(){
  if(s.source.custom)src.className='note'
  link(src,s.source.url,'芯片手册 ↗');text(src,'　'+s.source.note+' · 参考电压 '+s.source.vref+' V','span')
  if(s.upper){
+  if(s.feedforward?.length){
+   text(body,'反馈上臂并联电容 '+s.feedforward.join('、')+' · 按理想直流开路计算。漏电、动态响应与稳定性未核实。').className='note'
+   for(const r of s.feedforward)partRow(body,audit.components[r],'跨上臂')
+  }
   const pair=text(body,'','div');pair.className='resultPair'
   for(const [label,v] of [['按图纸阻值',s.label],['按料号阻值',s.catalog]]){
    const tile=text(pair,'','div');text(tile,label,'div');text(tile,volts(v),'strong')

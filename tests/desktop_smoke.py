@@ -55,6 +55,20 @@ def main():
             assert opened.call_count==2
             data=json.loads((d.last.parent/'review.json').read_bytes())
             assert data['stages'][0]['label']['volts']==8.25
+            assert not d.live.get() and not d.bridge
+            d.live.set(True)
+            d.reader.cli=d.reader.sid=None
+            d.linked_report(d.last)
+            assert not d.bridge
+            d.reader.cli,d.reader.sid=object(),'mock'
+            d.reader.board['liveRead']=True
+            d.linked_report(d.last)
+            assert d.bridge and d.bridge.active()
+            assert opened.call_args.args[0]==d.bridge.url
+            previous=d.bridge
+            d.link_toggle.invoke()
+            assert not d.bridge and not previous.active()
+            d.reader.cli=d.reader.sid=None
             d.clear()
             assert not d.reader.custom and not d.ground.get()
             from condition_ui import Editor

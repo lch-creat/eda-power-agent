@@ -39,6 +39,23 @@ class Review(unittest.TestCase):
         self.assertEqual(compare('C8',dict(m='0603WAF1502T5E',v='15nF'))['state'],'unknown')
         self.assertEqual(compare('R8',dict(m='0603WAF1502T5E',v='15000'))['state'],'match')
 
+    def test_feedforward(self):
+        self.parts['C9']={'1':'F','2':'B'}
+        self.items.append(dict(ref='C9',m='',v='100pF'))
+        for k,n in self.parts['C9'].items():
+            pid='C9.'+k
+            self.board['owners'][pid]='C9'
+            self.board['pads'].append(dict(id=pid,padNumber=k,net=n,x=100,y=int(k)*10))
+        s=self.run_stage()
+        self.assertEqual(s['feedforward'],['C9'])
+        self.assertAlmostEqual(s['label']['volts'],3.6)
+        self.items[-1]['v']='?'
+        self.assertNotIn('upper',self.run_stage())
+        self.items[-1]['v']='100pF'
+        self.parts['C9']['2']='S'
+        self.board['pads'][-1]['net']='S'
+        self.assertNotIn('upper',self.run_stage())
+
     def test_series(self):
         s=self.run_stage()
         self.assertEqual(s['upper'],['R8','R9'])

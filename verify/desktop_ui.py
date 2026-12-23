@@ -21,6 +21,8 @@ class Desktop:
         self.jobs=queue.Queue()
         self.busy=False
         self.last=None
+        self.bridge=None
+        self.live=tk.BooleanVar(value=False)
         w.title('电之所至   |   嘉立创供电工作台')
         w.configure(bg='#edf3f5')
         w.minsize(650,570)
@@ -49,7 +51,11 @@ class Desktop:
         self.sheet_status=self.label('可跳过原理图。仅有 PCB 时提供网络与焊盘定位。')
         self.actions(('读取原理图',self.read_sheet),('读取 PCB',self.read_pcb))
         self.actions(('清除当前选择',self.clear),('打开已存快照',self.replay))
-        self.label('3   确认参考地，生成工作台',True)
+        line=self.label('3   确认参考地，生成工作台',True)
+        self.link_toggle=tk.Checkbutton(line,text='允许报告定位当前画布',variable=self.live,
+                                        command=self.toggle_link,bg='white',fg='#06675d')
+        self.link_toggle.place(relx=1,rely=.5,anchor='e')
+        self.controls.append(self.link_toggle)
         self.ground=self.combo('参考地')
         self.ground.bind('<<ComboboxSelected>>',self.ground_change)
         self.actions(('补充芯片参数',self.profile),('设置双路工况',self.conditions),('载入配置文件',self.load))
@@ -93,6 +99,7 @@ class Desktop:
 
     def job(self,note,work,done):
         if self.busy:return
+        self.unlink()
         self.wait(True)
         self.say(note)
         def start():
@@ -114,9 +121,22 @@ class Desktop:
                 except Exception as exc:self.say('未完成 · '+str(exc))
         self.w.after(90,self.poll)
 
+    def unlink(self):
+        if self.bridge:
+            self.bridge.end()
+            self.bridge=None
+
+    def toggle_link(self):
+        if not self.live.get():
+            self.unlink()
+            self.say('已关闭画布联动。离线报告仍可查阅。')
+        else:self.say('生成工作台后可点击定位，仅在本次已连接的窗口内调整视图。')
+
     def close(self):
         if self.busy:self.say('请等待当前操作完成。')
-        else:self.w.destroy()
+        else:
+            self.unlink()
+            self.w.destroy()
 
     def sync(self):
         r=self.reader
@@ -128,11 +148,13 @@ class Desktop:
             self.ground.configure(values=())
 
     def clear(self):
+        self.unlink()
         self.reader.bind(self.reader.cli,self.reader.sid)
         self.sync()
         self.say('已清除当前采集选择，磁盘上的记录保留。')
 
     def pick(self,event=None):
+        self.unlink()
         i=self.session.current()
         self.reader.bind(self.reader.cli,self.sessions[i]['sessionId'] if i>=0 else None)
         self.sync()
@@ -194,6 +216,22 @@ class Desktop:
         self.sync()
         self.say('已切换参考地，已清除自填芯片与双路工况。')
 
+    def linked_report(self,path):
+        if not self.live.get() or not self.reader.sid or not self.reader.cli:
+            self.show(path)
+            if self.live.get():self.say('本地回放仅供查看。画布联动需连接窗口并重新读取。')
+            return
+        from live_locator import LiveView
+        try:
+            self.bridge=LiveView(self.reader,path)
+            self.last=path
+            if not webbrowser.open(self.bridge.url):raise OSError('browser')
+            self.say('联动已开。请保持此窗口打开，30 分钟后自动关闭。取消勾选可立即停用。')
+        except Exception:
+            self.unlink()
+            self.show(path)
+            self.say('联动启动失败，已回退到离线报告。')
+
     def show(self,path):
         self.last=path
         self.say('报告已生成 · '+str(path.relative_to(self.reader.root)))
@@ -237,7 +275,7 @@ class Desktop:
         if not g:return self.say('先读取 PCB 并选择实际参考地。')
         r=self.reader
         cfg=r.profile(g,r.custom) if r.custom else None
-        self.job('正在生成只读报告…',lambda:r.generate(g,cfg),self.show)
+        self.job('正在生成只读报告…',lambda:r.generate(g,cfg),self.linked_report)
 
     def profile(self):
         r,g=self.reader,self.ground.get()

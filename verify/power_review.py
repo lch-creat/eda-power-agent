@@ -45,6 +45,11 @@ def divider(net, stage, ground, parts, rows, extra):
     def terminals(n):
         return [r for r,p in parts.items() for x in p.values() if x == n]
     start = terminals(net)
+    # An ideal feed-forward capacitor across the entire upper arm is open at DC.
+    bypass=[r for r in start if r in rows and r.startswith('C') and len(parts[r])==2 and
+            set(parts[r].values())=={net,stage['output']} and
+            rows[r]['label_si'] is not None and rows[r]['label_si']>0]
+    start=[r for r in start if r not in bypass]
     if len(start)!=3 or stage['chip'] not in start:
         return
     for first in (r for r in start if r!=stage['chip']):
@@ -71,7 +76,7 @@ def divider(net, stage, ground, parts, rows, extra):
     internal = {v for r in seen for v in parts[r].values()} - destinations
     if set(arms)!=destinations or internal & extra:
         return
-    return arms[stage['output']],arms[ground]
+    return arms[stage['output']],arms[ground],sorted(bypass)
 
 
 def estimate(upper, lower, rows, key, vref):
@@ -131,7 +136,8 @@ def review(board, topology, page):
         arms = divider(fb,t,ground,parts,rows,extra)
         if not arms:
             continue
-        hi,lo = arms
+        hi,lo,bypass = arms
+        if bypass:s['feedforward']=bypass
         for r in (hi[0],lo[0]):
             distance('反馈 FB','fb',r,fb)
         a,b = (estimate(hi,lo,rows,key,c['vref']) for key in ('label_si','catalog_si'))
