@@ -13,7 +13,7 @@ function showAudit(k){
  for(const b of tabs.children)b.classList.toggle('on',b.dataset.mode===mode)
  auditBody()
 }
-for(const [k,l] of [['tree','转换路径'],['feedback','反馈与布局'],['values','料号核对 · '+counts.mismatch+' 处差异']]){
+for(const [k,l] of [['tree','转换路径'],['feedback','反馈与布局'],['values','料号核对 · '+counts.mismatch+' 处差异'],['supply','级联总览']]){
  const b=btn(tabs,l,()=>showAudit(k));b.dataset.mode=k
 }
 const go=(r,n,k)=>{
@@ -44,6 +44,7 @@ function auditBody(){
   hint.className=x.state==='mismatch'?'note':'hint'
  }else hint.className=''
  if(mode==='tree')return
+ if(mode==='supply'){drawSupply(body);return}
  if(!D.page){text(body,'需要同版原理图的型号、标注与引脚信息。仅有 PCB 时可查看转换路径，未执行料号和反馈核对。','p').className='note';return}
  if(mode==='values'){
   const actions=text(body,'','div');actions.className='mini'
@@ -57,6 +58,11 @@ function auditBody(){
  }
  const opts=text(body,'','div');opts.className='mini'
  stages.forEach((t,i)=>btn(opts,t.chip+' · '+t.output,()=>select(i)).classList.toggle('on',i===selected))
+ if(D.supply?.nodes.some(n=>n.chip===ref&&n.kind==='LDO')){
+  text(body,ref+' 为 LDO。当前仅核对引脚映射与上下游，未按开关电源计算反馈。')
+  btn(body,'查看级联总览',()=>showAudit('supply'))
+  return
+ }
  const s=audit.stages[selected],t=stages[selected]
  if(!s){text(body,'没有可检查的转换级。');return}
  text(body,s.chip+'  '+(s.model||'未识别型号')+'　→　'+t.output,'h3')

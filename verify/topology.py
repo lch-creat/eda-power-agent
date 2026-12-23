@@ -40,6 +40,7 @@ def index_board(b,s=None):
         check(pid and pid not in ids,'焊盘 ID 重复')
         ids.add(pid)
         ref=b['owners'].get(pid)
+        check(isinstance(p.get('net'),str),'焊盘缺少网络字段，未分配网络请使用空字符串')
         if ref is None:continue
         check(ref in parts and type(p['padNumber']) in (str,int),'焊盘归属或编号无效')
         pin=str(p['padNumber'])
@@ -88,15 +89,20 @@ def infer(parts,ground,roles=None):
                         for src in sorted(nets[u]-{sw}):
                             if caps.get(src):
                                 matches.append(('Buck',u,src,sw,rail,None))
-        # Only narrow an existing ambiguity using supplied, validated function pins.
-        if roles and len(matches)>1 and len({m[1] for m in matches})==1:
-            u=matches[0][1]
-            c=roles.get(u)
-            if c:
-                matches=[m for m in matches if m[0]==c['kind'] and
-                         parts[u].get(c['vin'])==m[2] and parts[u].get(c['sw'])==m[3]]
+        # Reject contradicting known pin maps even when only one guess exists.
+        raw_count=len(matches)
+        def compatible(m):
+            c=(roles or {}).get(m[1])
+            if not c:return True
+            p=parts[m[1]]
+            return (m[0]==c['kind'] and p.get(c['vin'])==m[2] and p.get(c['sw'])==m[3]
+                    and ('gnd' not in c or p.get(c['gnd'])==ground))
+        matches=[m for m in matches if compatible(m)]
         if len(matches)!=1:
-            unresolved.append(dict(coil=coil,count=len(matches)))
+            reason=('多个转换路径符合连接特征' if matches else '与已知功能脚不符' if raw_count else
+                    '电感需有两个独立的非地网络' if len(parts[coil])!=2 or len(nets[coil])!=2 else
+                    '未找到完整的芯片、电感和对地电容组合')
+            unresolved.append(dict(coil=coil,count=len(matches),reason=reason))
             continue
         mode,u,src,sw,dest,diode=matches[0]
         stages.append(dict(kind=mode,chip=u,coil=coil,diode=diode,source=src,switch=sw,output=dest,
@@ -112,8 +118,12 @@ def describe(board,ground,sheet=None,profile=None):
     parts=index_board(board,sheet)
     from chip_profiles import resolve
     roles=resolve(profile,board,sheet,parts,ground)
-    result=infer(parts,ground,roles)
+    from supply_map import model_roles, build
+    maps=model_roles(sheet,roles)
+    result=infer(parts,ground,maps)
+    result['supply']=build(parts,result,maps)
     for ref,c in roles.items():
+        if c['kind']=='LDO':continue
         stages=[t for t in result['stages'] if t['chip']==ref]
         check(len(stages)==1,ref+' 的电感和输入输出无法唯一匹配，不能套用配置')
         t=stages[0]

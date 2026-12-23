@@ -32,6 +32,10 @@ svg [role=button]{cursor:pointer}svg [role=button]:hover,svg [role=button]:focus
 .feedbackPlan summary{font-weight:bold;color:#06675d}.planInputs{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}.planInputs label{flex:1 1 130px;min-width:0;font-size:14px}
 .planInputs input{display:block;width:100%;padding:8px;border:1px solid #bfd4d7;border-radius:7px;font:inherit;color:#123b45;margin-top:4px}
 #fpChoices strong{display:block;margin-top:12px}#fpChoices button{color:#096e67}.feedbackPlan button:disabled{opacity:.5;cursor:default}
+.supplyCard{background:#f4f9f9;border-left:4px solid #95babb;border-radius:8px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.supplyCard.picked{border-color:#057967;background:#e4f6ed}
+.supplyCard button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.supplyCard .tools{margin:0 0 5px}
 </style>
 <header><strong>电之所至</strong><span id="projectTitle"></span><span>本地快照 · 只读</span></header>
 <main>
@@ -67,7 +71,7 @@ const shown=id=>D.lugs.includes(id)?short(id)+' · '+id:id
 $('projectTitle').textContent=D.title
 for(const n of refs)$('part').add(new Option(n,n))
 for(const n of nets)$('net').add(new Option(n,n))
-$('stats').textContent=refs.length+' 个器件　·　'+stages.length+' 个转换级候选　·　'+D.lugs.length+' 个独立地孔　·　'+D.ground+' 为参考地'
+$('stats').textContent=refs.length+' 个器件　·　'+stages.length+' 个开关转换候选　·　'+(D.supply?.nodes.filter(n=>n.kind==='LDO').length||0)+' 个 LDO 档案匹配　·　'+D.lugs.length+' 个独立地孔　·　'+D.ground+' 为参考地'
 function view(k){
  document.querySelectorAll('#layout > .panel').forEach((a,i)=>a.hidden=k!==i)
  $('layout').classList.toggle('wide',k===3);$('side').hidden=k===3
@@ -95,11 +99,17 @@ function choose(r,n,pad=null){
  $('pinlist').replaceChildren();$('neighbors').replaceChildren()
  for(const [k,v] of Object.entries(D.parts[ref])){const b=btn($('pinlist'),k+' · '+(v||'未分配'),()=>choose(ref,v,D.pads.find(p=>owner(p)===ref&&String(p.padNumber)===k)));b.disabled=!v;b.classList.toggle('on',pad?owner(pad)===ref&&String(pad.padNumber)===k:v===rail)}
  for(const p of D.pads.filter(p=>rail&&p.net===rail))btn($('neighbors'),padName(p),()=>hit(p))
- document.querySelectorAll('.stage').forEach((a,i)=>a.classList.toggle('hot',i===selected))
+ document.querySelectorAll('.stage').forEach((a,i)=>a.classList.toggle('hot',i===selected&&!D.supply?.nodes.some(n=>n.chip===ref&&n.kind==='LDO')))
  evidence();auditBody();drawSheet();drawBoard();liveRefresh()
 }
 function evidence(){
  const t=stages[selected],node=$('evidence');node.replaceChildren()
+ const regulator=D.supply?.nodes.find(n=>n.chip===ref&&n.kind==='LDO')
+ if(regulator){
+  text(node,ref+' · LDO · '+regulator.source+' → '+regulator.output,'h3')
+  btn(node,'查看引脚和上下游',()=>showAudit('supply'))
+  return
+ }
  if(!t)return
  text(node,t.chip+' 的连接依据','h3')
  text(node,'开关节点候选 '+t.switch+'　·　输入电容 '+t.cin.join('、')+'　·　输出电容 '+t.cout.join('、'))
@@ -118,7 +128,8 @@ for(const [i,t] of stages.entries()){
  text(node,'→','span');btn(node,t.output,()=>{selected=i;choose(t.diode||t.coil,t.output)})
  text(node,'电感 '+t.coil+(t.diode?'　整流候选 '+t.diode:'')+'　输出电容 '+t.cout.join('、'),'small')
 }
-if(!stages.length)text($('levels'),'没有唯一匹配的转换级。可按网络和焊盘查看连接。').className='note'
+if(D.supply?.nodes.some(n=>n.kind==='LDO'))btn($('levels'),'查看 LDO 与级联关系',()=>showAudit('supply'))
+if(!stages.length)text($('levels'),'没有唯一匹配的开关转换级。可按网络和焊盘查看连接。').className='note'
 if(D.links.length)text($('links'),'可能的供电切换或旁路 · 导通状态待确认','h3')
 for(const l of D.links)btn($('links'),l.ref+'　'+l.nets.join(' ↔ '),()=>choose(l.ref))
 if(D.unresolved.length)text($('uncertain'),'未自动判定 '+D.unresolved.map(x=>x.coil+'（'+x.count+' 个匹配）').join('、')).className='note'

@@ -280,9 +280,10 @@ class Desktop:
     def profile(self):
         r,g=self.reader,self.ground.get()
         if not (g and r.board and r.sheet):return self.say('请先读取同一工程的原理图和 PCB，并选参考地。')
-        choices={p['ref']:p['m'] for p in r.sheet['parts'] if p.get('m') and p['m'] not in CAT['chips']
-                 and p['ref'].upper().startswith(('U','IC')) and len(r.parts[p['ref']])>=4}
-        if not choices:return self.say('没有可补充的芯片。仅接受型号明确、未被内置库收录且至少四脚的 U / IC 器件。')
+        from supply_map import FIXED
+        choices={p['ref']:p['m'] for p in r.sheet['parts'] if p.get('m') and p['m'] not in CAT['chips'] and p['m'] not in FIXED
+                 and p['ref'].upper().startswith(('U','IC')) and len(r.parts[p['ref']])>=3}
+        if not choices:return self.say('没有可补充的芯片。仅接受型号明确、未被内置库收录且至少三脚的 U / IC 器件。')
         Profile(self,choices,g)
 
 
@@ -297,11 +298,14 @@ class Profile:
         self.fields={}
         for i,(k,name) in enumerate([('ref','器件'),('kind','拓扑'),('vin','输入 VIN'),('gnd','参考地 GND'),
                                      ('sw','开关 SW / PH'),('fb','反馈 FB'),('vref','反馈参考电压 / V'),('source','手册版本、页码、条件')]):
-            ttk.Label(w,text=name).grid(row=i,column=0,sticky='w',padx=12,pady=7)
+            caption=ttk.Label(w,text=name)
+            caption.grid(row=i,column=0,sticky='w',padx=12,pady=7)
+            if k=='sw':self.pin_caption=caption
             obj=ttk.Entry(w,width=36) if k in ('vref','source') else ttk.Combobox(w,width=34,state='readonly')
             obj.grid(row=i,column=1,padx=12,pady=6)
             self.fields[k]=obj
-        self.fields['kind'].configure(values=('Buck','Boost'))
+        self.fields['kind'].configure(values=('Buck','Boost','LDO'))
+        self.fields['kind'].bind('<<ComboboxSelected>>',self.mode)
         ref=self.fields['ref']
         ref.configure(values=[r+' · '+choices[r] for r in self.refs])
         ref.bind('<<ComboboxSelected>>',self.change)
@@ -314,7 +318,9 @@ class Profile:
         self.ref=self.refs[self.fields['ref'].current()]
         r=self.app.reader
         self.pins=r.parts[self.ref]
-        old=r.custom.get(self.ref,{})
+        old=dict(r.custom.get(self.ref,{}))
+        self.fields['vref'].configure(state='normal')
+        if old.get('kind')=='LDO':old['sw']=old['out']
         for k in ('vin','gnd','sw','fb'):
             obj=self.fields[k]
             obj.configure(values=[n+' · '+(v or '空接') for n,v in self.pins.items()])
@@ -325,6 +331,15 @@ class Profile:
             self.fields[k].delete(0,'end')
             self.fields[k].insert(0,str(old.get(k,'')))
 
+        self.mode()
+
+    def mode(self,event=None):
+        ldo=self.fields['kind'].get()=='LDO'
+        self.pin_caption.configure(text='输出 OUT' if ldo else '开关 SW / PH')
+        self.fields['fb'].configure(state='disabled' if ldo else 'readonly')
+        self.fields['vref'].configure(state='disabled' if ldo else 'normal')
+        if event:self.fields['sw'].set('')
+
     def remove(self):
         self.app.reader.custom.pop(self.ref,None)
         self.app.sync()
@@ -334,9 +349,12 @@ class Profile:
         r=self.app.reader
         try:
             obj={k:self.fields[k].get().strip() for k in ('kind','source')}
-            if any(self.fields[k].current()<0 for k in ('vin','gnd','sw','fb')):raise ValueError('请选择四个功能脚。')
-            for k in ('vin','gnd','sw','fb'):obj[k]=list(self.pins)[self.fields[k].current()]
-            obj.update(vref=float(self.fields['vref'].get()),model=self.models[self.ref],pins=self.pins)
+            keys=('vin','gnd','sw') if obj['kind']=='LDO' else ('vin','gnd','sw','fb')
+            if any(self.fields[k].current()<0 for k in keys):raise ValueError('请选择所有必要功能脚。')
+            for k in keys:obj[k]=list(self.pins)[self.fields[k].current()]
+            if obj['kind']=='LDO':obj['out']=obj.pop('sw')
+            else:obj['vref']=float(self.fields['vref'].get())
+            obj.update(model=self.models[self.ref],pins=self.pins)
             chips={**r.custom,self.ref:obj}
             describe(r.board,self.ground,r.sheet,r.profile(self.ground,chips))
         except (ValueError,OverflowError) as e:
@@ -344,7 +362,7 @@ class Profile:
             return
         r.custom=chips
         self.app.sync()
-        self.app.say('功能脚与拓扑相符。自填参数将单独标注，请核对手册。')
+        self.app.say('已核对网络映射。功能脚含义由你提供，请核对手册。')
         self.w.destroy()
 
 

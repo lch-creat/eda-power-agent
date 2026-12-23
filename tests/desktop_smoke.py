@@ -71,6 +71,28 @@ def main():
             d.reader.cli=d.reader.sid=None
             d.clear()
             assert not d.reader.custom and not d.ground.get()
+            from test_supply_map import fixture
+            board,page,_=fixture('TEACHING')
+            raw=json.dumps(board).encode()
+            d.loaded(d.reader.attach(board,[raw,raw],page))
+            editor=Profile(d,{'U9':'TEACHING'},'GND')
+            f=editor.fields
+            f['kind'].set('LDO')
+            editor.mode()
+            assert str(f['fb'].cget('state'))=='disabled'
+            for k,i in [('vin',0),('gnd',1),('sw',4)]:f[k].current(i)
+            f['source'].insert(0,'Example p.1')
+            with patch('desktop_ui.messagebox.showerror') as error:
+                editor.apply()
+                error.assert_not_called()
+            assert d.reader.custom['U9']['out']=='5'
+            editor=Profile(d,{'U9':'TEACHING'},'GND')
+            assert editor.fields['sw'].current()==4
+            editor.w.destroy()
+            d.generate()
+            wait()
+            graph=json.loads((d.last.parent/'topology.json').read_bytes())['supply']
+            assert graph['nodes'][1]['kind']=='LDO'
             from condition_ui import Editor
             from test_condition_form import board_fixture
             d.reader=board_fixture(Path(td))

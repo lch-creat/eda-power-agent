@@ -30,7 +30,7 @@ def render(data,title,scenario=None):
         from dual_report import render as report
         view=view.replace('<!--TRIAL-->',report(scenario))
     payload=json.dumps(dict(data,title=title),ensure_ascii=False,allow_nan=False,separators=(',',':')).replace('<','\\u003c')
-    return view.replace('/*REVIEW*/','\n'.join((ROOT/n).read_text(encoding='utf8') for n in ('feedback_plan.js','feedback_ui.js','review_panel.js'))).replace('/*MODEL*/',payload,1)
+    return view.replace('/*REVIEW*/','\n'.join((ROOT/n).read_text(encoding='utf8') for n in ('feedback_plan.js','feedback_ui.js','supply_panel.js','review_panel.js'))).replace('/*MODEL*/',payload,1)
 
 
 def main(argv=None):
@@ -84,7 +84,7 @@ def main(argv=None):
         attach_spacing(data)
         html=render(data,a.title,result)
         if not a.current:a.out.mkdir(parents=True,exist_ok=False)
-        summary={k:data[k] for k in ('stages','unresolved','links','lugs','ground')}
+        summary={k:data[k] for k in ('stages','unresolved','links','lugs','ground','supply')}
         summary.update(snapshot_sha256=sha,has_sheet=bool(page),has_dual=bool(result))
         with (a.out/'review.json').open('x',encoding='utf8') as f:
             json.dump(dict(data['review'],snapshot_sha256=sha),f,ensure_ascii=False,indent=2,allow_nan=False)

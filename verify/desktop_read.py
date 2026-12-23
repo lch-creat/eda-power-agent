@@ -113,7 +113,7 @@ class Reader:
         if 'chips' in cfg:
             describe(self.board,ground,self.sheet,cfg)
             self.custom=cfg['chips']
-            return '已核对本板位号和引脚。请确认自填参考电压与手册条件。'
+            return '已核对本板位号和引脚。请确认自填功能脚与手册条件。'
         return self.set_conditions(ground,cfg)
 
     def set_conditions(self,ground,cfg):
