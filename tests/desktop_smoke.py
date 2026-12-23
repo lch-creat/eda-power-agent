@@ -1,0 +1,64 @@
+"""Run with python -B tests/desktop_smoke.py on a desktop with Tcl/Tk."""
+import sys
+import tempfile
+import tkinter as tk
+from pathlib import Path
+from unittest.mock import patch
+import time
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'verify'))
+sys.path.insert(0,str(ROOT/'demo'))
+from boost import model
+from desktop_ui import Desktop,Profile
+from desktop_read import Reader
+import json
+
+
+def main():
+    with tempfile.TemporaryDirectory() as td,patch('desktop_ui.webbrowser.open',return_value=True) as opened:
+        w=tk.Tk()
+        w.withdraw()
+        d=Desktop(w,Path(td))
+        def wait():
+            start=time.monotonic()
+            while d.busy and time.monotonic()-start<60:
+                w.update()
+                time.sleep(.02)
+            assert not d.busy and d.last and d.last.is_file(),d.status.cget('text')
+        try:
+            d.demo()
+            wait()
+            assert opened.call_count==1
+            d.connected((object(),[dict(sessionId='a'),dict(sessionId='b')]))
+            assert d.reader.sid is None
+            d.session.current(1)
+            d.pick()
+            assert d.reader.sid=='b'
+            b,p=model()
+            p['parts'][0]['m']='TEACHING-IC'
+            raw=json.dumps(b).encode()
+            d.loaded(d.reader.attach(b,[raw,raw],p))
+            assert d.ground.get()=='GND'
+            editor=Profile(d,{'U1':'TEACHING-IC'},'GND')
+            f=editor.fields
+            f['kind'].set('Boost')
+            for k,i in [('vin',4),('gnd',1),('sw',0),('fb',2)]:f[k].current(i)
+            f['vref'].insert(0,'0.75')
+            f['source'].insert(0,'Teaching example, page 2')
+            with patch('desktop_ui.messagebox.showerror') as error:
+                editor.apply()
+                error.assert_not_called()
+            assert 'U1' in d.reader.custom
+            d.generate()
+            wait()
+            assert opened.call_count==2
+            data=json.loads((d.last.parent/'review.json').read_bytes())
+            assert data['stages'][0]['label']['volts']==8.25
+            d.clear()
+            assert not d.reader.custom and not d.ground.get()
+            print('Desktop smoke OK')
+        finally:w.destroy()
+
+
+if __name__=='__main__':main()

@@ -140,7 +140,8 @@ class EdaCli:
         cmd = [self.exe] + list(args)
         try:
             p = subprocess.run(cmd, cwd=self.exe_dir, env=self._env(), capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", timeout=timeout)
+                               encoding="utf-8", errors="replace", timeout=timeout,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except subprocess.TimeoutExpired:
             return {"ok": False, "error": {"code": "CLI_TIMEOUT", "message": "命令超时：%s" % " ".join(args[:2])}}
         txt = (p.stdout or "") + ("\n" + p.stderr if p.stderr else "")
