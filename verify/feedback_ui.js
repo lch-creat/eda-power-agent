@@ -43,7 +43,7 @@ function feedbackUI(node,s,t){
  const footer=text(box,'','div');footer.className='mini'
  const download=btn(footer,'导出当前试算清单',()=>{
   if(!plan)return
-  const lines=['电之所至 · 反馈试算（未改工程）',D.title+' / '+s.chip+' / '+t.output,s.model+' · '+s.source.note,s.source.url,
+  const lines=['电之所至 · 反馈试算（未改工程）',D.title+' / '+s.chip+' / '+t.output,s.model+' · '+s.source.note,s.source.url||'自填配置，须按手册复核',
    '参考电压 '+s.source.vref+' V，目标 '+plan.target+' V，统一电阻公差 ±'+plan.tolerance+'%',
    ...refs.map(r=>[r,s.upper.includes(r)?'上臂':'下臂',parts[r].model,'料号 '+parts[r].catalog_si+' Ω','试算 '+state.values[r]+' Ω'].join('  ')),
    result.innerText,'仅计电阻公差。未验证参考电压偏差、稳压条件、实际料号或实物。']

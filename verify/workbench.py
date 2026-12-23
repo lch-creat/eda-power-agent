@@ -11,8 +11,8 @@ from power_review import review
 ROOT=Path(__file__).resolve().parent
 
 
-def data_for(board,ground,page=None,scenario=None):
-    t=describe(board,ground,page)
+def data_for(board,ground,page=None,scenario=None,profile=None):
+    t=describe(board,ground,page,profile)
     graphics={k:board[k] for k in ('pads','owners','lines','vias','polylines')}
     for k,fields in [('pads',('x','y')),('vias',('x','y')),('lines',('x1','y1','x2','y2'))]:
         check(all(type(o[f]) in (int,float) for o in board[k] for f in fields),'坐标无效')
@@ -42,6 +42,7 @@ def main(argv=None):
     ap.add_argument('--session')
     ap.add_argument('--sheet',type=Path)
     ap.add_argument('--conditions',type=Path)
+    ap.add_argument('--profile',type=Path,help='本板手动核实的芯片引脚和参考电压 JSON')
     ap.add_argument('--out',type=Path,required=True)
     ap.add_argument('--ground',default='GND')
     ap.add_argument('--title',default='当前 PCB')
@@ -63,7 +64,9 @@ def main(argv=None):
         sha=hashlib.sha256(raw).hexdigest()
         sheet_bytes=a.sheet.read_bytes() if a.sheet else None
         page=json.loads(sheet_bytes) if a.sheet else None
-        data=data_for(b,a.ground,page)
+        profile=json.loads(a.profile.read_bytes()) if a.profile else None
+        check(not a.profile or isinstance(profile,dict),'芯片配置文件无效')
+        data=data_for(b,a.ground,page,profile=profile)
         data['review']['sheet_sha256']=hashlib.sha256(sheet_bytes).hexdigest() if sheet_bytes else None
         data['review']['catalog_sha256']=hashlib.sha256((ROOT.parent/'design/review_catalog.json').read_bytes()).hexdigest()
         result=None

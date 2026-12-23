@@ -62,6 +62,7 @@ function auditBody(){
  text(body,s.chip+'  '+(s.model||'未识别型号')+'　→　'+t.output,'h3')
  if(!s.source){text(body,s.state).className='note';return}
  const src=text(body,'','div');src.className='hint'
+ if(s.source.custom)src.className='note'
  link(src,s.source.url,'芯片手册 ↗');text(src,'　'+s.source.note+' · 参考电压 '+s.source.vref+' V','span')
  if(s.upper){
   const pair=text(body,'','div');pair.className='resultPair'
@@ -147,7 +148,7 @@ function measure(svg){
 if(D.page){
  const alert=$('auditTop')
  if(changed.length)text(alert,changed.map(s=>s.chip).join('、')+' 的反馈阻值会改变推算输出。选择一路查看依据。','div')
- for(const s of changed)btn(alert,s.chip+'　'+volts(s.label)+' → '+volts(s.catalog),()=>{select(audit.stages.indexOf(s));showAudit('feedback')})
+ for(const s of changed)btn(alert,s.chip+(s.source.custom?' · 自填参考值':'')+'　'+volts(s.label)+' → '+volts(s.catalog),()=>{select(audit.stages.indexOf(s));showAudit('feedback')})
  if(!changed.length)text(alert,'料号差异 '+counts.mismatch+' 项，待核实 '+counts.unknown+' 项。可切换到料号核对。')
 }else tabs.lastChild.textContent='料号核对 · 缺原图'
 if(D.spec?.rails?.length){

@@ -53,7 +53,7 @@ def index_board(b,s=None):
     return parts
 
 
-def infer(parts,ground):
+def infer(parts,ground,roles=None):
     check(isinstance(ground,str) and ground and any(ground in p.values() for p in parts.values()),'未找到参考地，请指定 --ground')
     nets={k:set(p.values())-{'',ground} for k,p in parts.items()}
     def kind(ref):
@@ -88,6 +88,13 @@ def infer(parts,ground):
                         for src in sorted(nets[u]-{sw}):
                             if caps.get(src):
                                 matches.append(('Buck',u,src,sw,rail,None))
+        # Only narrow an existing ambiguity using supplied, validated function pins.
+        if roles and len(matches)>1 and len({m[1] for m in matches})==1:
+            u=matches[0][1]
+            c=roles.get(u)
+            if c:
+                matches=[m for m in matches if m[0]==c['kind'] and
+                         parts[u].get(c['vin'])==m[2] and parts[u].get(c['sw'])==m[3]]
         if len(matches)!=1:
             unresolved.append(dict(coil=coil,count=len(matches)))
             continue
@@ -101,9 +108,18 @@ def infer(parts,ground):
     return dict(stages=stages,links=links,unresolved=unresolved,ground=ground)
 
 
-def describe(board,ground,sheet=None):
+def describe(board,ground,sheet=None,profile=None):
     parts=index_board(board,sheet)
-    result=infer(parts,ground)
+    from chip_profiles import resolve
+    roles=resolve(profile,board,sheet,parts,ground)
+    result=infer(parts,ground,roles)
+    for ref,c in roles.items():
+        stages=[t for t in result['stages'] if t['chip']==ref]
+        check(len(stages)==1,ref+' 的电感和输入输出无法唯一匹配，不能套用配置')
+        t=stages[0]
+        check((t['kind'],t['source'],t['switch'])==(c['kind'],parts[ref][c['vin']],parts[ref][c['sw']])
+              and parts[ref][c['fb']]!=t['output'],ref+' 的引脚与转换路径不一致')
+    if roles:result['custom_roles']=roles
     pads=board['pads']
     for stage in result['stages']:
         output=stage['output']

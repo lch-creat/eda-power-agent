@@ -94,7 +94,7 @@ def review(board, topology, page):
     for t in topology['stages']:
         chip = t['chip']
         m = items.get(chip,{}).get('m')
-        c = CAT['chips'].get(m)
+        c = CAT['chips'].get(m) or topology.get('custom_roles',{}).get(chip)
         s = dict(chip=chip, model=m, distances=[], boot=[], state='缺少同版原理图' if not page else '芯片型号未收录')
         stages.append(s)
         if not c:
