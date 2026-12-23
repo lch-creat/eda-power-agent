@@ -57,6 +57,33 @@ def main():
             assert data['stages'][0]['label']['volts']==8.25
             d.clear()
             assert not d.reader.custom and not d.ground.get()
+            from condition_ui import Editor
+            from test_condition_form import board_fixture
+            d.reader=board_fixture(Path(td))
+            d.loaded(['GND','VIN','OUT'])
+            ui=Editor(d)
+            for i,net in enumerate(['OUT','VIN']):
+                f=ui.fields[i]
+                f['net'].set(net)
+                ui.change(i)
+                if i:
+                    for k,code in [('positive','L1.1'),('out','h0'),('reference','C1.2')]:
+                        f[k].current(ui.options[i][k].index(code))
+                f['source_v'].insert(0,'5')
+                f['amps'].insert(0,'0.5')
+            for k,v in zip(['scale','rho','length_mm','plating_um','copper_um'],['1','1.8e-8','1.5','20','35']):
+                ui.material[k].insert(0,v)
+            ui.toggle('h3')
+            ui.toggle('h2')
+            raw=ui.read()
+            assert raw['lugs']==['h3','h2']
+            assert raw['rails'][0]['positive']=='D1.2'
+            ui.w.destroy()
+            d.reader.conditions=raw
+            ui=Editor(d)
+            assert ui.read()==raw
+            ui.disable()
+            assert d.reader.conditions is None
             print('Desktop smoke OK')
         finally:w.destroy()
 

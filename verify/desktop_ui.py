@@ -52,7 +52,7 @@ class Desktop:
         self.label('3   确认参考地，生成工作台',True)
         self.ground=self.combo('参考地')
         self.ground.bind('<<ComboboxSelected>>',self.ground_change)
-        self.actions(('补充芯片参数',self.profile),('载入芯片或工况配置',self.load))
+        self.actions(('补充芯片参数',self.profile),('设置双路工况',self.conditions),('载入配置文件',self.load))
         self.actions(('生成并打开工作台',self.generate),('打开报告目录',self.directory),primary=0)
         self.status=self.label('先打开目标工程并点击连接，或直接体验三个离线案例。')
         self.status.configure(fg='#086c61',wraplength=605,justify='left')
@@ -74,9 +74,12 @@ class Desktop:
         return c
 
     def actions(self,*items,primary=None):
+        row=tk.Frame(self.box,bg='white')
+        row.grid(row=self.row,column=0,columnspan=2,sticky='ew')
         for i,(label,command) in enumerate(items):
-            b=ttk.Button(self.box,text=label,command=command,style='Go.TButton' if i==primary else 'TButton')
-            b.grid(row=self.row,column=i,sticky='ew',padx=(0,4) if i==0 else (4,0),pady=4)
+            row.columnconfigure(i,weight=1,uniform='button')
+            b=ttk.Button(row,text=label,command=command,style='Go.TButton' if i==primary else 'TButton')
+            b.grid(row=0,column=i,sticky='ew',padx=3,pady=4)
             self.controls.append(b)
         self.row+=1
 
@@ -195,6 +198,12 @@ class Desktop:
         self.last=path
         self.say('报告已生成 · '+str(path.relative_to(self.reader.root)))
         if not webbrowser.open(path.as_uri()):self.say('请从报告目录打开 '+path.name)
+
+    def conditions(self):
+        from condition_ui import Editor
+        try:Editor(self)
+        except (ValueError,TypeError,IndexError,KeyError) as exc:
+            self.say('工况未打开 · '+str(exc))
 
     def load(self):
         g=self.ground.get()

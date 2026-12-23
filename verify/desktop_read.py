@@ -114,6 +114,10 @@ class Reader:
             describe(self.board,ground,self.sheet,cfg)
             self.custom=cfg['chips']
             return '已核对本板位号和引脚。请确认自填参考电压与手册条件。'
+        return self.set_conditions(ground,cfg)
+
+    def set_conditions(self,ground,cfg):
+        cb.require(self.capture and ground,'请先读取 PCB 并选择地网络。')
         cb.require(cfg.get('ground')==ground and cfg.get('snapshot_sha256')==self.sha,
                    '工况文件与当前快照或地网络不符，不使用旧参数。')
         try:
