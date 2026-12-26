@@ -141,3 +141,22 @@ button:disabled{cursor:default;color:#78909d}
 @media(max-width:540px){.actCard{padding:10px}.actLine{display:block}.actCard>strong{display:block;margin-top:6px}}
 
 .actDraft{padding:8px 12px;background:#f4f8fa;margin:8px 0;font-size:13px}.actDraft select{max-width:100%;width:auto}.actDraft div{white-space:pre-line;color:#00594f}
+#geoBar,#geoDetail{font-size:13px;overflow-wrap:anywhere}
+#geoBar:not(:empty){display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}
+#geoBar select,#geoBar input,#geoDetail input{width:auto;max-width:100%;padding:5px;font-size:13px}
+#geoBar input,#geoDetail input{width:78px}
+#geoBar button,#geoDetail button,#geoEntry{font-size:13px;padding:6px 10px}
+#geoEntry{background:#166762;color:white;margin:8px 0}
+#geoDetail:not(:empty){margin:10px 0;background:#edf5f7;border-left:4px solid #107c78;padding:12px;line-height:1.7}
+#geoDetail strong{font-size:15px;margin-right:auto}
+#geoDetail .mini{flex-wrap:wrap;margin:5px 0 9px}
+#geoDetail b{color:#166762}
+#geoDetail .geoChange{color:#5c4876}
+#geoBar button[aria-pressed=true],#pinIssues button[data-measure][aria-pressed=true]{background:#145659;color:white}
+#pinIssues .geoHit b{background:#a73328;color:white}
+#pinIssues details{flex-basis:100%;cursor:pointer}
+#board [data-geo]:focus circle{stroke:white}
+#geoBar{scroll-margin-top:10px}
+
+#geoDetail .geoWarning{color:#9c4114;font-weight:650}
+#geoDetail .mini{gap:7px}

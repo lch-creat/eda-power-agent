@@ -86,6 +86,10 @@ function drawActions(box){
    const plan=body.querySelector('.feedbackPlan')
    if(plan){plan.open=true;plan.scrollIntoView({block:'nearest'})}
   })
+  if(x.index!=null){
+   const item=geoReview.items.find(v=>v.chip===audit.stages[x.index].chip&&v.kind==='gap')
+   if(item)btn(links,'定位 FB / SW 净距 ↗',()=>openLayout(item))
+  }
   if(x.supply)btn(links,'级联总览 ↗',()=>showAudit('supply'))
   if(x.ports){
    const choice=$('dRails').groundAdvice

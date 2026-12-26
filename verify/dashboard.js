@@ -91,11 +91,12 @@ function updateBoardTools(){
  const tools=$('boardTools')
  tools.replaceChildren()
  function toggle(key,label,cls=''){
-  const b=btn(tools,label,()=>boardView(key))
+  const b=btn(tools,label,()=>key==='layout'?openLayout():boardView(key))
   b.className=cls;b.classList.toggle('on',overlay===key);b.setAttribute('aria-pressed',String(overlay===key))
  }
  toggle(null,'单网查看')
  toggle('issues','审查标记','risk')
+ toggle('layout','布局审查')
  D.spec?.rails.forEach((r,i)=>toggle(i,r.net+' 供电与回流'))
 }
 function drawLegs(){
