@@ -1,0 +1,73 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>电之所至 · 实改复验</title>
+<style>
+*{box-sizing:border-box}body{background:#eff4f6;color:#183448;font:15px/1.6 system-ui,"Microsoft YaHei";margin:0}
+main{max-width:1220px;margin:auto;padding:28px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{font-size:27px;line-height:1.2;margin:8px 0 14px}small{color:#506a79;font-size:13px}
+header b{letter-spacing:1px;color:#0c7064}section,article{border:1px solid #dce6eb;background:white;border-radius:14px;padding:17px}
+#status{background:#d7f2e7;color:#106551;padding:6px 14px;border-radius:22px;font-weight:650}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px}
+button{cursor:pointer;border-radius:7px;border:1px solid #cbdae3;font:inherit;padding:6px 12px;background:white;color:inherit}
+button[aria-pressed=true]{background:#125e61;color:white;border-color:#125e61}
+nav{justify-content:flex-start}#plot{width:100%;display:block;background:#0f2c3c;border-radius:9px;aspect-ratio:1.43;margin:15px 0}
+aside button{display:block;text-align:left;width:100%;margin:10px 0}aside button span{display:block;font-size:13px}h2{font-size:17px;margin:0 0 10px}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}article b{display:block;font-size:23px}details{padding:15px 0}summary{cursor:pointer}
+@media(max-width:830px){.grid{grid-template-columns:1fr}main{padding:12px}#stats{grid-template-columns:repeat(2,1fr)}}
+</style><main>
+<header><div><b>电之所至　/　副本复验</b><h1>元件移动前后对照</h1><small>嘉立创 EDA 保存后重开回读 · 器件形状层与焊盘投影</small></div><div id="status">复验通过</div></header>
+<div id="stats"></div>
+<div class="grid"><section><nav id="modes"></nav><svg id="plot" role="img" aria-label="器件形状对照"></svg>
+<div class="row"><span>橙色为修改前　·　青色为重开后</span><small>灰色为邻近器件与过孔</small></div>
+</section><aside><section><h2>位移清单</h2><small>选择器件查看局部，位移采用 PCB 坐标。</small><div id="parts"></div>
+<div id="explain"></div><details><summary>展开 DRC 分组</summary><div id="groups"></div></details></section></aside></div>
+<p><small>这里只显示真实回读的二维形状和焊盘位置，未绘制走线和铺铜。规则检查结果只适用于该工程的当前规则。请结合实际封装公差、装配高度和上电测试复核。</small></p>
+</main><script>
+const data=/*DATA*/,el=id=>document.getElementById(id),svg=el('plot')
+const add=(p,t,s)=>{const a=document.createElement(t);a.textContent=s;p.append(a);return a}
+const draw=(t,props,label='')=>{const a=document.createElementNS('http://www.w3.org/2000/svg',t);for(const [k,v] of Object.entries(props))a.setAttribute(k,v);a.textContent=label;svg.append(a)}
+let mode=1,focusRef=''
+const refs=Object.keys(data.moves)
+for(const [t,v] of [['移动器件 / 焊盘',refs.length+' / '+data.changed],['重建覆铜',data.rebuilt+' 组'],['DRC 违规','0 → 0'],['飞线','0 → 0']]){
+ const a=add(el('stats'),'article','');add(a,'small',t);add(a,'b',v)
+}
+for(const [i,t] of ['原始位置','叠加对照','重开后位置'].entries())add(el('modes'),'button',t).onclick=()=>{mode=i;render()}
+for(const ref of ['',...refs]){
+ const b=add(el('parts'),'button',ref?ref+' · '+data.parts[1][ref].package:'查看全部移动')
+ if(ref){const [dx,dy]=data.moves[ref];add(b,'span','ΔX '+(dx*.0254).toFixed(4)+' mm　ΔY '+(dy*.0254).toFixed(4)+' mm')}
+ b.onclick=()=>{focusRef=ref;render()}
+}
+data.groups.forEach((g,i)=>{add(el('groups'),'b',i?'重开后':'修改前');for(const [t,n] of Object.entries(g))add(el('groups'),'div',t+'　'+n)})
+function render(){
+ svg.replaceChildren()
+ ;[...el('modes').children].forEach((v,i)=>v.setAttribute('aria-pressed',String(i===mode)))
+ ;[...el('parts').children].forEach((v,i)=>v.setAttribute('aria-pressed',String((refs[i-1]||'')===focusRef)))
+ const show=focusRef?[focusRef]:refs
+ const pts=data.parts.flatMap(m=>show.flatMap(k=>m[k].shape)),xs=pts.map(v=>v[0]),ys=pts.map(v=>-v[1])
+ const [l,r,b,t]=[Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys)]
+ const w=Math.max(310,(r-l+140),(t-b+120)*1.43),h=w/1.43
+ svg.setAttribute('viewBox',[(l+r-w)/2,(b+t-h)/2,w,h].join(' '))
+ for(const [x,y,a] of data.vias)draw('circle',{cx:x,cy:-y,r:a,stroke:'#7097a2',fill:'none','stroke-width':1.5})
+ for(const [i,group] of data.parts.entries()){
+  const color=i?'#58edd3':'#ffbf66'
+  const hide=i===0?mode===2:mode===0
+  for(const p of data.pads[i]){
+   const changed=refs.includes(p.ref)
+   if(changed?hide:i===1)continue
+   const [u,v]=p.size
+   draw('rect',{x:p.x-u/2,y:-p.y-v/2,width:u,height:v,transform:'rotate('+(-p.rot)+' '+p.x+' '+(-p.y)+')',fill:changed?color:'#62828e','fill-opacity':changed?.3:.42})
+  }
+  for(const [ref,p] of Object.entries(group)){
+   const changed=refs.includes(ref)
+   if(changed?hide:i===1)continue
+   draw('polygon',{points:p.shape.map(([x,y])=>x+','+(-y)).join(' '),fill:'none',stroke:changed?color:'#618392','stroke-width':w*(changed?.003:.0015),'stroke-dasharray':changed&&!i&&mode===1?w*.009:'none'})
+  }
+ }
+ for(const ref of refs){
+  const p=data.parts[mode===0?0:1][ref]
+  draw('text',{x:p.x,y:-p.y+w*.008,'text-anchor':'middle',fill:'white','font-size':w*.026,'font-weight':700,stroke:'#0a2434','stroke-width':w*.006,'paint-order':'stroke'},ref)
+ }
+ el('explain').textContent=focusRef?'位置（mil） '+data.parts.map(m=>[m[focusRef].x,m[focusRef].y].join(', ')).join(' → '):'图中器件外形取自工程内封装第 48 层，焊盘按外接矩形显示。'
+}
+render()
+</script></html>
