@@ -10,6 +10,12 @@ description: >-
   Trigger on: power integrity, trace width, ampacity, IPC-2221, PCB 体检, 负载端电压, 电流反求.
 ---
 
+## 判断副本修改效果
+
+在副本中心的历史记录中选已通过复验的修改版，点「效果复算」，选择与改前板图一致的工作台快照目录（first.json、second.json、sheet.json、conditions.json）。取消目录选择则仅按同名网络匹配唯一芯片端点，不推断完整回路。也可运行 python verify/copy_report.py TRIAL NEW.html --capture CAPTURE 。完整铜路估算需 NumPy 和 SciPy。
+
+点击报告的输入旁路、回地、反馈、换流候选或 FB / SW 净距，在图中切换原始、叠加和重开位置。直距取焊盘中心，铜路按 4 mil 网格估算并以 5 mil 复算。两次同向变化均超过 0.127 mm 且换层记录一致才标记缩短或变长。阈值是筛查约定。不同候选间可能共用铜段，不能累加成总长度。净距仅比较支持的同层走线和填充轮廓。仅凭 DRC、距离与路径不能宣称带载、纹波或 EMI 改善。
+
 ## 从 PCB 试排到独立副本
 
 在工作台的 PCB 联合试排中勾选器件，导出副本计划。浏览器只生成 JSON，不操作编辑器。执行前需要用户明确同意修改副本。

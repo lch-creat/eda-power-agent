@@ -6,7 +6,7 @@ from copy_review import clean, check_change
 from copy_trial import verify_coverage
 
 
-def render(folder):
+def render(folder,capture=None):
     def read(name):
         return json.loads((folder/(name+'.json')).read_text(encoding='utf8'))
     result=read('result')
@@ -32,7 +32,10 @@ def render(folder):
     data['vias']=[[v['x'],v['y'],v['diameter']/2] for v in b['vias']]
     data['changed']=sum(1 for p in a['pads'] if a['owners'].get(p['id']) in moves)
     data['rebuilt']=read('write')['rebuilt']
-    return Path(__file__).with_name('copy_report.html').read_text(encoding='utf8').replace(
+    from copy_quality import analyze
+    data['quality']=analyze(a,b,moves,capture)
+    js=Path(__file__).with_name('quality77.js').read_text(encoding='utf8')
+    return Path(__file__).with_name('copy_report.html').read_text(encoding='utf8').replace('/*QUALITY*/',js).replace(
         '/*DATA*/',json.dumps(data,ensure_ascii=False,allow_nan=False).replace('<','\\u003c'),1)
 
 
@@ -40,7 +43,8 @@ if __name__=='__main__':
     p=argparse.ArgumentParser()
     p.add_argument('run',type=Path)
     p.add_argument('html',type=Path)
+    p.add_argument('--capture',type=Path)
     args=p.parse_args()
-    source=render(args.run)
+    source=render(args.run,args.capture)
     with args.html.open('x',encoding='utf8') as out:
         out.write(source)

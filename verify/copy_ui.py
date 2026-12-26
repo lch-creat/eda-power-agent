@@ -74,6 +74,7 @@ class Center:
         button(bar,'刷新历史',self.refresh)
         self.report=button(bar,'改前 / 改后',self.compare)
         self.opener=button(bar,'打开工程',self.open_project)
+        self.quality=button(bar,'效果复算',self.recheck)
         self.undo=button(bar,'恢复到新目录',self.restore)
         body=ttk.Frame(w,padding=12)
         body.pack(fill='both',expand=True)
@@ -296,12 +297,32 @@ class Center:
         trial=job and job.name.startswith('trial-')
         self.undo.state(['!disabled' if trial and (job/'backup').is_dir() else 'disabled'])
         self.report.state(['!disabled' if trial and (job/'comparison.html').is_file() else 'disabled'])
-        self.opener.state(['!disabled' if job and not self.runs.get().startswith('未验证') else 'disabled'])
+        self.quality.state(['!disabled' if trial and self.opener_enabled() else 'disabled'])
+        self.opener.state(['!disabled' if job and self.opener_enabled() else 'disabled'])
 
     def open_project(self):
         job=self.current()
         self.start(lambda:open_verified(job,self.exe),
                    lambda _:self.msg.set('已确认打开可见副本 · '+job.name))
+
+    def opener_enabled(self):
+        return not self.runs.get().startswith('未验证')
+
+    def recheck(self):
+        job=self.current()
+        cc.verified_file(job)
+        folder=filedialog.askdirectory(parent=self.w,title='选同版快照目录（含 sheet 和 conditions），取消则只按同名网络复核')
+        def work():
+            path=cc.fresh(job.parent,'quality').with_suffix('.html')
+            html=cc.render(job,Path(folder) if folder else None)
+            cc.verified_file(job)
+            with path.open('x',encoding='utf8') as out:
+                out.write(html)
+            return path
+        def show(path):
+            self.msg.set('已生成独立报告 · '+str(path))
+            webbrowser.open(path.resolve().as_uri())
+        self.start(work,show)
 
     def compare(self):
         p=self.current()
