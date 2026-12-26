@@ -1,4 +1,4 @@
-"""Tk desktop entry. All editor I/O goes through desktop_read.Reader."""
+"""Tk desktop entry. Read-only capture and a separate local-copy editor."""
 import os
 from pathlib import Path
 import queue
@@ -62,7 +62,7 @@ class Desktop:
         self.actions(('生成并打开工作台',self.generate),('打开报告目录',self.directory),primary=0)
         self.status=self.label('先打开目标工程并点击连接，或直接体验三个离线案例。')
         self.status.configure(fg='#086c61',wraplength=605,justify='left')
-        self.actions(('体验三个离线案例',self.demo),('打开采集目录',self.open_capture))
+        self.actions(('体验三个离线案例',self.demo),('打开采集目录',self.open_capture),('副本修改与恢复',self.copies))
         self.w.protocol('WM_DELETE_WINDOW',self.close)
         self.w.after(90,self.poll)
 
@@ -266,6 +266,12 @@ class Desktop:
         folder.mkdir(parents=True,exist_ok=True)
         if os.name=='nt':os.startfile(str(folder))
         else:webbrowser.open(folder.as_uri())
+
+    def copies(self):
+        from copy_ui import Center
+        child=tk.Toplevel(self.w)
+        Center(child,exe=self.exe)
+        child.grab_set()
 
     def demo(self):
         self.job('正在验证三个离线案例…',lambda:demo(self.reader.root),self.show)

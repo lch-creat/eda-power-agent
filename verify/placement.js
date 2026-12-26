@@ -14,7 +14,14 @@ function placementScreen(d,moves,clearance=0){
  const unknown=why=>({issues:[why],status:'未判定',boxes:[]})
  if(!moves.length||refs.size!==moves.length||moves.some(m=>!m.ref||![m.dx,m.dy].every(Number.isFinite))||!Number.isFinite(clearance)||clearance<0)return unknown('位移或间距无效')
  const frames=d.polylines.filter(p=>p.layer===11).map(p=>p.polygon)
- const f=frames[0]
+ let f=frames[0]
+ if(f?.length===11&&f[2]==='L'){
+  const v=f.slice(0,2).concat(f.slice(3))
+  const xs=v.filter((_,i)=>i%2===0),ys=v.filter((_,i)=>i%2)
+  if(v.every(Number.isFinite)&&xs[0]===xs[4]&&ys[0]===ys[4]&&new Set(xs).size===2&&new Set(ys).size===2&&
+     new Set(xs.map((x,i)=>[x,ys[i]].join(','))).size===4&&xs.slice(1).every((x,i)=>x===xs[i]||ys[i+1]===ys[i]))
+   f=['R',Math.min(...xs),Math.max(...ys),Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),0]
+ }
  if(frames.length!==1||f?.[0]!=='R'||f[5]!==0||![...f.slice(1,5),f[6]??0].every(Number.isFinite))return unknown('板框不是单一可读矩形')
  const [,x,y,w,h,,r=0]=f
  if(Math.min(w,h)<=0||r<0||2*r>Math.min(w,h))return unknown('板框尺寸异常')

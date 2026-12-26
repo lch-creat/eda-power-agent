@@ -27,10 +27,11 @@ function screenLines74(x,m){
  return ['零外扩 · '+screen.status,...screen.issues]
 }
 function planText(p){
+ if(p.issues?.length)return ['当前选择未通过预检 · '+p.issues.join('，')]
  if(!studio.chip)return ['缺少试排供电级。']
  const lines=[studio.chip+' · 筛查 '+p.checked+' 个试排组合 · 包络外扩 '+studio.margin+' mm']
  if(p.best){
-  lines.push('保留方案中本级选定中心距指标合计缩短 '+fmt74(p.best.gain)+' mm。该和不等于铜路缩短量。')
+  lines.push('当前选择的本级中心距指标合计缩短 '+fmt74(p.best.gain)+' mm。该和不等于铜路缩短量。')
   for(const m of p.best.moves)lines.push(m.ref+'　ΔX '+Number(m.dx.toFixed(6))+'　ΔY '+Number(m.dy.toFixed(6))+' mm')
   for(const v of p.best.changes)lines.push('#'+v.item.id+' '+geoLabel(v.item)+' '+layoutKinds[v.item.kind][0]+'　'+fmt74(v.item.value)+' → '+fmt74(v.after)+' mm')
  }else lines.push('没有满足当前筛选条件的方案。')
@@ -59,7 +60,7 @@ function export74(){
  for(const v of bypass74())lines.push('候选路径长度和 · '+bypassLine(v))
  if(!routes74.length)lines.push('无可追踪端点。')
  for(const r of routes74)lines.push('',routeName(r),...pathText(r))
- lines.push('','四、当前级试排草案',placeNote,...planText(plan74()),'修改后请重新布线、执行 DRC、重采快照，并核对实装及带载结果。')
+ lines.push('','四、当前级试排草案',placeNote,...planText(selectedPlan()),'修改后请重新布线、执行 DRC、重采快照，并核对实装及带载结果。')
  const a=document.createElement('a')
  a.download='VoltReach-combined.txt'
  a.href=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/plain;charset=utf-8'}))
@@ -143,7 +144,7 @@ function studioDraw(svg,allow){
  input.type='number';input.min=0;input.step='any';input.value=studio.margin;input.id='margin74';margin.append(input)
  btn(bar,'重新筛查',()=>{
   if(!Number.isFinite(input.valueAsNumber)||input.valueAsNumber<0){input.setCustomValidity('请填写非负间距');input.reportValidity();return}
-  studio.margin=input.valueAsNumber;drawBoard()
+  studio.margin=input.valueAsNumber;picked76.clear();drawBoard()
  })
  input.oninput=()=>{
   input.setCustomValidity('')
@@ -155,10 +156,11 @@ function studioDraw(svg,allow){
   $('point').textContent='待重新筛查'
  }
  if(!stages.length){text(detail,'没有可识别的开关级。');return}
- const q=plan74()
+ const q=selectedPlan()
+ planControls(detail,q)
  for(const msg of planText(q))text(detail,msg,'div')
  text(detail,'每级最多取八个器件，按缩短方向试全步、半步、四分之一步，每轮保留至多 16 组。排除使关联指标变长的尝试。结果是局部候选。')
- if(!q.best)return
+ if(!q.best||q.issues?.length){$('point').textContent=q.issues?.join('，')||'暂无可用方案';return}
  for(const [v,t] of [['old','原板'],['both','叠加'],['new','拟移后']])
   button(t,()=>{studio.show=v;drawBoard()},studio.show===v).dataset.compare=v
  const g=elem(svg,'g',{'data-plan':studio.show,'pointer-events':'none'})

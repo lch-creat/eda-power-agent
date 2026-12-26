@@ -42,12 +42,16 @@ def bodies(file, board, extra):
         if a['type'] == 'DOCHEAD':
             b = json.loads(value.rstrip('|'))
             fp = b['uuid'] if b.get('docType') == 'FOOTPRINT' else None
-        elif fp and a['type'] in ('POLY', 'PAD'):
+        elif fp and a['type'] in ('POLY', 'PAD', 'FILL'):
             b = json.loads(value.rstrip('|'))
             if a['type'] == 'PAD':
                 pads[fp].append((str(b['num']), b['centerX'], b['centerY']))
             elif b['layerId'] == 48:
-                data = [x for x in b['path'] if x != 'L']
+                path = b['path']
+                if a['type']=='FILL':
+                    require(b.get('fillStyle')=='SOLID' and len(path)==1, 'complex shape')
+                    path=path[0]
+                data = [x for x in path if x != 'L']
                 require(len(data) >= 6 and len(data) % 2 == 0 and all(type(x) in (int,float) and math.isfinite(x) for x in data), 'unsupported shape')
                 polys[fp].append(list(zip(data[::2], data[1::2])))
     refs = {p['ref']: p for p in extra['comp']}
@@ -56,7 +60,7 @@ def bodies(file, board, extra):
         ref = c['designator']
         part = refs[ref]
         key = part['fp']['uuid']
-        require(part['id'] == c['id'] and c['layer'] == 1 and c['rotation'] % 90 == 0, 'top-side orthogonal only')
+        require(part['id'] == c['id'] and c['layer'] == 1 and abs(math.remainder(c['rotation'],90)) < 1e-9, 'top-side orthogonal only')
         require(len(polys[key]) == 1, 'missing or ambiguous shape '+ref)
         angle = math.radians(c['rotation'])
         co, si = round(math.cos(angle)), round(math.sin(angle))
@@ -75,15 +79,29 @@ def bodies(file, board, extra):
     return result
 
 
+def frame_box(frames):
+    require(len(frames)==1, 'single board outline required')
+    p=frames[0]
+    if len(p) in (6,7) and p[0]=='R' and p[5]==0:
+        return (*p[1:5],p[6] if len(p)==7 else 0)
+    require(len(p)==11 and p[2]=='L', 'rectangular outline required')
+    coords=p[:2]+p[3:]
+    require(all(type(v) in (float,int) and math.isfinite(v) for v in coords),'outline coordinates')
+    ps=list(zip(coords[::2],coords[1::2]))
+    l,b,r,t=bounds(ps)
+    require(l<r and b<t and ps[0]==ps[-1] and set(ps)=={(l,b),(l,t),(r,b),(r,t)}
+            and all(a[0]==z[0] or a[1]==z[1] for a,z in zip(ps,ps[1:])), 'open or crossed outline')
+    return l,t,r-l,t-b,0
+
+
 def screen(board, shapes, moves, exclusions=(), margin=0):
     """Conservative union of body and land envelopes, all offsets in mil."""
     require(type(margin) in (int,float) and math.isfinite(margin) and margin >= 0, 'margin')
     require(moves and set(moves) <= set(shapes), 'missing ref')
     frames = [v['polygon'] for v in board['polylines'] if v['layer'] == 11]
-    require(len(frames) == 1 and frames[0][0] == 'R' and frames[0][5] == 0, 'outline')
-    x, y, w, h = frames[0][1:5]
-    r = frames[0][6] if len(frames[0]) > 6 else 0
-    require(0 <= r*2 <= min(w,h), 'radius')
+    x,y,w,h,r=frame_box(frames)
+    require(all(type(n) in (int,float) and math.isfinite(n) for n in (x,y,w,h,r))
+            and min(w,h)>0 and 0 <= r*2 <= min(w,h), 'radius')
     def inside(u,v):
         return x <= u <= x+w and y-h <= v <= y and math.hypot(max(0,x+r-u,u-x-w+r), max(0,y-h+r-v,v-y+r)) <= r+1e-7
     boxes = {k:v['box'][:] for k,v in shapes.items()}
@@ -125,6 +143,15 @@ def clean(extra):
             and zero(w.get('total')) and w.get('hasMore') is False and w.get('items')==[])
 
 
+def same_fields(p,q):
+    # Reopening can round -90.00000000000001 to -90 on the moved component.
+    data={**q,'x':p['x'],'y':p['y']}
+    if 'rotation' in p and 'rotation' in q and all(type(v) in (int,float) for v in [p['rotation'],q['rotation']]):
+        if abs(q['rotation']-p['rotation'])<1e-9:
+            data['rotation']=p['rotation']
+    return data==p
+
+
 def check_change(before, after, moves):
     for k in ('lines','vias','owners','polylines','borders'):
         require(before[k]==after[k], 'unexpected change '+k)
@@ -137,4 +164,4 @@ def check_change(before, after, moves):
             dx,dy = moves.get(ref,(0,0))
             q = items[p['id']]
             require(abs(q['x']-p['x']-dx)<.001 and abs(q['y']-p['y']-dy)<.001
-                    and {**q,'x':p['x'],'y':p['y']}==p, 'unexpected '+k+' '+p['id'])
+                    and same_fields(p,q), 'unexpected '+k+' '+p['id'])
