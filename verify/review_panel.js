@@ -13,7 +13,7 @@ function showAudit(k){
  for(const b of tabs.children)b.classList.toggle('on',b.dataset.mode===mode)
  auditBody()
 }
-for(const [k,l] of [['tree','转换路径'],['feedback','反馈与布局'],['values','料号核对 · '+counts.mismatch+' 处差异'],['supply','级联总览']]){
+for(const [k,l] of [['tree','转换路径'],['actions','修改建议'],['feedback','反馈与布局'],['values','料号核对 · '+counts.mismatch+' 处差异'],['supply','级联总览']]){
  const b=btn(tabs,l,()=>showAudit(k));b.dataset.mode=k
 }
 const go=(r,n,k)=>{
@@ -44,6 +44,7 @@ function auditBody(){
   hint.className=x.state==='mismatch'?'note':'hint'
  }else hint.className=''
  if(mode==='tree')return
+ if(mode==='actions'){drawActions(body);return}
  if(mode==='supply'){drawSupply(body);return}
  if(!D.page){text(body,'需要同版原理图的型号、标注与引脚信息。仅有 PCB 时可查看转换路径，未执行料号和反馈核对。','p').className='note';return}
  if(mode==='values'){

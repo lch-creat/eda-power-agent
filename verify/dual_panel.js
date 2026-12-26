@@ -218,10 +218,13 @@ function startDual(D){
   el('Error').textContent=valid?'':'请检查电流（0–10 A）、源端电压与成对输入的电压上下限。电压和可选电流上限须大于 0 且不超过 100。'
   el('Report').hidden=!valid
   el('Rails').stageBudget=null
+  el('Rails').groundAdvice=null
+  el('Rails').groundNames=null
   if(!valid){el('Rails').dispatchEvent(new Event('trial-ready'));el('Options').replaceChildren();el('Screen').textContent='';comparePoint(null);for(let i=0;i<2;i++)for(const k of ['Vout','Effect','Status'])el(k+i).textContent='—';return}
   r.forEach((q,i)=>{if(q.a>0)remembered[i]=q.a})
   const target=el('Vary').selectedIndex,idx=count*el('G0').selectedIndex+el('G1').selectedIndex
   const data=pairs.map(p=>dualBudget(D.forward,M,r,p,target)),sel=data[idx],ports=pairs[idx]
+  el('Rails').groundNames=ports.map(label)
   comparePoint({r,ports,rows:sel.rows,memory:remembered.slice()})
   el('Rails').stageBudget=r.map((q,i)=>{
    const band=dualBudget(D.forward,M,r,ports,i)
@@ -245,6 +248,13 @@ function startDual(D){
    // Keep the inactive port fixed so it cannot inflate the number of choices.
    const pool=results.filter(x=>ports.every((v,i)=>on.includes(i)||pairs[x.index][i]===v))
    const ranked=pool.filter(x=>x.margin>=-1e-7).sort((a,b)=>b.margin-a.margin||a.index-b.index)
+   const best=ranked[0]
+   if(best&&best.margin>=0&&best.margin>now.margin+1e-6){
+    const dest=pairs[best.index]
+    el('Rails').groundAdvice={before:now.margin,after:best.margin,missing,
+     from:ports.map(label).join(' / '),to:dest.map(label).join(' / '),
+     volts:data[best.index].rows.map(x=>x.terminal),tryPorts:()=>setPorts(dest)}
+   }
    const limit=x=>names[x.limiter.rail]+' '+x.limiter.side
    el('Screen').textContent='当前最小余量 '+fmt(now.margin)+' mV，受 '+limit(now)+' 限制。'+
     (on.length===1?'关断路接点固定。':'')+ranked.length+' / '+pool.length+' 组在九次复算中均未越过电压窗。'+

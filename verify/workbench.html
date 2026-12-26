@@ -46,7 +46,7 @@ svg [role=button]{cursor:pointer}svg [role=button]:hover,svg [role=button]:focus
 <main>
 <nav id="nav"><button data-index="01">电源树</button><button data-index="02">原理图定位</button><button data-index="03">PCB 与地孔</button><button data-index="04">双路工况对比</button></nav>
 <section id=overview aria-label="工程审查"></section><div id="layout"><div class="panel" id="topology"><h2>工程审查</h2>
-<div class=hint id=stats></div><div id=auditTabs class=tools></div><div id=auditBody hidden></div><div id=treeView><div id=auditTop class=mini></div><div id=flowMap><div class=flowHeader><strong>电源树</strong><small>箭头按网络直连推断 · 点击输出网络查板</small></div><div class=flowScroll tabindex="0" aria-label="电源级联关系"><div id=flowTree></div></div><div id=flowDetail></div></div><details><summary>逐级查看连接依据</summary><div id=levels></div><p class=hint>箭头表示推断方向。根据电感、芯片、对地电容和二极管的连接识别，功能脚核对见“反馈与布局”，二极管极性待核实。点击中间器件可查看引脚。</p></details>
+<div class=hint id=stats></div><button id=actionLead></button><div id=auditTabs class=tools></div><div id=auditBody hidden></div><div id=treeView><div id=auditTop class=mini></div><div id=flowMap><div class=flowHeader><strong>电源树</strong><small>箭头按网络直连推断 · 点击输出网络查板</small></div><div class=flowScroll tabindex="0" aria-label="电源级联关系"><div id=flowTree></div></div><div id=flowDetail></div></div><details><summary>逐级查看连接依据</summary><div id=levels></div><p class=hint>箭头表示推断方向。根据电感、芯片、对地电容和二极管的连接识别，功能脚核对见“反馈与布局”，二极管极性待核实。点击中间器件可查看引脚。</p></details>
 <div id=links class=mini></div><div id=uncertain></div>
 <div id=evidence></div></div></div>
 <div class=panel hidden><h2>原理图定位</h2><div id=sheetTools class=tools><button id=zoom>放大选中器件</button><button id=all>查看全图</button></div><svg id=sheet></svg><p id=sheetHint class=hint></p></div>
@@ -93,7 +93,7 @@ function view(k){
  if(k===0)drawHome()
  if(k===2)drawBoard()
  if(k===3){backToLoop.hidden=true;drawLugs();drawLegs()}
- if(k===0&&mode==='supply')auditBody()
+ if(k===0&&(mode==='supply'||mode==='actions'))auditBody()
 }
 ;[...$('nav').children].forEach((b,i)=>b.onclick=()=>view(i))
 let activePad=null,liveRefresh=()=>{}

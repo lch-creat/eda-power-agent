@@ -125,3 +125,19 @@ button:disabled{cursor:default;color:#78909d}
  #auditTabs{display:grid;grid-template-columns:1fr 1fr}
  #auditTabs button{font-size:12px}
 }
+
+#actionLead{width:100%;margin-top:10px;text-align:left;background:#e6f5f1;color:#005e54;border:1px solid #acd9cf;padding:11px 14px;font-weight:650;white-space:normal}
+#actionLead.urgent{background:#fff2ef;border-color:#f8bbae;color:#ab3820}
+.actTools button[aria-pressed=true]{background:#125d58;color:white}
+.actContext{white-space:pre-line;background:#f1f5f8;padding:10px;font-size:13px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.actCard{--tone:#546779;border:1px solid #d8e3e8;border-left:4px solid var(--tone);border-radius:9px;padding:14px;margin:12px 0;line-height:1.65;overflow-wrap:anywhere}
+.actCard.p0{--tone:#ba382b}.actCard.p1{--tone:#985207}.actCard.p2{--tone:#007065}
+.actCard>span{font-size:12px;background:#f3f6f8;color:var(--tone);border-radius:4px;font-weight:bold;padding:4px 7px;margin-right:10px}
+.actCard>strong{font-size:16px}.actCard>p{margin:8px 0;font-variant-numeric:tabular-nums}
+.actLine{display:grid;grid-template-columns:5em minmax(0,1fr);font-size:14px;margin-bottom:5px}
+.actLine b{color:var(--tone)}.actCard .mini{margin-top:9px;flex-wrap:wrap}
+.actPart{border-top:1px solid #e4ebef;padding-top:7px;font-size:13px}
+.actPart span{flex:1 1 250px}.actCard summary{cursor:pointer}
+@media(max-width:540px){.actCard{padding:10px}.actLine{display:block}.actCard>strong{display:block;margin-top:6px}}
+
+.actDraft{padding:8px 12px;background:#f4f8fa;margin:8px 0;font-size:13px}.actDraft select{max-width:100%;width:auto}.actDraft div{white-space:pre-line;color:#00594f}

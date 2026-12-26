@@ -1,0 +1,26 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
+const run=Function('feedbackPlan','module',fs.readFileSync(path.join(__dirname,'../verify/action_rules.js'),'utf8')+'\nreturn reviewActions')(require('../verify/feedback_plan.js').feedbackPlan,undefined)
+const c=Object.fromEntries(['X','Y'].map((ref,i)=>[ref,{ref,state:'mismatch',catalog_si:i?2:6,label_si:i?1:4}]))
+const s={chip:'A',catalog:{volts:4},label:{volts:5},upper:['X'],lower:['Y'],source:{vref:1},changed:true}
+const d={page:true,supply:{nodes:[{chip:'A',downstream:['B']}]},review:{components:c,stages:[s]},spec:{rails:[{net:'N'}]}}
+const q={a:1,low:4.9,high:5.1,v:5,terminal:4.8,cap:2,band:{feasible:true,hi:.5}}
+let list=run(d,[q])
+assert.deepEqual(list.map(x=>x.p),[0,1])
+assert.match(list[0].step,/0.5 A/)
+assert.match(list[1].evidence,/下游候选 B/)
+assert.deepEqual(list[1].swaps,['仅换 X → 3 V','仅换 Y → 7 V'])
+const trial=x=>run(d,[{...q,...x}])
+assert.doesNotMatch(trial({terminal:5.2})[0].step,/需减/)
+assert.doesNotMatch(trial({band:{feasible:false,hi:.5}})[0].step,/需减/)
+assert.equal(trial({a:0}).filter(x=>x.p===0).length,0)
+assert.equal(trial({terminal:4.9}).filter(x=>x.p===0).length,0)
+assert.equal(trial({terminal:5.1}).filter(x=>x.p===0).length,0)
+assert.equal(trial({cap:.25}).filter(x=>x.p===0).length,2)
+assert.equal(trial({low:null,high:null}).filter(x=>x.p===0).length,0)
+assert(!run({...d,page:null},[q]).some(x=>x.index!=null))
+assert(run(d,null).some(x=>x.title.includes('待修正')))
+const candidate={before:-2,after:3,volts:[4.95]}
+assert(run(d,[q],candidate).some(x=>x.ports))
+assert(!run(d,[q],{...candidate,after:-1}).some(x=>x.ports))
+assert(!run(d,[{...q,cap:.1}],candidate).some(x=>x.ports))
+console.log('Review rules OK')

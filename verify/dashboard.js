@@ -11,6 +11,7 @@ function feedbackFor(i){
  $('auditTabs').scrollIntoView({block:'nearest'})
 }
 function drawHome(){
+ actionSummary()
  const box=$('overview'),rows=budgetRows()
  box.replaceChildren()
  const metric=(title,value,desc,cls,fn)=>{
