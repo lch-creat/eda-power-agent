@@ -91,12 +91,13 @@ function updateBoardTools(){
  const tools=$('boardTools')
  tools.replaceChildren()
  function toggle(key,label,cls=''){
-  const b=btn(tools,label,()=>key==='layout'?openLayout():boardView(key))
+  const b=btn(tools,label,()=>key==='layout'?openLayout():key==='studio'?openStudio():boardView(key))
   b.className=cls;b.classList.toggle('on',overlay===key);b.setAttribute('aria-pressed',String(overlay===key))
  }
  toggle(null,'单网查看')
  toggle('issues','审查标记','risk')
  toggle('layout','布局审查')
+ toggle('studio','铜路与试排')
  D.spec?.rails.forEach((r,i)=>toggle(i,r.net+' 供电与回流'))
 }
 function drawLegs(){
@@ -110,6 +111,11 @@ function drawLegs(){
   text(head,r.net,'strong')
   btn(head,'对照 PCB ↗',()=>boardView(i))
   const ids=endpoints(i)
+  const traceTools=text(card,'','div');traceTools.className='mini'
+  for(const [a,b,label] of [[0,1,'追踪正线'],[3,2,'追踪回流']]){
+   const route=routes74.find(p=>p.a===ids[a]&&p.b===ids[b])
+   if(route)btn(traceTools,label,()=>openStudio('path',route))
+  }
   const leg=(a,b,msg,back)=>{
    const row=text(card,'','div');row.className='railLeg'+(back?' back':'')
    const end=j=>{

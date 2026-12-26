@@ -67,6 +67,7 @@ function drawActions(box){
   const b=btn(tools,t+' '+n,()=>{actionFilter=p;auditBody()})
   b.disabled=!n;b.setAttribute('aria-pressed',String(p===actionFilter));b.dataset.group=p
  }
+ btn(tools,'导出综合审查',export74)
  btn(tools,'导出全部 TXT',()=>exportActions(list,context,note)).id='exportActions'
  text(box,note).className='hint'
  if(D.spec)text(box,context).className='actContext'

@@ -32,8 +32,11 @@ def render(data,title,scenario=None):
     if scenario:
         from dual_report import render as report
         view=view.replace('<!--TRIAL-->',report(scenario))
+    from route_grid import review_routes
+    paths=json.dumps(review_routes(data),ensure_ascii=False,allow_nan=False,separators=(',',':')).replace('<','\\u003c')
+    view=view.replace('/*ROUTE_EVIDENCE*/',paths,1)
     payload=json.dumps(dict(data,title=title),ensure_ascii=False,allow_nan=False,separators=(',',':')).replace('<','\\u003c')
-    return view.replace('/*DASH_STYLE*/',(ROOT/'dashboard.css').read_text(encoding='utf8')).replace('/*REVIEW*/','\n'.join((ROOT/n).read_text(encoding='utf8') for n in ('feedback_plan.js','feedback_ui.js','stage_tools.js','supply_panel.js','layout_rules.js','layout_view.js','layout_svg.js','action_rules.js','action_view.js','review_panel.js','dashboard.js'))).replace('/*MODEL*/',payload,1)
+    return view.replace('/*DASH_STYLE*/',(ROOT/'dashboard.css').read_text(encoding='utf8')).replace('/*REVIEW*/','\n'.join((ROOT/n).read_text(encoding='utf8') for n in ('feedback_plan.js','feedback_ui.js','stage_tools.js','supply_panel.js','layout_rules.js','layout_view.js','layout_svg.js','placement.js','studio.js','action_rules.js','action_view.js','review_panel.js','dashboard.js'))).replace('/*MODEL*/',payload,1)
 
 
 def main(argv=None):

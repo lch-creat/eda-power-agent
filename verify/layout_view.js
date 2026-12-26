@@ -29,7 +29,7 @@ function geoExport(){
   lines.push('', '#'+x.id+' '+geoLabel(x)+' '+layoutKinds[x.kind][0]+' '+geoFmt(x.value)+' mm',...geoAdvice(x))
   for(const p of x.points)lines.push([p.id?p.ref+'.'+p.padNumber:p.net,'层 '+p.layer,'X '+geoFmt(p.x*.0254),'Y '+geoFmt(p.y*.0254)].join('  '))
   const m=geoUI.preview
-  if(x.id===m?.id)lines.push('虚拟平移 ΔX '+m.dx+' ΔY '+m.dy+' mm，未检查碰撞和布线。',...m.pairs.map(p=>p.label+' → '+geoFmt(p.mm)+' mm'),...geoRelated(m))
+  if(x.id===m?.id)lines.push('虚拟平移 ΔX '+m.dx+' ΔY '+m.dy+' mm，未核对本体和布线。',...screenLines74(x,m),...m.pairs.map(p=>p.label+' → '+geoFmt(p.mm)+' mm'),...geoRelated(m))
  }
  if(geoReview.missing.length)lines.push('','未判定',...geoReview.missing)
  const a=document.createElement('a')
@@ -115,6 +115,11 @@ function geoRender(svg,allow){
  btn(head,'全部标记',()=>geoFocus(0))
  if(D.page)btn(head,'原理图 ↗',()=>go(x.ref||x.chip,null,1))
  if(x.best&&x.best.id!==x.id)btn(head,'看同级最小 '+x.best.ref,()=>{u.kind=x.kind;u.only=false;$('layer').value='0';geoFocus(x.best.id)})
+ for(const pair of x.pairs){
+  const route=routes74.find(r=>r.a===pair.a.id&&r.b===pair.b.id)
+  if(route)btn(head,'追踪 '+pair.label,()=>openStudio('path',route))
+ }
+ btn(head,'联合试排 ↗',()=>openStudio('plan',null,x.chip))
  geoAdvice(x).forEach((v,i)=>{const line=text(panel,'','div');text(line,['依据　','建议　','复验　'][i],'b');text(line,v,'span')})
  if(['input','boot','fb'].includes(x.kind))geoMoveForm(panel,x)
  geoPaint(svg,x,allow)
@@ -141,8 +146,11 @@ function geoMoveForm(panel,x){
  }).id='geoTry'
  btn(controls,'还原',()=>geoFocus(x.id))
  const m=geoUI.preview
- out.textContent=(m?m.pairs.map((p,i)=>p.label+' '+geoFmt(x.pairs[i].mm)+' → '+geoFmt(p.mm)+' mm'+(p.mm>x.pairs[i].mm+1e-8?' ↑ 变长':'')).join('　')+'。紫色为虚拟端点。':'')+'试用方向仅取小步平移（≤ 0.5 mm），不检查板框、碰撞或布线。'
+ out.textContent=(m?m.pairs.map((p,i)=>p.label+' '+geoFmt(x.pairs[i].mm)+' → '+geoFmt(p.mm)+' mm'+(p.mm>x.pairs[i].mm+1e-8?' ↑ 变长':'')).join('　')+'。紫色为虚拟端点。':'')+'试用方向仅取小步平移（≤ 0.5 mm），仅做包络初筛。'
  if(m){
+  const screen=placementScreen(D,[{...m,ref:x.ref}])
+  text(panel,'零外扩 · '+screen.status+'　'+screen.issues.join('、')).className=screen.issues.length?'geoWarning':''
+  text(panel,placeNote).className='hint'
   const related=geoRelated(m)
   if(related.length){
    text(panel,'同一器件还影响以下已识别测量项','strong')

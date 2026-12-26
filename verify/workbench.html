@@ -46,7 +46,7 @@ svg [role=button]{cursor:pointer}svg [role=button]:hover,svg [role=button]:focus
 <main>
 <nav id="nav"><button data-index="01">电源树</button><button data-index="02">原理图定位</button><button data-index="03">PCB 与地孔</button><button data-index="04">双路工况对比</button></nav>
 <section id=overview aria-label="工程审查"></section><div id="layout"><div class="panel" id="topology"><h2>工程审查</h2>
-<div class=hint id=stats></div><button id=actionLead></button><button id=geoEntry>PCB 布局审查 ↗</button><div id=auditTabs class=tools></div><div id=auditBody hidden></div><div id=treeView><div id=auditTop class=mini></div><div id=flowMap><div class=flowHeader><strong>电源树</strong><small>箭头按网络直连推断 · 点击输出网络查板</small></div><div class=flowScroll tabindex="0" aria-label="电源级联关系"><div id=flowTree></div></div><div id=flowDetail></div></div><details><summary>逐级查看连接依据</summary><div id=levels></div><p class=hint>箭头表示推断方向。根据电感、芯片、对地电容和二极管的连接识别，功能脚核对见“反馈与布局”，二极管极性待核实。点击中间器件可查看引脚。</p></details>
+<div class=hint id=stats></div><button id=actionLead></button><button id=geoEntry>PCB 布局审查 ↗</button><button id=studio74>铜路追踪与联合试排 ↗</button><div id=auditTabs class=tools></div><div id=auditBody hidden></div><div id=treeView><div id=auditTop class=mini></div><div id=flowMap><div class=flowHeader><strong>电源树</strong><small>箭头按网络直连推断 · 点击输出网络查板</small></div><div class=flowScroll tabindex="0" aria-label="电源级联关系"><div id=flowTree></div></div><div id=flowDetail></div></div><details><summary>逐级查看连接依据</summary><div id=levels></div><p class=hint>箭头表示推断方向。根据电感、芯片、对地电容和二极管的连接识别，功能脚核对见“反馈与布局”，二极管极性待核实。点击中间器件可查看引脚。</p></details>
 <div id=links class=mini></div><div id=uncertain></div>
 <div id=evidence></div></div></div>
 <div class=panel hidden><h2>原理图定位</h2><div id=sheetTools class=tools><button id=zoom>放大选中器件</button><button id=all>查看全图</button></div><svg id=sheet></svg><p id=sheetHint class=hint></p></div>
@@ -98,7 +98,7 @@ function view(k){
 ;[...$('nav').children].forEach((b,i)=>b.onclick=()=>view(i))
 let activePad=null,liveRefresh=()=>{}
 function choose(r,n,pad=null,layoutFocus=false){
- activePad=pad;loopView=null;overlay=layoutFocus?'layout':null
+ activePad=pad;loopView=null;overlay=layoutFocus==='studio'?'studio':layoutFocus?'layout':null
  if(focusPair?.gap)$('layer').value='0'
  focusPair=null;ref=r;rail=pad?pad.net:n||Object.values(D.parts[r]).find(v=>v&&v!==D.ground)||D.ground
  const i=stages.findIndex(t=>[t.chip,t.coil,t.diode].includes(ref))
@@ -225,7 +225,7 @@ function mark(svg,id,fn,small){
 function drawBoard(){
  updateBoardTools()
  $('geoBar').replaceChildren();$('geoDetail').replaceChildren()
- $('locate').hidden=overlay==='layout'
+ $('locate').hidden=overlay==='layout'||overlay==='studio'
  $('pinIssues').replaceChildren()
  const dual=typeof overlay==='number'
  const tint=net=>net===D.ground?'#51ccda':'#ffac50'
@@ -251,10 +251,11 @@ function drawBoard(){
  for(const a of D.vias)elem(svg,'circle',{cx:a.x,cy:-a.y,r:a.diameter/2,stroke:paired(a.net)?tint(a.net):overlay!=='layout'&&rail&&a.net===rail?'#63fec7':'#75949e',fill:'#0f2d39','stroke-width':unit*.2})
  for(const p of D.pads.filter(allow)){
   const pad=p.pad||[],a=pad[1]||unit,b=pad[2]||a
-  const owned=overlay!=='layout'&&(!activePad||owner(activePad))&&owner(p)===ref
+  const owned=overlay!=='layout'&&overlay!=='studio'&&(!activePad||owner(activePad))&&owner(p)===ref
   const item=elem(svg,'rect',{x:p.x-a/2,y:-p.y-b/2,width:a,height:b,rx:pad[0]==='RECT'?0:Math.min(a,b)/2,transform:'rotate('+(-p.rotation)+' '+p.x+' '+(-p.y)+')',fill:paired(p.net)?tint(p.net):overlay!=='layout'&&rail&&p.net===rail?'#ffdc76':'#709399',stroke:owned?'#70ffcf':'#123444','stroke-width':owned?unit*.28:1})
   click(item,padName(p)+' · '+p.net,()=>hit(p))
  }
+ if(overlay==='studio'){studioDraw(svg,allow);return}
  if(overlay==='layout'){geoRender(svg,allow);return}
  if(overlay!==null){annotateBoard(svg,allow);return}
  for(const id of D.lugs)mark(svg,id,()=>hit(pins.get(id)),false)
@@ -318,10 +319,12 @@ if(D.spec){
 
 }else $('missing').textContent='只读预览。需要核对端子、填充倍率、材料与电气条件后才能试算。'
 for(const id of D.lugs)btn($('lugButtons'),shown(id),()=>setLug(id))
+const routeEvidence=/*ROUTE_EVIDENCE*/
 /*REVIEW*/
 /*LIVE_CONTROLS*/
 $('dRails')?.addEventListener('trial-ready',drawLegs)
-$('geoEntry').onclick=()=>openLayout()
+$('studio74').onclick=()=>openStudio()
+ $('geoEntry').onclick=()=>openLayout()
  $('geoEntry').textContent='PCB 布局审查 · '+geoReview.items.length+' 个测量项 ↗'
  choose(ref,rail);view(0)
 })()
