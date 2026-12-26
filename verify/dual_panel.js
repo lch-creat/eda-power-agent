@@ -218,14 +218,14 @@ function startDual(D){
   el('Error').textContent=valid?'':'请检查电流（0–10 A）、源端电压与成对输入的电压上下限。电压和可选电流上限须大于 0 且不超过 100。'
   el('Report').hidden=!valid
   el('Rails').stageBudget=null
-  if(!valid){el('Options').replaceChildren();el('Screen').textContent='';comparePoint(null);for(let i=0;i<2;i++)for(const k of ['Vout','Effect','Status'])el(k+i).textContent='—';return}
+  if(!valid){el('Rails').dispatchEvent(new Event('trial-ready'));el('Options').replaceChildren();el('Screen').textContent='';comparePoint(null);for(let i=0;i<2;i++)for(const k of ['Vout','Effect','Status'])el(k+i).textContent='—';return}
   r.forEach((q,i)=>{if(q.a>0)remembered[i]=q.a})
   const target=el('Vary').selectedIndex,idx=count*el('G0').selectedIndex+el('G1').selectedIndex
   const data=pairs.map(p=>dualBudget(D.forward,M,r,p,target)),sel=data[idx],ports=pairs[idx]
   comparePoint({r,ports,rows:sel.rows,memory:remembered.slice()})
   el('Rails').stageBudget=r.map((q,i)=>{
    const band=dualBudget(D.forward,M,r,ports,i)
-   return {...q,terminal:sel.rows[i].terminal,band}
+   return {...q,terminal:sel.rows[i].terminal,forward:D.forward[i][1]*q.a,band}
   })
   sel.rows.forEach((row,k)=>{
    const q=r[k],v=row.terminal
@@ -236,6 +236,7 @@ function startDual(D){
    el('Status'+k).textContent=!q.a?'不判定':warn.length?warn.join(' · '):q.low===null?'未填电压窗':'电压在窗内'
    el('Effect'+k).textContent=q.a?'单开压降 '+fmt(row.own)+' mV · 另一支路使端电压'+change(row.change)+'。当前地端相对源地 '+fmt(row.ground)+' mV。':'该负载不取流，未判断空载电压。'
   })
+  el('Rails').dispatchEvent(new Event('trial-ready'))
   const screen=screenGround(D,r,pairs),options=el('Options')
   options.replaceChildren()
   if(screen.reason)el('Screen').textContent=screen.reason

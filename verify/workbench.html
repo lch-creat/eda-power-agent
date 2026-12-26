@@ -40,17 +40,18 @@ svg [role=button]{cursor:pointer}svg [role=button]:hover,svg [role=button]:focus
 .stageCalc summary{cursor:pointer;font-weight:600}.calcGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:9px}
 .calcGrid label{font-size:13px}.calcGrid input{width:100%;box-sizing:border-box;padding:7px;border-radius:6px;border:1px solid #a1bfbd}
 .stageResult{font-variant-numeric:tabular-nums;line-height:1.7;padding:8px 0;color:#11564d}
+/*DASH_STYLE*/
 </style>
-<header><strong>电之所至</strong><span id="projectTitle"></span><span>本地快照 · 只读</span></header>
+<header><strong><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#49d5b3"/><path d="M5 19h8l5-11v20l5-11h8" stroke="#102b40" fill="none" stroke-width="3" stroke-linejoin="round"/></svg>电之所至</strong><span id="projectTitle"></span><span>●　只读快照</span></header>
 <main>
-<nav id="nav"><button>电源树</button><button>原理图定位</button><button>PCB 与地孔</button><button>双路工况对比</button></nav>
-<div id="layout"><div class="panel" id="topology"><h2>电源转换路径</h2>
-<div class=hint id=stats></div><div id=auditTabs class=tools></div><div id=auditBody hidden></div><div id=treeView><div id=auditTop class=mini></div><div id=levels></div><p class=hint>箭头表示推断方向。根据电感、芯片、对地电容和二极管的连接识别，功能脚核对见“反馈与布局”，二极管极性待核实。点击中间器件可查看引脚。</p>
+<nav id="nav"><button data-index="01">电源树</button><button data-index="02">原理图定位</button><button data-index="03">PCB 与地孔</button><button data-index="04">双路工况对比</button></nav>
+<section id=overview aria-label="工程审查"></section><div id="layout"><div class="panel" id="topology"><h2>工程审查</h2>
+<div class=hint id=stats></div><div id=auditTabs class=tools></div><div id=auditBody hidden></div><div id=treeView><div id=auditTop class=mini></div><div id=flowMap><div class=flowHeader><strong>电源树</strong><small>箭头按网络直连推断 · 点击输出网络查板</small></div><div class=flowScroll tabindex="0" aria-label="电源级联关系"><div id=flowTree></div></div><div id=flowDetail></div></div><details><summary>逐级查看连接依据</summary><div id=levels></div><p class=hint>箭头表示推断方向。根据电感、芯片、对地电容和二极管的连接识别，功能脚核对见“反馈与布局”，二极管极性待核实。点击中间器件可查看引脚。</p></details>
 <div id=links class=mini></div><div id=uncertain></div>
 <div id=evidence></div></div></div>
 <div class=panel hidden><h2>原理图定位</h2><div id=sheetTools class=tools><button id=zoom>放大选中器件</button><button id=all>查看全图</button></div><svg id=sheet></svg><p id=sheetHint class=hint></p></div>
-<div class=panel hidden><h2>PCB 与接地点</h2><div class=tools><select id=layer aria-label="铜层"><option value="0">双层</option><option value="1">顶层</option><option value="2">底层</option></select><button id=showGround>显示所有地孔</button><button id=locate>放大选中器件</button></div><svg id=board></svg><div id=loopLegend class=mini hidden></div><div id=point></div><p id=coverage class=hint></p><div class=mini id=holes></div></div>
-<div class=panel hidden><div id=trialReview hidden class="note mini"></div><div id=groundMap><svg id=lugs></svg><div><h2>选择负载接地点</h2><div class=tools id=targets></div><small>先选负载，再点地孔。按 PCB 顶视图从上到下、从左到右编号。灰点仅定位。</small><p id=lugStatus></p><p id=lugHint class=hint></p><div class=mini id=lugButtons></div><div id=loopPath hidden><h3>沿供电回路查板</h3><small>按电流方向列出端点。点击查看板图，试算条件保留。</small><div class=mini id=loopPins></div></div></div></div>
+<div class=panel hidden><h2>PCB 与接地点</h2><div id=boardTools></div><div class=tools><select id=layer aria-label="铜层"><option value="0">双层</option><option value="1">顶层</option><option value="2">底层</option></select><button id=showGround>显示所有地孔</button><button id=locate>放大选中器件</button></div><svg id=board></svg><div id=loopLegend class=mini hidden></div><div id=point></div><div id=pinIssues></div><p id=coverage class=hint></p><div class=mini id=holes></div></div>
+<div class=panel hidden><div id=trialReview hidden class="note mini"></div><div id=powerStrip></div><div id=groundMap><svg id=lugs></svg><div><h2>选择负载接地点</h2><div class=tools id=targets></div><small>先选负载，再点地孔。按 PCB 顶视图从上到下、从左到右编号。灰点仅定位。</small><p id=lugStatus></p><p id=lugHint class=hint></p><div class=mini id=lugButtons></div><div id=loopPath hidden><h3>沿供电回路查板</h3><small>按电流方向列出端点。点击查看板图，试算条件保留。</small><div class=mini id=loopPins></div></div></div></div>
 <!--TRIAL--><div id=missing></div></div>
 <aside id=side><h3>器件与网络</h3>
 <label>快速查找<input type="search" id="findPin" autocomplete="off" placeholder="位号、引脚、网络、G 编号或焊盘 ID" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #abc8c6;border-radius:7px"></label>
@@ -88,13 +89,16 @@ function view(k){
  document.querySelectorAll('#layout > .panel').forEach((a,i)=>a.hidden=k!==i)
  $('layout').classList.toggle('wide',k===3);$('side').hidden=k===3
  ;[...$('nav').children].forEach((b,i)=>b.classList.toggle('on',i===k))
- if(k===3){backToLoop.hidden=true;drawLugs()}
+ $('overview').hidden=k!==0
+ if(k===0)drawHome()
+ if(k===2)drawBoard()
+ if(k===3){backToLoop.hidden=true;drawLugs();drawLegs()}
  if(k===0&&mode==='supply')auditBody()
 }
 ;[...$('nav').children].forEach((b,i)=>b.onclick=()=>view(i))
 let activePad=null,liveRefresh=()=>{}
 function choose(r,n,pad=null){
- activePad=pad;loopView=null
+ activePad=pad;loopView=null;overlay=null
  if(focusPair?.gap)$('layer').value='0'
  focusPair=null;ref=r;rail=pad?pad.net:n||Object.values(D.parts[r]).find(v=>v&&v!==D.ground)||D.ground
  const i=stages.findIndex(t=>[t.chip,t.coil,t.diode].includes(ref))
@@ -119,7 +123,7 @@ function choose(r,n,pad=null){
  }
  for(const p of D.pads.filter(p=>rail&&p.net===rail))btn($('neighbors'),padName(p),()=>hit(p))
  document.querySelectorAll('.stage').forEach((a,i)=>a.classList.toggle('hot',i===selected&&!D.supply?.nodes.some(n=>n.chip===ref&&n.kind==='LDO')))
- evidence();auditBody();drawSheet();drawBoard();liveRefresh()
+ evidence();auditBody();drawSheet();drawBoard();liveRefresh();drawHome()
 }
 function evidence(){
  const t=stages[selected],node=$('evidence');node.replaceChildren()
@@ -219,6 +223,11 @@ function mark(svg,id,fn,small){
  click(a,shown(id)+' · '+coord(p),fn)
 }
 function drawBoard(){
+ updateBoardTools()
+ $('pinIssues').replaceChildren()
+ const dual=typeof overlay==='number'
+ const tint=net=>net===D.ground?'#51ccda':'#ffac50'
+ const paired=net=>dual&&(net===D.ground||net===rail)
  $('loopLegend').hidden=!loopView
  const svg=$('board'),layer=+$('layer').value; background(svg)
  const allow=p=>!layer||p.layer===layer||p.layer===12
@@ -229,21 +238,22 @@ function drawBoard(){
   svg.setAttribute('viewBox',[cx-size*1.25,cy-size,size*2.5,size*2].join(' '))
  }
  $('locate').textContent=near?'查看全板':activePad?'放大选中焊盘':'放大选中器件'
- for(const f of (D.regions||[]).filter(r=>r.net===rail&&allow(r))){
+ for(const f of (D.regions||[]).filter(r=>(r.net===rail||paired(r.net))&&allow(r)).sort((a,b)=>Number(a.net===rail)-Number(b.net===rail))){
   const d=f.rings.map(r=>'M'+r.map(([x,y])=>x+','+(-y)).join('L')+'Z').join('')
-  elem(svg,'path',{d,fill:f.layer===1?'#ef9a4f':'#52c3ff','fill-rule':'evenodd',opacity:.5})
+  elem(svg,'path',{d,fill:dual?tint(f.net):f.layer===1?'#ef9a4f':'#52c3ff','fill-rule':'evenodd',opacity:dual&&f.net===D.ground?.26:.5})
  }
  for(const l of D.lines.filter(allow).sort((a,b)=>(a.net===rail)-(b.net===rail))){
-  const a=elem(svg,'line',{x1:l.x1,x2:l.x2,y1:-l.y1,y2:-l.y2,stroke:rail&&l.net===rail?l.layer===1?'#ffb752':'#76cbff':'#456270','stroke-width':l.width,'stroke-linecap':'round'})
+  const a=elem(svg,'line',{x1:l.x1,x2:l.x2,y1:-l.y1,y2:-l.y2,stroke:paired(l.net)?tint(l.net):rail&&l.net===rail?l.layer===1?'#ffb752':'#76cbff':'#456270','stroke-width':l.width,'stroke-linecap':'round'})
   click(a,l.net+' · '+l.width+' mil',()=>{if(l.net)choose(ref,l.net);$('point').textContent=l.id+' · '+l.width+' mil'})
  }
- for(const a of D.vias)elem(svg,'circle',{cx:a.x,cy:-a.y,r:a.diameter/2,stroke:rail&&a.net===rail?'#63fec7':'#75949e',fill:'#0f2d39','stroke-width':unit*.2})
+ for(const a of D.vias)elem(svg,'circle',{cx:a.x,cy:-a.y,r:a.diameter/2,stroke:paired(a.net)?tint(a.net):rail&&a.net===rail?'#63fec7':'#75949e',fill:'#0f2d39','stroke-width':unit*.2})
  for(const p of D.pads.filter(allow)){
   const pad=p.pad||[],a=pad[1]||unit,b=pad[2]||a
   const owned=(!activePad||owner(activePad))&&owner(p)===ref
-  const item=elem(svg,'rect',{x:p.x-a/2,y:-p.y-b/2,width:a,height:b,rx:pad[0]==='RECT'?0:Math.min(a,b)/2,transform:'rotate('+(-p.rotation)+' '+p.x+' '+(-p.y)+')',fill:rail&&p.net===rail?'#ffdc76':'#709399',stroke:owned?'#70ffcf':'#123444','stroke-width':owned?unit*.28:1})
+  const item=elem(svg,'rect',{x:p.x-a/2,y:-p.y-b/2,width:a,height:b,rx:pad[0]==='RECT'?0:Math.min(a,b)/2,transform:'rotate('+(-p.rotation)+' '+p.x+' '+(-p.y)+')',fill:paired(p.net)?tint(p.net):rail&&p.net===rail?'#ffdc76':'#709399',stroke:owned?'#70ffcf':'#123444','stroke-width':owned?unit*.28:1})
   click(item,padName(p)+' · '+p.net,()=>hit(p))
  }
+ if(overlay!==null){annotateBoard(svg,allow);return}
  for(const id of D.lugs)mark(svg,id,()=>hit(pins.get(id)),false)
  if(loopView){paintLoop(svg,allow);return}
  if(activePad&&allow(activePad)){
@@ -257,7 +267,7 @@ function drawBoard(){
  if(focusPair?.gap){$('coverage').textContent='仅显示选定层的两网走线及已采集填充轮廓。焊盘和过孔不参与测距。';return}
  $('coverage').textContent=(rect?'':'虚线框仅为图元范围。')+(D.regions?'覆铜着色来自填充采样。':'未建模填充，不根据空白判断断路。')+' 焊盘形状仅示意。G 编号是本报告按坐标排列的独立地孔。'
 }
-$('layer').onchange=()=>{focusPair=null;drawBoard()};$('locate').onclick=()=>{focusPair=null;loopView=null;near=!near;drawBoard()}
+$('layer').onchange=()=>{focusPair=null;drawBoard()};$('locate').onclick=()=>{overlay=null;focusPair=null;loopView=null;near=!near;drawBoard()}
 $('showGround').onclick=()=>{near=false;$('layer').value='0';choose(ref,D.ground)}
 for(const id of D.lugs)btn($('holes'),shown(id),()=>hit(pins.get(id)))
 const backToLoop=btn($('holes').parentNode,'返回双路试算',()=>view(3))
@@ -307,6 +317,7 @@ if(D.spec){
 for(const id of D.lugs)btn($('lugButtons'),shown(id),()=>setLug(id))
 /*REVIEW*/
 /*LIVE_CONTROLS*/
+$('dRails')?.addEventListener('trial-ready',drawLegs)
 choose(ref,rail);view(0)
 })()
 </script></html>

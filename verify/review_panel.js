@@ -161,7 +161,7 @@ if(D.page){
  if(changed.length)text(alert,changed.map(s=>s.chip).join('、')+' 的反馈阻值会改变推算输出。选择一路查看依据。','div')
  for(const s of changed)btn(alert,s.chip+(s.source.custom?' · 自填参考值':'')+'　'+volts(s.label)+' → '+volts(s.catalog),()=>{select(audit.stages.indexOf(s));showAudit('feedback')})
  if(!changed.length)text(alert,'料号差异 '+counts.mismatch+' 项，待核实 '+counts.unknown+' 项。可切换到料号核对。')
-}else tabs.lastChild.textContent='料号核对 · 缺原图'
+}else tabs.querySelector('[data-mode=values]').textContent='料号核对 · 缺原图'
 if(D.spec?.rails?.length){
  const box=$('trialReview')
  box.hidden=false

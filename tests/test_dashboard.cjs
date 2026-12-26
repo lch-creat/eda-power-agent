@@ -1,0 +1,91 @@
+// node tests/test_dashboard.cjs <dual workbench html> [optional screenshot directory]
+const {chromium}=require('playwright'),path=require('node:path'),assert=require('node:assert/strict')
+;(async()=>{
+ const b=await chromium.launch({headless:true,executablePath:process.env.EDGE_PATH||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'})
+ try{
+  const p=await b.newPage({offline:true,viewport:{width:1360,height:880}})
+  const errors=[]
+  p.on('pageerror',e=>errors.push(e.message))
+  p.setDefaultTimeout(4000)
+  const shot=async name=>{if(process.argv[3])await p.screenshot({path:path.join(process.argv[3],name+'.png')})}
+  const nav=i=>p.locator('#nav button').nth(i).click()
+  await p.goto(require('node:url').pathToFileURL(path.resolve(process.argv[2])).href)
+  const home=p.locator('#overview button'),nodes=p.locator('.flowNode')
+  assert.equal(await home.count(),4)
+  assert.equal(await nodes.count(),4)
+  assert.equal(await p.locator('.flowBranch:has(> .flowChildren) > .flowChildren > .flowBranch').count(),2)
+  assert.equal(await nodes.locator('.flag').count(),3)
+  await shot('home')
+  for(const [i,svg] of [[1,'#sheet'],[2,'#board']]){
+   await nav(i)
+   const panel=p.locator(svg)
+   const frame=()=>panel.evaluate(n=>n.getAttribute('viewBox').split(' ').map(Number))
+   const start=await frame()
+   await panel.press('+')
+   assert((await frame())[2]<start[2])
+   const before=await frame(),box=await panel.boundingBox()
+   const x=box.x+box.width*.5,y=box.y+box.height*.5
+   await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+42,y+30,{steps:5});await p.mouse.up()
+   assert((await frame())[0]<before[0])
+   await panel.press('0')
+   assert.deepEqual(await frame(),start)
+  }
+  await nav(0)
+  await nodes.locator('.flag').first().click()
+  assert(await p.isVisible('.resultPair'))
+  await p.click('[data-mode=tree]')
+  await home.nth(2).click()
+  const marks=p.locator('#board [data-mark]')
+  assert.equal(await marks.count(),18)
+  await shot('issues')
+  const boxes=await marks.evaluateAll(ns=>ns.map(n=>n.querySelector('circle:last-of-type').getBoundingClientRect().toJSON()))
+  for(let i=0;i<boxes.length;i++)for(const v of boxes.slice(i+1)){
+   assert(Math.hypot(v.x-boxes[i].x,v.y-boxes[i].y)>=boxes[i].width-.1)
+  }
+  const ref=await p.locator('#pinIssues button span').first().innerText()
+  await marks.first().press('Enter')
+  assert.equal(await p.inputValue('#part'),ref.split(' · ')[0])
+  assert.equal(await marks.count(),0)
+  await nav(3)
+  const cards=p.locator('#powerStrip .railCard')
+  for(const i of [0,1]){
+   const card=cards.nth(i)
+   const out=parseFloat(await p.innerText('#dVout'+i))
+   assert((await card.innerText()).includes(out.toFixed(6)))
+   await card.locator('.railHead button').click()
+   assert.equal(await marks.count(),4)
+   if(i===0)await shot('copper')
+   for(const layer of ['1','2']){
+    await p.selectOption('#layer',layer)
+    assert((await marks.count())>=2)
+   }
+   await p.selectOption('#layer','0')
+   await p.locator('#pinIssues button').first().click()
+  }
+  await p.fill('#dLow0','9')
+  await p.fill('#dHigh0','10')
+  await nav(0)
+  assert((await home.last().innerText()).includes('越限'))
+  await home.nth(2).click()
+  assert.equal(await marks.count(),19)
+  await nav(3)
+  await p.fill('#dA0','')
+  assert(!(await cards.first().innerText()).includes('='))
+  await nav(0)
+  assert.match(await home.last().innerText(),/无效/)
+  await nav(3);await p.click('#dReset')
+  await p.selectOption('#dG0',{index:1})
+  const selected=await p.inputValue('#dG0')
+  assert.equal(await cards.first().locator('button[data-endpoint]').last().getAttribute('data-endpoint'),selected)
+  await p.locator('#dOnly0').click()
+  assert.match(await cards.last().innerText(),/关断/)
+  await p.setViewportSize({width:390,height:844})
+  for(const i of [0,1,2,3]){
+   await nav(i)
+   if(i===0)await shot('phone')
+   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow '+i)
+  }
+  assert.deepEqual(errors,[])
+  console.log('Dashboard: branches, issue markers, load change, both nets, endpoints, layers, mobile OK')
+ }finally{await b.close()}
+})()
