@@ -196,7 +196,8 @@ def build_spec(request_text=CANONICAL_REQUEST, *, vin_peak_v=None, meta_notes=No
     cases = []
     for l in parsed["loads"]:
         cases.append({"id": "%s_only" % l["id"], "loads": [l["id"]]})
-    cases.append({"id": "both", "loads": load_ids})
+    if len(loads)>1:
+        cases.append({"id": "both", "loads": load_ids})
 
     notes = [
         "规格由 verify/sch_spec.py 从请求原文确定性提取；所有无源器件为数学输入（非真实料号），"
@@ -213,13 +214,17 @@ def build_spec(request_text=CANONICAL_REQUEST, *, vin_peak_v=None, meta_notes=No
         "EN 按手册允许悬空使能：原理图保留 U1.5 有意未连接（No-Connect + 文字说明），不接 12 V。",
         "本引擎不覆盖环路稳定性、瞬态、EMI、热设计；计算通过只代表请求范围内解析核对通过。",
     ]
+    label=' + '.join('%s %g A'%(item['id'],item['current_a']) for item in loads)
+    name=f'TPS54302 {vin:g} V 转 {vout:g} V（{label}）'
+    if len(loads)==1:
+        notes[2]='电感 15 µH ±20%、饱和 4.5 A、温升 4.2 A 为试算假设，实际选型需重新核算。'
     if meta_notes:
         notes.extend(str(x) for x in meta_notes)
 
     return {
         "schema": SCHEMA_SPEC,
         "meta": {
-            "name": "TPS54302 12 V 输入 / 5 V 输出双负载（A 0.5 A + B 1.5 A）原理图草稿规格",
+            "name": name+" 原理图草稿规格",
             "topology": "tps54302-ddc-enfloat-dual-load-v1",
             "draft": True,
             "production_bom": False,
@@ -228,7 +233,7 @@ def build_spec(request_text=CANONICAL_REQUEST, *, vin_peak_v=None, meta_notes=No
         "request": parsed,
         "buck_design": {
             "meta": {
-                "name": "TPS54302 12 V 转 5 V 双负载（V0.2.2 计算输入；数学输入，不表示推荐备料）",
+                "name": name+" 计算输入（数学输入，不表示推荐备料）",
                 "notes": [
                     "由 voltreach.sch.spec.v1 的 buck_design 段原样构造为 voltreach.buck.design.v1，交给 verify/buck.py。",
                     "输入纹波 0.4 V 峰峰值为数学假设；无源器件为数学输入，不是厂商料号数据。",

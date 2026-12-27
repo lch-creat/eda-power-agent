@@ -519,3 +519,9 @@ python verify/widen_cli.py report --baseline-dir <基线目录> --after-dir <改
 - **隔离副本真实来源（补丁之外）**：新增 `verify/widen_provenance.py` 与 `widen_cli.py derive/--prov-registry`。`derive` 从公开案例 B 源工程只读派生全新隔离副本（替换 5 个容器 UUID、改名、核对源派生前后哈希一致），并把源/目标清单、UUID 映射、PCB UUID、创建时间写入 `provenance_registry.json`。`apply`/`drill` 打开会话前校验：登记记录存在、目标路径与登记一致、源/目标互不包含、源清单未变、目标文件清单与派生时一致、PCB UUID 与记录/基线/计划一致、基线快照哈希与备份清单一致；未登记但名称含“隔离副本”的目录 → `REFUSED_PROVENANCE`（不打开会话、不写）。
 - **实测（新派生副本，单次定向验证）**：`VoltReach V0.8.1 案例C 定向验证 隔离副本`（PCB `88dea749f29110bd`）：实时铺铜读取 pour/poured/fill/region 均 readable=true count=0、板框 1；42A 候选 2 段 25→50；禁改区近边实验（y=270 起，原铜边 262.5、改后 275）经真实 `apply` 被 `KEEPOUT` 拒绝（modify=0、save=0、清单不变）；正常 `apply` 写入 2 段、保存 1 次、重开工程 PASS（双开 B 118→94 mV、4.832→4.856 V，A 4.8775 V 不变，DRC 0、飞线 0）；过期铺铜证据的 `apply` 被 `REFUSED_POUR_UNVERIFIED` 拒绝（modify=0、save=0、清单不变）；旧未登记“隔离副本”目标被 `REFUSED_PROVENANCE` 拒绝（未开会话）；新派生回退演练副本过门禁后第一段写 1 段存 1 次、第二段注入异常 0 写入，基线恢复到新目录后重读核对 `restored_verified=true`。
 - **测试**：`tests/test_v081.py` 15 项（同批互检正反序/间距边界、禁改区铜边缘/其它层不误伤、显式铜面与 pourData、铺铜证据有效/过期/未来时间/绑定不符/非空/脚本变/板框不符/缺失、plan 无证据仅离线候选/有证据可写/显式铜面拒绝、派生登记/未登记拒绝/目标或源被改/源目标同目录/PCB 不符、基线绑定与备份清单）；原 `test_v08.py` 22 项、`test_v07.py` 19 项不变通过。
+
+## 第 79 轮 · 五类任务入口与集成验收
+
+从公开仓库独立下载并试跑。修复固定单路 12 V 转 5 V 需求解析和草稿标注，明确 J3 备用。新增 verify/assist.py 和结果页，区分单源树与双路共地场景，后者在缺接地选择或额定条件时列出情景结果。新增明确副本授权、只读拒绝及输出路径检查。按任务重排 SKILL.md，专业命令移入 docs/ENGINEERING.md。
+
+581 项 Python 回归通过。可见测试副本完成双读，另建隔离副本完成三器件调整、重铺铜、保存重开和规则复查。新单负载示例仅验到离线草稿。未开展跨模型验证。

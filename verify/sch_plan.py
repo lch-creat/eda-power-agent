@@ -242,6 +242,9 @@ TEXT_SPECS = [
 def _load_annotation_texts(spec):
     """J2/J3 负载标注（从规格负载电流生成；标准双负载为 A 0.5 A / B 1.5 A）。"""
     loads = (spec.get("request") or {}).get("loads") or []
+    if len(loads)==1:
+        return [{"role":"load_a_label","x":1005,"y":590,"text":"J2 负载 %s %g A"%(loads[0]["id"],loads[0]["current_a"])},
+                {"role":"load_b_label","x":1005,"y":382,"text":"J3 同网备用（未接负载）"}]
     if len(loads) < 2:
         return []
     def _fmt(v):
@@ -343,6 +346,8 @@ def build_plan(spec, gate=None, analysis=None):
         lib_key, kind, value_default, role = COMPONENT_TABLE[des]
         dev = DEVICE_CATALOG[lib_key]
         px, py, rot, mirror = PLACEMENT[des]
+        if des=='J3' and len(spec.get('request',{}).get('loads',[]))==1:
+            role='备用输出接口（1=VOUT，2=GND）'
         value_text = values.get(des, value_default)
         if dev["real_part"]:
             props = {"Value": value_text, "Name": value_text}
@@ -376,7 +381,7 @@ def build_plan(spec, gate=None, analysis=None):
         "wires": copy.deepcopy(WIRE_SPECS),
         "wire_trails": build_wire_trails(),
         "net_labels": copy.deepcopy(NET_LABEL_SPECS),
-        "texts": copy.deepcopy(TEXT_SPECS) + _load_annotation_texts(spec),
+        "texts": [dict(t,text=t['text'].replace('双负载原理图','单负载原理图') if len(spec.get('request',{}).get('loads',[]))==1 else t['text']) for t in TEXT_SPECS] + _load_annotation_texts(spec),
         "no_connects": [{"designator": "U1", "pinNumber": "5", "reason": "EN 悬空使能（手册允许，有意未连接）"}],
         "expected_nets": copy.deepcopy(EXPECTED_NETS),
         "intentional_open": list(INTENTIONAL_OPEN),

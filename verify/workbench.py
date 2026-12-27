@@ -42,7 +42,7 @@ def render(data,title,scenario=None,start_chip=None):
     return view.replace('/*DASH_STYLE*/',(ROOT/'dashboard.css').read_text(encoding='utf8')).replace('/*REVIEW*/','\n'.join((ROOT/n).read_text(encoding='utf8') for n in ('feedback_plan.js','feedback_ui.js','stage_tools.js','supply_panel.js','layout_rules.js','layout_view.js','layout_svg.js','placement.js','decision78.js','selection76.js','studio.js','action_rules.js','action_view.js','review_panel.js','dashboard.js'))).replace('/*MODEL*/',payload,1)
 
 
-def main(argv=None):
+def main(argv=None,on_model=None):
     ap=argparse.ArgumentParser(description=__doc__)
     group=ap.add_mutually_exclusive_group(required=True)
     group.add_argument('--capture',type=Path,help='dual_capture output folder')
@@ -105,6 +105,8 @@ def main(argv=None):
         from review_spacing import attach_spacing
         attach_spacing(data)
         check(not a.plan_chip or any(t['chip']==a.plan_chip for t in data['stages']),'指定供电级不存在')
+        if result and on_model:
+            on_model(result)
         html=render(data,a.title,result,a.plan_chip)
         if not a.current:a.out.mkdir(parents=True,exist_ok=False)
         summary={k:data[k] for k in ('stages','unresolved','links','lugs','ground','supply','multi_pads','loops')}

@@ -1,5 +1,20 @@
 # 电之所至 VoltReach · 电源设计与供电余量分析
 
+## 从这里开始
+
+准备 Python 3.10 或更高版本。下载并解压整个仓库，在含 SKILL.md 的目录中运行。使用支持本地 Skill 的 Agent 时，将完整目录以 eda-power-agent 名称放入它支持的技能目录，重新加载并确认能调用。Windows 可直接运行 VoltReach.pyw。
+
+| 想做什么 | 从仓库根目录运行 |
+|---|---|
+| 无 EDA 先体验三个案例 | python -B demo/run.py --out out/demo |
+| 12 V 转 5 V 单负载离线设计 | python -B verify/assist.py "12V转5V输出2A" --out out/design |
+| 只读当前嘉立创 PCB | python -B verify/assist.py "检查当前工程" --out out/check |
+| 双路独立源共地快照增载 | python -B verify/assist.py "增加500mA" --capture DIR --out out/add |
+| 检查 PCB 布局和布线 | python -B verify/assist.py "检查PCB布局和布线" --capture DIR --out out/layout |
+| 仅在确认后生成新副本 | python -B verify/assist.py "在工程副本上优化" --project FILE.eprj3 --plan PLAN.json --apply-copy --out out/copy |
+
+双路和铜路计算先运行 python -m pip install -r requirements-analysis.txt 。DIR 为同一板的双读快照目录，需提供经确认的工况才能计算。单源树另见下方单源配电报告。每次使用新的输出目录，打开 index.html。辅助入口仅识别常见明确句式，Agent 负责澄清和选择合适工具。参见 [调用流程](SKILL.md) 与 [专业命令](docs/ENGINEERING.md)。
+
 ## 布局建议与备选位置
 
 工作台 → 铜路与试排 → 联合试排。选供电级后可在板图上方选方案，在下方查看逐端直距并勾选位号。先选方案，再勾选子集。切换方案或重新筛查会重置勾选。可用 --plan-chip 指定启动供电级，或在页面地址末尾加 #plan=U5。可选 --trial 指向已验证、改前图元与当前快照一致的本地试改目录，补充冻结备份第 48 层封装包络和锁定检查。

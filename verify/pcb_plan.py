@@ -313,7 +313,7 @@ def build_plan(spec=None):
         "units": UNITS,
         "meta": {
             "topology": "tps54302-ddc-enfloat-dual-load-v1",
-            "title": "VoltReach V0.4 TPS54302 12V->5V 双负载 PCB 草稿（显式铜段 + 通孔）",
+            "title": "VoltReach V0.4 TPS54302 12V->5V 双输出接口 PCB 草稿（显式铜段 + 通孔）",
             "draft": True,
             "production_bom": False,
             "package_note": "原理图同步所得临时占位封装；无源器件参数待选型，非生产封装/BOM",
