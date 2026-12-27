@@ -38,6 +38,13 @@ function placementScreen(d,moves,clearance=0){
   const a=p.diameter/2
   viaBoxes.push({id:p.id,l:p.x-a,r:p.x+a,t:p.y+a,b:p.y-a,z:12})
  }
+ // A verified trial optionally supplies layer-48 body boxes.
+ for(const [ref,part] of Object.entries(d.bodies78||{})){
+  const [l,b,r,t]=part.box,m=byRef.get(ref)
+  if(m&&part.lock!==false)return unknown(ref+' 已锁定')
+  const dx=(m?.dx||0)/.0254,dy=(m?.dy||0)/.0254
+  boxes.push({ref,l:l+dx,b:b+dy,r:r+dx,t:t+dy,z:1,body:true})
+ }
  const hulls=[]
  for(const ref of refs){
   const own=boxes.filter(p=>p.ref===ref)
@@ -53,7 +60,7 @@ function placementScreen(d,moves,clearance=0){
    if(p.l<=right&&p.r>=l&&p.t>=b&&p.b<=t)issues.add(ref+' 靠近或重叠 '+(p.ref||p.id))
   }
  }
- return {status:issues.size?'需避让':'未见包络冲突',issues:[...issues],boxes:boxes.filter(p=>refs.has(p.ref))}
+ return {status:issues.size?'需避让':'未见包络冲突',issues:[...issues],boxes:boxes.filter(p=>!p.body&&refs.has(p.ref))}
 }
 function placementChanges(items,moves){
  const offsets=new Map(moves.map(m=>[m.ref,m])),out=[]

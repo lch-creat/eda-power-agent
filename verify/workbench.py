@@ -27,8 +27,9 @@ def data_for(board,ground,page=None,scenario=None,profile=None):
     return data
 
 
-def render(data,title,scenario=None):
+def render(data,title,scenario=None,start_chip=None):
     view=(ROOT/'workbench.html').read_text(encoding='utf8')
+    view=view.replace('/*START_PLAN*/',json.dumps(start_chip).replace('<','\\u003c'),1)
     if scenario:
         from dual_report import render as report
         view=view.replace('<!--TRIAL-->',report(scenario))
@@ -38,7 +39,7 @@ def render(data,title,scenario=None):
     paths=json.dumps(review_routes(data),ensure_ascii=False,allow_nan=False,separators=(',',':')).replace('<','\\u003c')
     view=view.replace('/*ROUTE_EVIDENCE*/',paths,1)
     payload=json.dumps(dict(data,title=title),ensure_ascii=False,allow_nan=False,separators=(',',':')).replace('<','\\u003c')
-    return view.replace('/*DASH_STYLE*/',(ROOT/'dashboard.css').read_text(encoding='utf8')).replace('/*REVIEW*/','\n'.join((ROOT/n).read_text(encoding='utf8') for n in ('feedback_plan.js','feedback_ui.js','stage_tools.js','supply_panel.js','layout_rules.js','layout_view.js','layout_svg.js','placement.js','selection76.js','studio.js','action_rules.js','action_view.js','review_panel.js','dashboard.js'))).replace('/*MODEL*/',payload,1)
+    return view.replace('/*DASH_STYLE*/',(ROOT/'dashboard.css').read_text(encoding='utf8')).replace('/*REVIEW*/','\n'.join((ROOT/n).read_text(encoding='utf8') for n in ('feedback_plan.js','feedback_ui.js','stage_tools.js','supply_panel.js','layout_rules.js','layout_view.js','layout_svg.js','placement.js','decision78.js','selection76.js','studio.js','action_rules.js','action_view.js','review_panel.js','dashboard.js'))).replace('/*MODEL*/',payload,1)
 
 
 def main(argv=None):
@@ -48,6 +49,8 @@ def main(argv=None):
     group.add_argument('--current',action='store_true')
     ap.add_argument('--cli')
     ap.add_argument('--session')
+    ap.add_argument('--plan-chip',help='打开时定位到指定供电级的方案比较')
+    ap.add_argument('--trial',type=Path,help='匹配改前板图的已验证历史目录，补充封装包络')
     ap.add_argument('--sheet',type=Path)
     ap.add_argument('--conditions',type=Path)
     ap.add_argument('--profile',type=Path,help='本板手动核实的芯片引脚和参考电压 JSON')
@@ -77,6 +80,17 @@ def main(argv=None):
         data=data_for(b,a.ground,page,profile=profile)
         data['review']['sheet_sha256']=hashlib.sha256(sheet_bytes).hexdigest() if sheet_bytes else None
         data['review']['catalog_sha256']=hashlib.sha256((ROOT.parent/'design/review_catalog.json').read_bytes()).hexdigest()
+        if a.trial:
+            from copy_center import board_stamp,read,verified_file
+            from copy_review import bodies
+            from copy_trial import one,manifest
+            verified_file(a.trial)
+            base=read(a.trial/'before.json')
+            backup=a.trial/'backup'
+            check(board_stamp(base)==board_stamp(b) and base['components']==b['components'],'历史与当前板图不符')
+            check(manifest(backup)==read(a.trial/'manifest.json'),'历史备份变化')
+            shapes=bodies(one(backup,'epcb2'),base,read(a.trial/'before-checks.json'))
+            data['bodies78']={k:dict(box=v['box'],lock=v['lock']) for k,v in shapes.items()}
         result=None
         if a.conditions:
             config=json.loads(a.conditions.read_bytes())
@@ -90,7 +104,8 @@ def main(argv=None):
             data['regions']=build(b,config['scale'])['regions']
         from review_spacing import attach_spacing
         attach_spacing(data)
-        html=render(data,a.title,result)
+        check(not a.plan_chip or any(t['chip']==a.plan_chip for t in data['stages']),'指定供电级不存在')
+        html=render(data,a.title,result,a.plan_chip)
         if not a.current:a.out.mkdir(parents=True,exist_ok=False)
         summary={k:data[k] for k in ('stages','unresolved','links','lugs','ground','supply','multi_pads','loops')}
         summary.update(snapshot_sha256=sha,has_sheet=bool(page),has_dual=bool(result))

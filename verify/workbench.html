@@ -328,5 +328,7 @@ $('studio74').onclick=()=>openStudio()
  $('geoEntry').onclick=()=>openLayout()
  $('geoEntry').textContent='PCB 布局审查 · '+geoReview.items.length+' 个测量项 ↗'
  choose(ref,rail);view(0)
+ const startChip=new URLSearchParams(location.hash.slice(1)).get('plan')||/*START_PLAN*/
+ if(startChip&&stages.some(s=>s.chip===startChip))openStudio('plan',null,startChip)
 })()
 </script></html>

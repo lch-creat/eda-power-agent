@@ -10,7 +10,7 @@ const detour=r=>r.direct?r.mm/r.direct:0
 const routes74=[...routeEvidence.paths].sort((a,b)=>detour(b)-detour(a))
 studio.path=routes74.find(r=>r.pts)||routes74[0]
 const routeNote='按同网填充、走线、可识别贴片与普通过孔找候选路径。4 mil 网格绘图，5 mil 对照，换层计一格搜索代价，长度不计孔深。通孔端点止于孔缘附近。栅格近似可能跨过微小间隙，不代表真实电流分布、线宽或导通签核。'
-const placeNote='以焊盘外接矩形包络、其他焊盘、过孔和矩形板框初筛。缺器件本体、禁布区、锁定与布线约束。仅比较几何，未重布线、未重算电压或 DRC。'
+const placeNote='以焊盘外接矩形包络、其他焊盘、过孔和矩形板框初筛。'+(D.bodies78?'已加入同版封装包络与锁定检查。':'缺器件本体与锁定信息。')+'不含禁布区与布线约束。仅比较几何，未重布线、未重算电压或 DRC。'
 function pathText(r){
  if(!r.pts)return [r.reason]
  const lines=['4 mil 路径 '+fmt74(r.mm)+' mm · 网格直距 '+fmt74(r.direct)+' mm · '+(r.direct?detour(r).toFixed(2)+' 倍':'重合投影')+' · 5 mil 对照 '+fmt74(r.check_mm)+' mm',
@@ -21,7 +21,7 @@ function pathText(r){
  if(Math.abs(r.check_mm-r.mm)>Math.max(.5,.1*r.mm))lines.push('两档差异较大，需用更细几何复核。')
  return lines
 }
-const plan74=()=>placementPlans(D,geoReview.items,studio.chip,studio.margin)
+const plan74=()=>currentDecision()
 function screenLines74(x,m){
  const screen=placementScreen(D,[{...m,ref:x.ref}])
  return ['零外扩 · '+screen.status,...screen.issues]
@@ -31,10 +31,15 @@ function planText(p){
  if(!studio.chip)return ['缺少试排供电级。']
  const lines=[studio.chip+' · 筛查 '+p.checked+' 个试排组合 · 包络外扩 '+studio.margin+' mm']
  if(p.best){
+  lines.push('当前方案 · '+(p.custom78?'自选子集':p.name78)+' · 总位移 '+fmt74(p.best.moves.reduce((s,m)=>s+Math.hypot(m.dx,m.dy),0))+' mm')
   lines.push('当前选择的本级中心距指标合计缩短 '+fmt74(p.best.gain)+' mm。该和不等于铜路缩短量。')
   for(const m of p.best.moves)lines.push(m.ref+'　ΔX '+Number(m.dx.toFixed(6))+'　ΔY '+Number(m.dy.toFixed(6))+' mm')
   for(const v of p.best.changes)lines.push('#'+v.item.id+' '+geoLabel(v.item)+' '+layoutKinds[v.item.kind][0]+'　'+fmt74(v.item.value)+' → '+fmt74(v.after)+' mm')
  }else lines.push('没有满足当前筛选条件的方案。')
+ if(p.choices?.length){
+  lines.push('同级完整方案对照（勾选子集单独核算）')
+  for(const q of p.choices)lines.push(q.name+' · '+q.moves.map(m=>m.ref).join('、')+' · 逐件保守收益 '+fmt74(q.score)+' mm · 直距指标减少 '+fmt74(q.gain)+' mm · 总位移 '+fmt74(q.cost)+' mm')
+ }
  if(p.rejected.length)lines.push('被排除的尝试包含　'+p.rejected.join('、'))
  return lines
 }
@@ -144,11 +149,12 @@ function studioDraw(svg,allow){
  input.type='number';input.min=0;input.step='any';input.value=studio.margin;input.id='margin74';margin.append(input)
  btn(bar,'重新筛查',()=>{
   if(!Number.isFinite(input.valueAsNumber)||input.valueAsNumber<0){input.setCustomValidity('请填写非负间距');input.reportValidity();return}
-  studio.margin=input.valueAsNumber;picked76.clear();drawBoard()
+  studio.margin=input.valueAsNumber;decision78.clear();picked76.clear();drawBoard()
  })
  input.oninput=()=>{
   input.setCustomValidity('')
   $('combined74').disabled=true
+  $('quick78')?.remove()
   detail.replaceChildren()
   text(detail,'外扩值待应用。请点「重新筛查」后再查看和导出。')
   svg.querySelector('[data-plan]')?.remove()
@@ -157,9 +163,21 @@ function studioDraw(svg,allow){
  }
  if(!stages.length){text(detail,'没有可识别的开关级。');return}
  const q=selectedPlan()
+ if(q.choices.length){
+  const select=document.createElement('select')
+  select.id='quick78';select.setAttribute('aria-label','切换布局方案')
+  if(q.custom78)select.add(new Option('自选子集','',true,true))
+  q.choices.forEach((v,i)=>select.add(new Option(v.name,i,false,!q.custom78&&v.key===q.key78)))
+  select.onchange=()=>{
+   if(select.value==='')return
+   decision78.set(studio.chip,Number(select.value));picked76.delete(studio.chip);studio.show='both';drawBoard()
+  }
+  bar.append(select)
+ }
+ decisionPanel(detail,q)
  planControls(detail,q)
  for(const msg of planText(q))text(detail,msg,'div')
- text(detail,'每级最多取八个器件，按缩短方向试全步、半步、四分之一步，每轮保留至多 16 组。排除使关联指标变长的尝试。结果是局部候选。')
+ text(detail,'每级最多 8 件，按 5 个角度、3 档步长搜索，每轮保留至多 12 组继续组合。仅比较局部候选。')
  if(!q.best||q.issues?.length){$('point').textContent=q.issues?.join('，')||'暂无可用方案';return}
  for(const [v,t] of [['old','原板'],['both','叠加'],['new','拟移后']])
   button(t,()=>{studio.show=v;drawBoard()},studio.show===v).dataset.compare=v

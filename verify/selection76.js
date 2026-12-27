@@ -10,12 +10,14 @@ function selectedPlan(){
  const changes=placementChanges(geoReview.items,mm)
  const screen=placementScreen(D,mm,studio.margin)
  const issues=moves.length?screen.issues.slice():['至少勾选一个器件']
+ const risk=decisionRisk(geoReview.items,mm)
+ if(risk)issues.push(risk)
  if(!boardKey76)issues.push("快照缺少唯一图元标识，只能查看")
  if(moves.some(v=>Math.hypot(v.dx,v.dy)>20||!(v.dx||v.dy)||!/^[RC]\d+$/.test(v.ref)))issues.push('仅支持有效双焊盘 R/C 位移，最大 20 mil')
  if(changes.some(v=>v.gain< -1e-6))issues.push('所选组合使关联距离增加')
  const gain=changes.filter(v=>v.item.chip===studio.chip&&v.item.kind!=='loop'&&(!v.item.best||v.item.best.id===v.item.id)).reduce((a,v)=>a+v.gain,0)
  const draft={schema:'voltreach/placement-1',board:boardKey76,moves:Object.fromEntries(moves.map(v=>[v.ref,[v.dx,v.dy]])),margin:studio.margin/.0254,keepouts:[]}
- return {...p,options,draft,issues,best:moves.length?{moves:mm,changes,screen,gain}:null}
+ return {...p,options,draft,issues,key78:p.best.key,name78:p.best.name,custom78:moves.length!==options.length,best:moves.length?{moves:mm,changes,screen,gain}:null}
 }
 function planControls(detail,p){
  if(!p.options)return
