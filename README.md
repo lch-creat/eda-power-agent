@@ -2,6 +2,17 @@
 
 ## 从这里开始
 
+### 从固定规格生成本地工程
+
+在嘉立创专业版进入本地文件模式，确认 lceda-pro 可用。以下命令会自动新建独立工程，生成原理图和双层 PCB，保存并重开检查。每次用全新的结果目录。只想离线检查时省略 --create-local。
+
+    python -B verify/assist.py "12V转5V输出2A" --create-local --out out/my-buck
+
+打开 out/my-buck/index.html 看图和复验依据。将 VoltReach-project.zip 完整解压后，用嘉立创打开 project 内的 .eprj3 文件，其他目录和文件须一起保留。若生成中断，查看 created.json、sch_gen.log、pcb_gen.log 确认停在哪一步，保留失败工程供复核，不能对已有板重置。
+
+模板使用 TPS54302、12 V 固定输入和 5 V 输出，J2 带载、J3 同网备用。2 A 为持续负载要求，±3% 和 0.4 V 输入纹波为示例假设。封装和器件参数待选型。未铺地平面，没有完成负载端电压、热性能、EMI 或实物稳定性验证。LOCAL_VERIFIED 仅表示工程结构与规则检查通过。
+
+
 准备 Python 3.10 或更高版本。下载并解压整个仓库，在含 SKILL.md 的目录中运行。使用支持本地 Skill 的 Agent 时，将完整目录以 eda-power-agent 名称放入它支持的技能目录，重新加载并确认能调用。Windows 可直接运行 VoltReach.pyw。
 
 | 想做什么 | 从仓库根目录运行 |

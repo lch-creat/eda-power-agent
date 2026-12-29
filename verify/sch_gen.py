@@ -40,6 +40,7 @@ import hashlib
 import json
 import os
 import shutil
+import uuid
 import subprocess
 import sys
 import time
@@ -700,13 +701,14 @@ def cmd_generate(args):
         return 4
 
     # 3) 暂存目录（ASCII）——JS 只往这里写 PNG/BOM
-    stage_root = os.path.abspath(args.stage_dir or os.path.join(REPO, ".tmp", "v03_stage"))
+    stage_root = os.path.join(os.path.abspath(args.stage_dir or os.path.join(REPO, ".tmp", "v03_stage")), uuid.uuid4().hex)
     pre_stage = os.path.join(stage_root, "pre")
     post_stage = os.path.join(stage_root, "post")
     for d in (pre_stage, post_stage):
-        if os.path.isdir(d):
-            shutil.rmtree(d)
-        os.makedirs(d, exist_ok=True)
+        if os.path.exists(d):
+            print("暂存目录已存在，请选择新的 --stage-dir")
+            return 2
+        os.makedirs(d, exist_ok=False)
     if not pre_stage.isascii():
         print("stage-dir 需为 ASCII 路径（EDA 落盘暂存）: %s" % stage_root)
         return 2

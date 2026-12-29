@@ -55,6 +55,9 @@ def design(a):
         return dict(status='BLOCKED',reason='计算闸门未通过，请核对 schematic 目录中的报告')
     require(rc==0,'原理图计划未通过')
     require(pcb_gen.main(['plan','--out-dir',str(a.out/'pcb')])==0,'PCB 几何计划未通过')
+    if a.create_local:
+        from local_design import generate
+        return dict(generate(a.out,current),assumptions=notes,amps=current)
     return dict(status='DRAFT_ONLY',assumptions=notes,amps=current,
                 scope='原理图和 PCB 为离线计划，未写入 EDA。确认参数和空白隔离工程后才能生成可编辑工程。')
 
@@ -180,10 +183,13 @@ def main(argv=None):
     p.add_argument('--session')
     p.add_argument('--target')
     p.add_argument('--chip')
+    p.add_argument('--create-local',action='store_true',help='仅为设计请求新建本地工程并保存重开复验')
     p.add_argument('--apply-copy',action='store_true')
     a=p.parse_args(argv)
     try:
         task=classify(a.request)
+        require(not a.create_local or (task=='design' and not any((a.apply_copy,a.project,a.plan,a.trial,a.session,a.capture,a.target,a.chip))),
+                '新建设计不得指定已有工程、会话或副本计划')
         require(not a.apply_copy or ('副本' in a.request and re.search('修改|优化|移动|应用',a.request)
                 and not re.search('不要|不允许|禁止|仅预览|只读|暂不|别改|不改|不写|不动|不执行|不应用|先看|仅检查',a.request)),
                 '应用需明确要求修改副本，遇只读或否定表述停止')

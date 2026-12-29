@@ -5,7 +5,7 @@ from pathlib import Path
 
 def page(r):
     title={'design':'电源设计','review':'工程审查','layout':'布局建议','expand':'增载试算','copy':'副本复验'}[r['task']]
-    state={'DRAFT_ONLY':'离线草稿','NEEDS_INPUT':'还需补充条件','REVIEW_ONLY':'已生成只读工作台',
+    state={'LOCAL_VERIFIED':'本地工程 · 保存重开复验通过','DRAFT_ONLY':'离线草稿','NEEDS_INPUT':'还需补充条件','REVIEW_ONLY':'已生成只读工作台',
            'BLOCKED':'规格未通过','SCENARIOS_ONLY':'情景计算 · 未作整板判定',
            'COPY_VERIFIED':'副本已重开复验','CONFIRMATION_REQUIRED':'等待确认 · 未写板'}[r['status']]
     body=[]
@@ -38,7 +38,18 @@ def page(r):
             text(f'{ref}　ΔX {x:g} mil　ΔY {y:g} mil')
         link('查看改前与改后','comparison.html')
     if 'workbench' in r:link('打开原工况工作台','board/index.html')
-    if r['status']=='DRAFT_ONLY':
+    if r['status']=='LOCAL_VERIFIED':
+        c=r['counts']
+        text(f"{c['components']} 个器件 · {c['pads']} 个焊盘 · {c['lines']} 段铜线 · {c['vias']} 个过孔")
+        link('下载完整工程 ZIP','VoltReach-project.zip')
+        text('请保留 project 完整目录，用嘉立创专业版打开其中的 .eprj3 文件。')
+        text('ERC 和 DRC 仅检查已配置规则。电感、电容、接插件等无源件为占位封装，尚未核对量产料号。')
+        for title,f in [('原理图 · 重开后导出','schematic.png'),('PCB · 重开数据绘制','pcb.svg')]:
+            link(title,f)
+            body.append('<img alt="'+title+'" src="'+f+'" style="width:100%;display:block;margin:12px auto">')
+        link('原理图复验','sch-live/verify_report.json')
+        link('PCB 复验','pcb-live/verify_report.json')
+    if r['status'] in ('DRAFT_ONLY','LOCAL_VERIFIED'):
         link('设计核算','schematic/calc_summary.txt')
         link('原理图计划','schematic/plan.json')
         link('PCB 计划','pcb/pcb_plan.json')

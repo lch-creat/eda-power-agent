@@ -15,7 +15,7 @@ description: 嘉立创 EDA 电源设计与供电余量分析。用户要设计 T
 
 ## 五类请求
 
-1. 设计。固定 12 V 转 5 V 的单路持续电流草稿可运行 python -B verify/assist.py "12V转5V输出2A" --out out/design 。数字取自需求。候选 TPS54302、±3% 窗口、纹波及无源器件假设须明示。J2 带载，J3 备用。输出为离线计划。需要生成可编辑工程时，确认用户认可参数和全新隔离空工程，按 docs/ENGINEERING.md 的 sch_gen generate、pcb_gen generate 顺序保存重开复核。禁止把草稿称为生产设计。其他输入范围或拓扑不套用示例。
+1. 设计。固定 12 V 转 5 V 的单路持续电流草稿可运行 python -B verify/assist.py "12V转5V输出2A" --out out/design 。数字取自需求。候选 TPS54302、±3% 窗口、纹波及无源器件假设须明示。J2 带载，J3 备用。默认输出为离线计划。用户明确要求实画且已确认草稿假设时，加 --create-local 并指定新的 --out 目录。仅支持已连接、版本匹配、单一本地工程根目录的离线或半离线客户端。自动新建唯一工程，禁止附带已有工程或会话。完成后给出结果页和 VoltReach-project.zip。禁止把草稿称为生产设计。其他输入范围或拓扑不套用示例。
 2. 审查当前 PCB。运行 python -B verify/assist.py "检查当前工程" --out out/check ，必要时附 --session ID。双读并生成工作台。需要真实原理图时先在桌面入口对同一工程读取原理图和 PCB。缺同版图纸不得把推测当作功能脚事实。回放改用 --capture DIR（含 first.json、second.json，可附 sheet.json、conditions.json）。
 3. 增载。先确认实际增量和接入点。已确认的双路共地配置用 python -B verify/assist.py "增加500mA" --capture DIR --target "+3.3V" --out out/add 。未指定目标则逐路单独试算，不能把每个接地组合视为实际接法。单源显式无环双负载使用 verify/ask_board.py --add 500mA --out out/query ，按返回的问题补充条件，按快照摘要绑定。不得自行确认无铜面、假设未知过孔零阻或在未知目标上给出确定余量。
 4. 布局。用 python -B verify/assist.py "检查PCB布局和布线" --capture DIR --out out/layout 。已知供电级可加 --chip U5，既有同版复验目录可加 --trial DIR。查看电源树、原图、板图和工况，逐项指出证据、影响、建议和未验证内容。导出候选 JSON 不写板。
@@ -23,6 +23,6 @@ description: 嘉立创 EDA 电源设计与供电余量分析。用户要设计 T
 
 ## 回复与证据
 
-检查 answer.json 的 status 和 index.html。退出 0 代表流程有输出。DRAFT_ONLY 为计划，REVIEW_ONLY 为只读，SCENARIOS_ONLY 为情景试算，NEEDS_INPUT 与 CONFIRMATION_REQUIRED 均不表示完成，BLOCKED 禁止写入。COPY_VERIFIED 只证明本次副本结构与规则复核通过。参数缺失时先报告可确认部分，再询问影响结论的关键条件。电压取负载自身两端之差。区分几何估算、模型计算、规则检查和实物测量。
+检查 answer.json 的 status 和 index.html。退出 0 代表流程有输出。DRAFT_ONLY 为计划，REVIEW_ONLY 为只读，SCENARIOS_ONLY 为情景试算，NEEDS_INPUT 与 CONFIRMATION_REQUIRED 均不表示完成，BLOCKED 禁止写入。LOCAL_VERIFIED 表示新建草稿已通过保存重开、标注、网表、规则和交付文件核对。COPY_VERIFIED 只证明本次副本结构与规则复核通过。参数缺失时先报告可确认部分，再询问影响结论的关键条件。电压取负载自身两端之差。区分几何估算、模型计算、规则检查和实物测量。
 
 专业命令和边界按需查看 [工程手册](docs/ENGINEERING.md)、[工作台](docs/WORKBENCH.md)、[双路模型](docs/DUAL_DC.md)。冲突时以当前校验器和写入保护为准，禁用 --reset。

@@ -244,7 +244,7 @@ def _load_annotation_texts(spec):
     loads = (spec.get("request") or {}).get("loads") or []
     if len(loads)==1:
         return [{"role":"load_a_label","x":1005,"y":590,"text":"J2 负载 %s %g A"%(loads[0]["id"],loads[0]["current_a"])},
-                {"role":"load_b_label","x":1005,"y":382,"text":"J3 同网备用（未接负载）"}]
+                {"role":"load_b_label","x":973,"y":382,"text":"J3 同网备用（未接负载）"}]
     if len(loads) < 2:
         return []
     def _fmt(v):
