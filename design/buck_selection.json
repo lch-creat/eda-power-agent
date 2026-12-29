@@ -1,0 +1,127 @@
+[
+  {
+    "model": "TPS54302",
+    "aliases": [
+      "TPS54302DDCR"
+    ],
+    "doc": "SLVSDG6C",
+    "vin_v": [
+      4.5,
+      28
+    ],
+    "max_a": 3,
+    "fb_v": 0.596,
+    "khz": 400,
+    "fb_condition": "VIN = 12 V",
+    "frequency": "固定，中心频率典型值",
+    "pins": {
+      "vin": "3",
+      "gnd": "1",
+      "sw": "2",
+      "fb": "4",
+      "boot": "6"
+    },
+    "notes": "同步整流，复核自举电容、最短导通时间及轻载模式。",
+    "pages": {
+      "vin_v": 4,
+      "max_a": 1,
+      "fb_v": 5,
+      "khz": 5,
+      "pins": 3
+    }
+  },
+  {
+    "model": "TPS54202",
+    "aliases": [
+      "TPS54202DDCR"
+    ],
+    "doc": "SLVSD26C",
+    "vin_v": [
+      4.5,
+      28
+    ],
+    "max_a": 2,
+    "fb_v": 0.596,
+    "khz": 500,
+    "fb_condition": "VIN = 12 V",
+    "frequency": "固定，中心频率典型值",
+    "pins": {
+      "vin": "3",
+      "gnd": "1",
+      "sw": "2",
+      "fb": "4",
+      "boot": "6"
+    },
+    "notes": "同步整流，复核自举电容、最短导通时间及轻载模式。",
+    "pages": {
+      "vin_v": 4,
+      "max_a": 1,
+      "fb_v": 5,
+      "khz": 5,
+      "pins": 3
+    }
+  },
+  {
+    "model": "TPS54331",
+    "aliases": [
+      "TPS54331DR"
+    ],
+    "doc": "SLVS839H",
+    "vin_v": [
+      3.5,
+      28
+    ],
+    "max_a": 3,
+    "fb_v": 0.8,
+    "khz": 570,
+    "fb_condition": "电气特性表典型值",
+    "frequency": "固定，VIN = 12 V、25 °C 典型值",
+    "pins": {
+      "vin": "2",
+      "gnd": "7",
+      "sw": "8",
+      "fb": "5",
+      "boot": "1"
+    },
+    "notes": "外置续流二极管，需设计补偿网络并核算二极管损耗。",
+    "pages": {
+      "vin_v": 4,
+      "max_a": 1,
+      "fb_v": 5,
+      "khz": 6,
+      "pins": 3
+    }
+  },
+  {
+    "model": "TPS54360",
+    "aliases": [
+      "TPS54360DDAR"
+    ],
+    "doc": "SLVSBB4G",
+    "vin_v": [
+      4.5,
+      60
+    ],
+    "max_a": 3.5,
+    "fb_v": 0.8,
+    "khz": 600,
+    "fb_condition": "电气特性表典型值",
+    "frequency": "可调，采用手册设计示例 600 kHz，需配置 RT",
+    "pins": {
+      "vin": "2",
+      "gnd": "7",
+      "sw": "8",
+      "fb": "5",
+      "boot": "1"
+    },
+    "notes": "外置续流二极管，需设计补偿网络并核算二极管损耗。",
+    "pages": {
+      "vin_v": 7,
+      "max_a": 5,
+      "fb_v": 7,
+      "khz": 26,
+      "pins": 4
+    },
+    "vout_max": 58.8
+  }
+]

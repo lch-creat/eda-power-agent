@@ -5,7 +5,7 @@ from pathlib import Path
 
 def page(r):
     title={'design':'电源设计','review':'工程审查','layout':'布局建议','expand':'增载试算','copy':'副本复验'}[r['task']]
-    state={'LOCAL_VERIFIED':'本地工程 · 保存重开复验通过','DRAFT_ONLY':'离线草稿','NEEDS_INPUT':'还需补充条件','REVIEW_ONLY':'已生成只读工作台',
+    state={'SELECTION_ONLY':'已完成选型初筛','LOCAL_VERIFIED':'本地工程 · 保存重开复验通过','DRAFT_ONLY':'离线草稿','NEEDS_INPUT':'还需补充条件','REVIEW_ONLY':'已生成只读工作台',
            'BLOCKED':'规格未通过','SCENARIOS_ONLY':'情景计算 · 未作整板判定',
            'COPY_VERIFIED':'副本已重开复验','CONFIRMATION_REQUIRED':'等待确认 · 未写板'}[r['status']]
     body=[]
@@ -13,6 +13,7 @@ def page(r):
         body.append('<p>'+escape(str(v))+'</p>')
     def link(name,path):
         body.append('<a href="'+escape(path,quote=True)+'">'+escape(name)+'</a>')
+    if r.get('selection'):link('打开芯片对比与外围计算','selection.html')
     for key in ('scope','notice','question','reason'):
         if key in r:text(r[key])
     for item in r.get('assumptions',[]):text(item)

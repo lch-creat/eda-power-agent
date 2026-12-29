@@ -32,7 +32,27 @@ def increment(text):
     return n
 
 
+def selection(a, report):
+    from buck_compare import sheet
+    save(a.out/'selection.json',report)
+    (a.out/'selection.html').write_text(sheet(report),encoding='utf8')
+
+
 def design(a):
+    from buck_select import screen, parse, check_template, QUERY
+    hit=QUERY.fullmatch(re.sub(r'\s+', '', a.request))
+    range_only=hit and (hit.group(2) or float(hit.group(1))!=12 or float(hit.group(3))!=5)
+    if a.model or '选型' in a.request or range_only:
+        report=screen(*parse(a.request),model=a.model)
+        chosen=next((x for x in report['rows'] if x['model']==report['selected']),None)
+        if '选型' in a.request or not chosen or not chosen['template']:
+            selection(a,report)
+            rejected=chosen['reasons'] if chosen else []
+            empty=not any(not x['reasons'] for x in report['rows'])
+            reason='、'.join(rejected) or ('没有符合基本条件的型号' if empty else '仅完成初筛，详见候选与外围计算')
+            return dict(status='BLOCKED' if rejected or empty or a.create_local else 'SELECTION_ONLY',
+                        reason=reason,model=report['selected'],scope='未生成图纸，未写入 EDA。出图仅支持固定 12 V 转 5 V 的 TPS54302。')
+
     import sch_gen,sch_spec,pcb_gen
     # Only accept a single unambiguous fixed voltage and continuous output.
     text=re.sub(r'\s+','',a.request)
@@ -48,12 +68,17 @@ def design(a):
     notes=['候选芯片 TPS54302；单路 J2，J3 同网备用；按持续负载、±3% 和输入纹波 0.4 V 峰峰值试算。']
     spec=sch_spec.build_spec(normalized,meta_notes=notes)
     spec['original_request']=a.request
+    report=screen(float(vin),float(vin),float(vout),current,a.model or 'TPS54302')
+    check_template(report,spec)
+    selection(a,report)
     f=a.out/'spec.json'
     save(f,spec)
     rc=sch_gen.main(['plan','--spec',str(f),'--out-dir',str(a.out/'schematic')])
     if rc==3:
         return dict(status='BLOCKED',reason='计算闸门未通过，请核对 schematic 目录中的报告')
     require(rc==0,'原理图计划未通过')
+    from buck_select import verify_plan
+    verify_plan(report,read(a.out/'schematic/plan.json'))
     require(pcb_gen.main(['plan','--out-dir',str(a.out/'pcb')])==0,'PCB 几何计划未通过')
     if a.create_local:
         from local_design import generate
@@ -183,11 +208,15 @@ def main(argv=None):
     p.add_argument('--session')
     p.add_argument('--target')
     p.add_argument('--chip')
+    p.add_argument('--model',help='设计用芯片型号，不是板上位号')
     p.add_argument('--create-local',action='store_true',help='仅为设计请求新建本地工程并保存重开复验')
     p.add_argument('--apply-copy',action='store_true')
     a=p.parse_args(argv)
     try:
         task=classify(a.request)
+        require(a.model is None or (task=='design' and a.model.strip()),'--model 仅用于降压设计，请指定型号')
+        require(task!='design' or not a.chip,'设计请用 --model 指定型号')
+        require(not a.create_local or '选型' not in a.request,'选型请求不能写入 EDA')
         require(not a.create_local or (task=='design' and not any((a.apply_copy,a.project,a.plan,a.trial,a.session,a.capture,a.target,a.chip))),
                 '新建设计不得指定已有工程、会话或副本计划')
         require(not a.apply_copy or ('副本' in a.request and re.search('修改|优化|移动|应用',a.request)
@@ -202,6 +231,7 @@ def main(argv=None):
         a.out.mkdir(exist_ok=False,parents=True)
         result=design(a) if task=='design' else copy_flow(a) if task=='copy' else board(a,task)
         result['task']=task
+        if task=='design' and (a.out/'selection.html').exists():result['selection']='selection.html'
         save(a.out/'answer.json',result)
         from assist_report import page
         with (a.out/'index.html').open('x',encoding='utf8') as f:
