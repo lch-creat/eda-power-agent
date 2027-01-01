@@ -33,6 +33,7 @@ def page(r):
                 body.append('<tr>'+''.join('<td>'+escape(v)+'</td>' for v in
                     [' / '.join(case['lugs']),volts(case['before_v']),volts(case['after_v']),label])+'</tr>')
             body.append('</table></div></details></section>')
+        link('接着测算 · 确认地孔与源能力','board/index.html#increment')
         text('还需确认 · '+'、'.join(r['questions']))
     if 'moves' in r:
         for ref,(x,y) in r['moves'].items():

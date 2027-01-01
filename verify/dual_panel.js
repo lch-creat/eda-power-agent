@@ -44,6 +44,64 @@ function screenGround(D,r,pairs){
  if(results.some(x=>!Number.isFinite(x.margin)))return {reason:'复算数据不完整，无法排序。'}
  return {results,on,missing:on.some(i=>r[i].cap===null)}
 }
+function assessIncrement(D,before,after,target,ports,watts,confirmed){
+ const names=D.spec.rails.map(r=>r.net),violations=[],missing=[]
+ const name=names[target],total=after.reduce((s,r)=>s+r.a*r.v,0)
+ const prefix=name+' +'+Number((after[target].a-before[target].a).toPrecision(8))+' A'
+ if(!(after[target].a>before[target].a))
+  return {valid:false,title:'增量低于当前数值精度。',advice:'',violations,missing:['增量无效']}
+ if(watts!==null&&!(Number.isFinite(watts)&&watts>0))
+  return {valid:false,title:'请填写正的可用输出功率或留空。',advice:'',violations,missing:['功率输入无效']}
+ if(!confirmed)missing.push('核实增载对象和实际地孔')
+ if(watts===null)missing.push('填写总输出功率')
+ const upper=[],ranges=[]
+ if(watts!==null){
+  const fixed=after[1-target]
+  upper.push([(watts-fixed.v*fixed.a)/after[target].v,'总功率'])
+  if(total>watts+1e-10)violations.push('总输出功率超出 '+(total-watts).toFixed(3)+' W')
+ }
+ // Envelope of the supplied numerical variants, not a bound on physical error.
+ let lower=0,possible=true
+ const active=after.map(q=>q.a?q:{...q,low:null,high:null})
+ for(const mesh of D.meshes)for(const h of [0,1,2]){
+  const test=dualBudget(D.forward.map(line=>[0,line[h]]),mesh.matrix,active,ports,target)
+  possible=possible&&test.feasible
+  lower=Math.max(lower,test.lo)
+  for(const [a,k,tag] of test.tags)upper.push([a,names[k]+' '+tag])
+  test.rows.forEach((x,k)=>{
+   if(!ranges[k])ranges[k]=[x.terminal,x.terminal]
+   ranges[k]=[Math.min(ranges[k][0],x.terminal),Math.max(ranges[k][1],x.terminal)]
+  })
+ }
+ after.forEach((q,k)=>{
+  if(!q.a){ranges[k]=null;return}
+  if(q.cap===null)missing.push(names[k]+' 电流上限')
+  else if(q.a>q.cap+1e-10)violations.push(names[k]+' 电流超限')
+  if(q.low===null)missing.push(names[k]+' 电压窗')
+  else{
+   if(ranges[k][0]<q.low-1e-10)violations.push(names[k]+' 存在欠压情形')
+   if(ranges[k][1]>q.high+1e-10)violations.push(names[k]+' 存在过压情形')
+  }
+ })
+ const hi=Math.min(...upper.map(v=>v[0]))
+ const bindings=[...new Set(upper.filter(v=>Math.abs(hi-v[0])<1e-9).map(v=>v[1]))]
+ const feasible=possible&&hi>=lower-1e-10&&hi>=0
+ const state=violations.length?'LIMIT_EXCEEDED':missing.length?'UNDETERMINED':'CONDITIONAL'
+ const result=violations.length?violations.join('、'):missing.length?'条件不全，暂不能判定':'所填条件内满足'
+ let advice='增载后两路源端共需 '+total.toFixed(3)+' W。'
+ if(!feasible)advice+='当前接线和已填约束没有共同可用区间，请检查另一支路与供电能力。'
+ else if(Number.isFinite(hi)){
+  const excess=after[target].a-hi
+  advice+='已填约束交集 '+lower.toFixed(4)+'–'+hi.toFixed(4)+' A，上限受 '+bindings.join('、')+' 限制。'
+  if(excess>1e-10)advice+='相对计划至少下调约 '+excess.toFixed(4)+' A。'
+  if(after[target].a<lower-1e-10)advice+='计划电流低于区间下限，请复核源电压与过压风险。'
+ }
+ if(missing.length)advice+='待补充：'+missing.join('、')+'。'
+ advice+='比较已有网格与正线参数组合，未验证温升、瞬态和上游动态响应。'
+ return {valid:true,title:(confirmed?'':'假设接线 · ')+prefix+' · '+result,advice,state,violations,missing,
+   total_w:total,range_v:ranges,interval_a:feasible?[lower,Number.isFinite(hi)?hi:null]:null,bindings}
+}
+
 function startDual(D){
  const el=id=>document.getElementById('d'+id),rails=D.spec.rails,names=rails.map(r=>r.net)
  const M=D.meshes.at(-1).matrix,paths=D.basis,gs=D.spec.lugs
@@ -142,6 +200,7 @@ function startDual(D){
   a.forEach((v,i)=>{el('Slider'+i).value=v;el('A'+i).value=v});update()
  }
  function setPorts(pair){
+  el('Actual').checked=false
   pair.forEach((n,i)=>el('G'+i).selectedIndex=n%count);update()
  }
  function reset(){
@@ -150,7 +209,9 @@ function startDual(D){
    el('Low'+i).value=r.limits_v?.[0]??'';el('High'+i).value=r.limits_v?.[1]??''
    el('Limit'+i).value=r.max_a??''
   })
-  el('Add').value=1;face=0;el('Vary').selectedIndex=0;remembered=rails.map(r=>r.amps||1);currents(rails.map(r=>r.amps))
+  el('Actual').checked=false;el('Watts').value=''
+  el('Add').value=D.increment_request?.amps??1;face=0
+  el('Vary').selectedIndex=Math.max(0,names.indexOf(D.increment_request?.target));remembered=rails.map(r=>r.amps||1);currents(rails.map(r=>r.amps))
  }
  function read(id){
   const f=el(id)
@@ -168,6 +229,9 @@ function startDual(D){
   if(!baseline||!point)return
   const fields=[['a','电流'],['v','源电压'],['low','下限'],['high','上限'],['cap','限流']]
   const changes=[]
+  if(baseline.watts!==point.watts)changes.push('总输出功率')
+  if(baseline.add!==point.add)changes.push('增量')
+  if(baseline.target!==point.target)changes.push('增载网络')
   const head=t.insertRow()
   for(const name of ['电源','接地点','负载 A','源电压 V','正线 mV','地端 mV','端电压 V','端电压变化','约束状态']){
    const h=document.createElement('th');h.textContent=name;head.append(h)
@@ -208,6 +272,10 @@ function startDual(D){
    for(const [k,v] of Object.entries({A:q.a,Slider:q.a,S:q.v,Low:q.low,High:q.high,Limit:q.cap}))el(k+i).value=v??''
    el('G'+i).selectedIndex=baseline.ports[i]%count
   })
+  el('Add').value=baseline.add
+  el('Watts').value=baseline.watts
+  el('Vary').selectedIndex=baseline.target
+  el('Actual').checked=false
   remembered=baseline.memory.slice()
   update()
   el('G0').dispatchEvent(new Event('input',{bubbles:true}))
@@ -217,15 +285,20 @@ function startDual(D){
   const valid=r.every(q=>q.a!==null&&q.a>=0&&q.a<=10&&q.v>0&&q.v<=100&&(q.low===null&&q.high===null||q.low>0&&q.high>=q.low&&q.high<=100)&&(q.cap===null||q.cap>0&&q.cap<=100))
   el('Error').textContent=valid?'':'请检查电流（0–10 A）、源端电压与成对输入的电压上下限。电压和可选电流上限须大于 0 且不超过 100。'
   el('Report').hidden=!valid
+  el('Download').disabled=true;el('Download').onclick=null
+  el('Decision').textContent='';el('Advice').textContent=''
   el('Rails').stageBudget=null
   el('Rails').groundAdvice=null
   el('Rails').groundNames=null
   if(!valid){el('Rails').dispatchEvent(new Event('trial-ready'));el('Options').replaceChildren();el('Screen').textContent='';comparePoint(null);for(let i=0;i<2;i++)for(const k of ['Vout','Effect','Status'])el(k+i).textContent='—';return}
   r.forEach((q,i)=>{if(q.a>0)remembered[i]=q.a})
+  const portKey=[el('G0').value,el('G1').value,el('Vary').selectedIndex].join('|')
+  if(el('Actual').dataset.pair!==portKey)el('Actual').checked=false
+  el('Actual').dataset.pair=portKey
   const target=el('Vary').selectedIndex,idx=count*el('G0').selectedIndex+el('G1').selectedIndex
   const data=pairs.map(p=>dualBudget(D.forward,M,r,p,target)),sel=data[idx],ports=pairs[idx]
   el('Rails').groundNames=ports.map(label)
-  comparePoint({r,ports,rows:sel.rows,memory:remembered.slice()})
+  comparePoint({r,ports,rows:sel.rows,memory:remembered.slice(),target,add:el('Add').value,watts:el('Watts').value})
   el('Rails').stageBudget=r.map((q,i)=>{
    const band=dualBudget(D.forward,M,r,ports,i)
    return {...q,terminal:sel.rows[i].terminal,forward:D.forward[i][1]*q.a,band}
@@ -294,13 +367,31 @@ function startDual(D){
     for(const c of cols)tr.insertCell().textContent=c
    })
    trial.append(tbl)
+   const watts=read('Watts'),confirmed=el('Actual').checked
+   const out=assessIncrement(D,r,next,target,ports,watts,confirmed)
+   el('Decision').textContent=out.title
+   el('Decision').style.color=out.violations.length?'#a23020':out.missing.length?'#885300':'#06665d'
+   el('Advice').textContent=out.advice
+   if(out.valid){
+    el('Download').disabled=false
+    el('Download').onclick=()=>{
+     const record={schema:'voltreach.increment.v1',snapshot:D.snapshot_sha256,trial:true,
+       target:names[target],add_a:add,rails:names,ground_ids:ports.map(i=>gs[i%count]),
+       ground_labels:ports.map(label),confirmed,available_w:watts,before:r,after:next,
+       before_v:sel.rows.map((v,i)=>r[i].a?v.terminal:null),after_v:after.rows.map((v,i)=>next[i].a?v.terminal:null),
+       decision:out}
+     const a=document.createElement('a')
+     a.href=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:'application/json'}))
+     a.download='VoltReach-increment.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+    }
+   }
   }
   const cap=el('Cap');cap.className='detail'
   if(r[1-target].a===0)cap.textContent='另一支路已关断，双开增流区间暂停显示。可查看上表单路试算。'
   else if(r.some(q=>q.low===null))cap.textContent='填入两路允许电压范围后，才计算增流余量。可先选择示例窗口试算。'
   else{
    const tag=sel.tags.map(([,i,k])=>names[i]+' '+k).join('、')
-   const info=!sel.feasible?'当前约束下无可用区间。':!sel.inside?'当前电流不在可用区间内。': '仅按已填约束还可增加 '+fmt(sel.more)+' A。'
+   const info=!sel.feasible?'当前约束下无可用区间。':!sel.inside?'当前电流不在可用区间内。': '仅按当前网格的电压与支路限流（不含总功率）还可增加 '+fmt(sel.more)+' A。'
    cap.textContent=info+(sel.feasible?' 条件区间 '+fmt(sel.lo)+'–'+fmt(sel.hi)+' A，继续增流先碰到 '+tag+'。':'')+
     ' 两路均按接通约束计算。'+(r.some(q=>q.cap===null)?'未填的电流上限未计入。':'')+' 不代表安全载流。'
    if(!sel.inside)cap.classList.add('bad')
@@ -337,11 +428,14 @@ function startDual(D){
  makeInputs()
  el('Both').onclick=()=>currents(remembered);el('Reset').onclick=reset
  el('Top').onclick=()=>{face=0;update()};el('Bottom').onclick=()=>{face=1;update()}
- el('Vary').onchange=update;el('Add').oninput=update
+ const unconfirm=()=>{el('Actual').checked=false}
+ for(const id of ['G0','G1','Vary'])el(id).addEventListener('input',unconfirm,true)
+ el('Vary').onchange=()=>{unconfirm();update()};el('Add').oninput=update
+ el('Actual').onchange=update;el('Watts').oninput=update
  const d=D.spec
  el('Basis').textContent='各路正端与地参考焊盘 ID 分别为 '+rails.map(r=>r.net+' '+r.positive+' → '+r.out+'，地参考 '+r.reference).join('；')+'。假设双面铜厚 '+d.copper_um+' µm、层间 '+d.length_mm+' mm、孔铜 '+d.plating_um+' µm、电阻率 '+d.rho+' Ω·m。6 / 5 / 4 mil 三档网格检查，显示采用 4 mil。'
  const sample=document.createElement('button');sample.textContent='试用标称 ±1% 窗口'
  sample.onclick=()=>{rails.forEach((r,i)=>{el('Low'+i).value=Number((r.source_v*.99).toPrecision(10));el('High'+i).value=Number((r.source_v*1.01).toPrecision(10))});update()}
  el('Preset').append(sample);reset()
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={dualBudget,screenGround}
+if(typeof module!=='undefined'&&module.exports)module.exports={dualBudget,screenGround,assessIncrement}

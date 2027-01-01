@@ -126,7 +126,7 @@ def expansion(model,delta,target):
                             range_v=[min(vals),max(vals)],cases=cases))
     missing=[]
     if not target:missing.append('新增模块接哪一路')
-    missing.append('两路实际使用的接地孔')
+    missing.extend(['两路实际使用的接地孔','两路源端可同时提供的总输出功率'])
     for r in rails:
         if r.get('limits_v') is None:missing.append(r['net']+' 负载允许电压范围')
         if r.get('max_a') is None:missing.append(r['net']+' 电流上限')
@@ -165,7 +165,13 @@ def board(a,task):
         except ImportError as exc:
             raise ValueError('双路分析需要 NumPy、SciPy，请运行 python -m pip install -r requirements-analysis.txt') from exc
     models=[]
-    require(workbench.main(args,on_model=models.append)==0,'请检查工程身份、工况与依赖项')
+    def capture_model(model):
+        if task=='expand':
+            names=[r['net'] for r in model['spec']['rails']]
+            require(not a.target or a.target in names,'未找到目标电源网络')
+            model['increment_request']=dict(amps=delta,target=a.target)
+        models.append(model)
+    require(workbench.main(args,on_model=capture_model)==0,'请检查工程身份、工况与依赖项')
     info=read(a.out/'board/topology.json')
     result=dict(status='REVIEW_ONLY',workbench='board/index.html',snapshot=info['snapshot_sha256'],
                 stages=[s['chip'] for s in info['stages']],sheet=info['has_sheet'],dual=info['has_dual'])

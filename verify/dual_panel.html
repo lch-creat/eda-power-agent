@@ -44,6 +44,14 @@
 <div class="line"><b>给哪一路增流</b><select id="dVary" aria-label="选择增流对象"></select><small>其余负载电流固定，按两路允许电压和已填电流上限联合反求。</small></div>
 <div class="line top"><label>再加 <input id="dAdd" type="number" step=".05" min="0" max="10" value="1"> A</label>
 <small>仅在同一端子试算。下方热图和地孔组合保持原工况。</small></div>
+<div class="detail">
+<div class="line"><label>两路可同时提供的总输出功率 <input type="number" id="dWatts" min="0" step="any" placeholder="未知"> W</label>
+<label><input type="checkbox" id="dActual"> 已核实增载对象及两个实际接地孔</label></div>
+<small>填两路源端分给这两路负载的可用输出功率，已扣除损耗和其他负载。不要直接填适配器铭牌功率。两路各自的电流上限在上方填写。</small>
+<div role="status" id="dDecision" style="margin:10px 0;font-weight:700;overflow-wrap:anywhere"></div>
+<div id="dAdvice"></div>
+<button id="dDownload" disabled>导出本次增载复核 JSON</button>
+</div>
 <div id="dTrial" class="scroll"></div>
 <div id="dCap" class="detail"></div>
 <div class="tile"><h3>换一个接地点，能留多少电压余量？</h3>

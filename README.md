@@ -2,6 +2,18 @@
 
 ## 从这里开始
 
+**先体验完整流程**　下载并解压仓库，在含 SKILL.md 的目录使用 Python 3.10 或更高版本。以下命令只用标准库，不启动 EDA。每次指定一个新目录。
+
+    python -B demo/accept.py --out out/accept
+
+看到 Offline acceptance OK 后，打开 out/accept/index.html。依次检查降压草稿、缺电流追问、独立配电板双开欠压、局部加宽试算与锁线拒绝。预期 B 端从 4.832 V 变为 4.856 V，A 端维持 4.8775 V。这里没有实际写板。页面下方的 verification.json 记录两段图元、输入摘要和锁线反例。
+
+**在自己的双路板上增载**　已核对的双路快照可用以下命令。把网络名、增量和目录换成自己的值，需安装 requirements-analysis.txt。
+
+    python -B verify/assist.py "增加500mA的模块" --capture my-capture --target "+3.3V" --out out/expand
+
+从结果页点“接着测算”。核对增载网络、两个接地孔、允许电压、支路电流上限和两路可用总输出功率。页面逐一比较已有网格和正线参数组合，可导出本次复核 JSON。选错地孔、源功率不明或限流未知时不要据此放行。
+
 ### 先比较降压芯片
 
     python -B verify/assist.py "选型 9-16V转5V输出2A" --out out/choice

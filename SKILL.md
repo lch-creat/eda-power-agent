@@ -9,6 +9,8 @@ description: 嘉立创 EDA 电源设计与供电余量分析。用户要筛选�
 
 ## 首次使用
 
+离线验收运行 python -B demo/accept.py --out out/accept 。若用户要评估增载，从结果页进入“接着测算”，核对实际接地点、负载端电压窗、支路上限及源端可同时提供的总输出功率。上游输入铭牌不能直接作为两路可用功率。只报告已知限制和情景结果，条件不足时列出缺项。
+
 - Python 3.10+。三个离线示例只需标准库。双路计算与铜路分析运行 python -m pip install -r requirements-analysis.txt。Windows 图形入口为 VoltReach.pyw。无需把本机工程传至网络。
 - 在单独可写目录存放结果，每次指定不存在的新目录，避开源工程和历史证据。演示用 python -B demo/run.py --out out/demo 。
 - 现场先检查 lceda-pro doctor 和 session list。多窗口需明确会话。未连接时可回放已有快照，明确说明来源。不得切换用户模式、清理进程或接管用户窗口。
