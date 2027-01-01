@@ -30,7 +30,7 @@ def card(c, report):
         flags += ' skip'
     html = f"""<article class="{flags}" data-model="{m}">
     {state} {' · 已指定' if selected else ''}<h2>{m}</h2>
-    <small>TI · {esc(c['doc'])}</small><dl>
+    <small>{esc(c['doc'])}</small><dl>
     <dt>输入 {source('vin_v')}</dt><dd>{lo:g}–{hi:g} V</dd>
     <dt>额定 {source('max_a')}</dt><dd>{c['max_a']:g} A</dd>
     <dt>额定减负载</dt><dd>{c['margin_a']:+.4g} A</dd>
@@ -49,12 +49,15 @@ def card(c, report):
         <dt>输入电容*</dt><dd>{v['cin_uf']:.5g} µF</dd>
         <dt>输出电容*</dt><dd>{v['cout_uf']:.5g} µF</dd>
         <dt>最短导通需求</dt><dd>{v['ton_ns']:.5g} ns</dd></dl>"""
-        html += '<strong>有离线草稿模板</strong>' if c['template'] else '仅选型 · 暂无对应出图模板'
-    pins = ' · '.join(f'{k.upper()} {n}' for k,n in c['pins'].items())
+        html += '<strong>有离线草稿模板</strong>' if c['template'] else '参数化原理图 · 未验证 PCB'
+    pins = ' · '.join(f'{esc(k.upper())} {esc(n)}' for k,n in c['pins'].items())
     return html + f"<p>{esc(c['notes'])}</p><small>审查引脚 {source('pins')}<br>{pins}</small></article>"
 
 
 def sheet(r):
+    if r['assumptions']['mode']=='fixed_ldo':
+        from fixed_ldo import linear_page
+        return linear_page(r)
     lo,hi = r['vin_v']
     vin = f'{lo:g}' if lo==hi else f'{lo:g}–{hi:g}'
     rows = sorted(r['rows'], key=lambda c:(c['model']!=r['selected'],bool(c['reasons'])))
@@ -84,7 +87,7 @@ def sheet(r):
     <small>仅切换视图，指定型号请用 --model</small></nav>
     <div class="grid">{''.join(card(c,r) for c in rows)}</div>
     <section><h2>读数边界</h2>* 仅为稳态纹波对应的理想有效容量下限。选型还需核对数据手册最低容量、直流偏压降额、ESR、负载阶跃和环路稳定性。
-    额定差值不代表还能增载。请核对输入尖峰、压差、最短导通时间、实际频率范围、电感饱和、限流与温升。页码链接指向 TI 在线手册，按卡片版本核对。</section>
+    额定差值不代表还能增载。请核对输入尖峰、压差、最短导通时间、实际频率范围、电感饱和、限流与温升。页码链接指向资料卡提供的在线手册，按卡片版本核对。</section>
     <details open><summary>复算公式与假设</summary>
     <p>理想连续导通，开关频率 f 取卡片值。D = Vo / Vin，最短导通需求 = Dmin / f。上阻 = 10 kΩ × (Vo / VFB − 1)。</p>
     <p>ΔI = 30% × I，L = Vo × (1 − Dmin) / (f × ΔI)，峰值 = I + ΔI / 2。</p>

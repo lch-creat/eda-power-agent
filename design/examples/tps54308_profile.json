@@ -1,0 +1,51 @@
+[
+  {
+    "model": "TPS54308",
+    "aliases": [
+      "TPS54308DDCR"
+    ],
+    "doc": "SLUSCV2B",
+    "vin_v": [
+      4.5,
+      28
+    ],
+    "max_a": 3,
+    "fb_v": 0.596,
+    "khz": 350,
+    "fb_condition": "VIN = 12 V",
+    "frequency": "固定，中心频率典型值",
+    "pins": {
+      "vin": "3",
+      "gnd": "1",
+      "sw": "2",
+      "fb": "4",
+      "boot": "6",
+      "en": "5"
+    },
+    "notes": "同步整流，复核自举电容、最短导通时间及轻载模式。",
+    "pages": {
+      "vin_v": 4,
+      "max_a": 1,
+      "fb_v": 5,
+      "khz": 5,
+      "pins": 3,
+      "boot_nf": 3
+    },
+    "device": {
+      "name": "TPS54308DDCR",
+      "uuid": "65957dfcb3e8404fba48c704deebd2a6",
+      "supplierId": "C168839",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "symbolName": "TPS54308DDCR",
+      "symbolUuid": "10fc4ed12cc745e0863e314a0ef68543",
+      "footprintName": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BR",
+      "footprintUuid": "47d9e12405e949c2b190fdcf22199fbb",
+      "manufacturerId": "TPS54308DDCR"
+    },
+    "family": "sync",
+    "enable": "float",
+    "boot_nf": 100,
+    "datasheet": "https://www.ti.com/lit/ds/symlink/tps54308.pdf",
+    "package": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BR"
+  }
+]

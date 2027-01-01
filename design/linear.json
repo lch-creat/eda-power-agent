@@ -1,0 +1,55 @@
+[
+  {
+    "model": "TLV75533P",
+    "aliases": [
+      "TLV75533PDBVR"
+    ],
+    "doc": "SBVS320D",
+    "datasheet": "https://www.ti.com/lit/ds/symlink/tlv755p.pdf",
+    "device": {
+      "name": "TLV75533PDBVR",
+      "uuid": "88f60e83a1884136937d97aed3b846ed",
+      "supplierId": "C404027",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "symbolName": "TLV75533PDBVR",
+      "symbolUuid": "77f8ae4b465346829a3ba06ed592397b",
+      "footprintName": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+      "footprintUuid": "124f07aad233471aaaadd3ad027839dc",
+      "manufacturerId": "TLV75533PDBVR"
+    },
+    "package": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+    "family": "fixed_ldo",
+    "vin_v": [
+      1.45,
+      5.5
+    ],
+    "max_a": 0.5,
+    "output_v": 3.3,
+    "dropout_v": 0.238,
+    "dropout_condition": "采用 DBV 封装 500 mA、结温 −40 至 125 °C 的最大压差",
+    "enable": "vin",
+    "cin_uf": 1,
+    "cout_uf": 1,
+    "pins": {
+      "vin": "1",
+      "gnd": "2",
+      "en": "3",
+      "nc": "4",
+      "vout": "5"
+    },
+    "names": {
+      "vin": "IN",
+      "vout": "OUT"
+    },
+    "pages": {
+      "pins": 3,
+      "max_a": 4,
+      "vin_v": 4,
+      "dropout_v": 6,
+      "cin_uf": 4,
+      "cout_uf": 4,
+      "output_v": 37
+    },
+    "notes": "输出电容建议范围 1–200 µF，确认偏压下有效值和稳定性。"
+  }
+]

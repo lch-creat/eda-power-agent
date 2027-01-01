@@ -17,19 +17,27 @@ def catalog(path=LIB):
     if not isinstance(records, list) or not records:
         raise ValueError('选型库为空')
     for c in records:
+        if not isinstance(c['aliases'],list) or c.get('family')=='fixed_ldo':
+            raise ValueError('Buck 卡片类型无效')
+        c.pop('calc', None)
         for name in [c['model'], *c['aliases']]:
-            if not re.fullmatch(r'TPS[0-9]+[A-Z]*', name) or name in seen:
+            if not re.fullmatch(r'[A-Z][A-Z0-9_.-]{1,46}', name) or name in seen:
                 raise ValueError('型号重复或不合法')
             seen.add(name)
         low, high = c['vin_v']
         pins = c['pins']
         if not (all(map(positive, (low, high, c['max_a'], c['fb_v'], c['khz'], c.get('vout_max', high))))
-                and low < high and set(pins) == {'vin','gnd','sw','boot','fb'}
-                and len(set(pins.values())) == 5 and all(re.fullmatch('[1-9][0-9]*', x) for x in pins.values())
+                and low < high and set(pins) >= {'vin','gnd','sw','boot','fb'}
+                and len(set(pins.values())) == len(pins) and all(re.fullmatch('[1-9][0-9]*|EP', x) for x in pins.values())
                 and all(type(c['pages'][k]) is int and c['pages'][k] > 0
                         for k in ('vin_v','max_a','fb_v','khz','pins'))):
             raise ValueError('芯片参数、页码或引脚不完整')
-        c['url'] = 'https://www.ti.com/lit/ds/symlink/' + c['model'].lower() + '.pdf'
+        for k in ('doc','fb_condition','frequency','notes'):
+            if not isinstance(c[k],str) or not c[k].strip():
+                raise ValueError('缺失型号条件或来源')
+        if not re.fullmatch(r'https://[A-Za-z0-9.-]+/[A-Za-z0-9_./%+-]+',c['datasheet']):
+            raise ValueError('手册需要明确的 HTTPS 来源')
+        c['url'] = c['datasheet']
     return records
 
 
@@ -43,12 +51,12 @@ def review_profiles():
     return profiles
 
 
-def screen(lo, hi, vo, amps, model=None):
+def screen(lo, hi, vo, amps, model=None, path=LIB):
     if not all(map(positive, (lo, hi, vo, amps))) or lo > hi:
         raise ValueError('电压和电流应为正数，输入下限不得高于上限')
     rows = []
     selected = None
-    for c in catalog():
+    for c in catalog(path):
         reasons = []
         if lo < c['vin_v'][0] or hi > c['vin_v'][1]:
             reasons.append('输入范围越界')
@@ -130,7 +138,6 @@ def verify_plan(report, plan):
     c = next(x for x in report['rows'] if x['model']==report['selected'])
     chips = [x for x in plan['components'] if x['designator']=='U1']
     pins = {v:k.upper() for k,v in c['pins'].items()}
-    pins['5']='EN'
     if not (c['template'] and len(chips)==1 and plan['chip_pin_functions']==pins and
             all(chips[0][k]=='TPS54302DDCR' for k in ('value','device_name','library_device_key'))):
         raise ValueError('原理图 U1 料号或引脚与选型不符，停止出图')

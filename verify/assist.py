@@ -42,16 +42,42 @@ def design(a):
     from buck_select import screen, parse, check_template, QUERY
     hit=QUERY.fullmatch(re.sub(r'\s+', '', a.request))
     range_only=hit and (hit.group(2) or float(hit.group(1))!=12 or float(hit.group(3))!=5)
-    if a.model or '选型' in a.request or range_only:
-        report=screen(*parse(a.request),model=a.model)
+    if a.model or a.profile or '选型' in a.request or range_only:
+        from buck_select import LIB
+        from fixed_ldo import resolve,screen_linear
+        if a.profile:
+            from fixed_ldo import DEFAULT
+            import json
+            records=json.loads(a.profile.read_bytes())
+            if not isinstance(records,list) or len(records)!=1 or not isinstance(records[0],dict):
+                raise ValueError('每份外部资料卡须有且仅有一个型号')
+            card=records[0]
+            identities={card['model'],*card['aliases']}
+            for built in json.loads(LIB.read_bytes())+json.loads(DEFAULT.read_bytes()):
+                if identities.intersection([built['model'],*built['aliases']]) or (
+                    card.get('device') and card['device'].get('uuid')==built['device']['uuid']):
+                    require(card==built,'资料卡与内置器件冲突，禁止覆盖')
+        linear=resolve(a.model,a.profile)
+        report=(screen_linear(*parse(a.request),linear) if linear else
+                screen(*parse(a.request),model=a.model,path=a.profile or LIB))
         chosen=next((x for x in report['rows'] if x['model']==report['selected']),None)
-        if '选型' in a.request or not chosen or not chosen['template']:
+        if (chosen and not chosen['reasons'] and '选型' not in a.request
+                and (a.profile or a.bind_library or not chosen['template']) and not a.create_local):
+            from buck_circuit import export,compile_circuit
+            selection(a,report)
+            result=export(report,a.out)
+            if a.bind_library:
+                from library_draft import generate
+                result['live']=generate(compile_circuit(report),a.out)
+                result.update(status='LIBRARY_DRAFT',scope='新建工程已重开，核对原理图网表与 PCB 初排焊盘。尚未布线、复核热设计或完成器件选型。')
+            return result
+        if '选型' in a.request or not chosen or not chosen['template'] or a.profile:
             selection(a,report)
             rejected=chosen['reasons'] if chosen else []
             empty=not any(not x['reasons'] for x in report['rows'])
             reason='、'.join(rejected) or ('没有符合基本条件的型号' if empty else '仅完成初筛，详见候选与外围计算')
             return dict(status='BLOCKED' if rejected or empty or a.create_local else 'SELECTION_ONLY',
-                        reason=reason,model=report['selected'],scope='未生成图纸，未写入 EDA。出图仅支持固定 12 V 转 5 V 的 TPS54302。')
+                        reason=reason,model=report['selected'],scope='未生成图纸，未写入 EDA。请指定 --model 生成参数化草稿；--create-local 只用于旧版固定布线示例。')
 
     import sch_gen,sch_spec,pcb_gen
     # Only accept a single unambiguous fixed voltage and continuous output.
@@ -214,12 +240,18 @@ def main(argv=None):
     p.add_argument('--session')
     p.add_argument('--target')
     p.add_argument('--chip')
+    p.add_argument('--profile',type=Path,help='独立 Buck 或固定 LDO 资料卡 JSON，请同时指定型号')
+    p.add_argument('--bind-library',action='store_true',help='新建并核验本地系统库工程和 PCB 初排')
     p.add_argument('--model',help='设计用芯片型号，不是板上位号')
     p.add_argument('--create-local',action='store_true',help='仅为设计请求新建本地工程并保存重开复验')
     p.add_argument('--apply-copy',action='store_true')
     a=p.parse_args(argv)
     try:
         task=classify(a.request)
+        if a.profile or a.bind_library:
+            require(task=='design' and a.model and not any((a.create_local,a.project,a.session,a.capture,
+                    a.plan,a.chip,a.target,a.trial,a.apply_copy)), '须单独指定型号，不能混用其他写入或工程参数')
+            require(not a.bind_library or '选型' not in a.request,'选型请求仅作比较')
         require(a.model is None or (task=='design' and a.model.strip()),'--model 仅用于降压设计，请指定型号')
         require(task!='design' or not a.chip,'设计请用 --model 指定型号')
         require(not a.create_local or '选型' not in a.request,'选型请求不能写入 EDA')
@@ -244,7 +276,7 @@ def main(argv=None):
             f.write(page(result))
         print(result['status'],a.out/'index.html')
         return 3 if result['status']=='BLOCKED' else 0
-    except (ValueError,TypeError,KeyError,IndexError,AttributeError,RuntimeError,OSError,ImportError,OverflowError) as exc:
+    except (ValueError,TypeError,KeyError,IndexError,AttributeError,RuntimeError,OSError,ImportError,ArithmeticError) as exc:
         print('未完成：',exc,file=sys.stderr)
         return 2
 

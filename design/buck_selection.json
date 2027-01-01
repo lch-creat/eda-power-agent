@@ -19,7 +19,8 @@
       "gnd": "1",
       "sw": "2",
       "fb": "4",
-      "boot": "6"
+      "boot": "6",
+      "en": "5"
     },
     "notes": "同步整流，复核自举电容、最短导通时间及轻载模式。",
     "pages": {
@@ -27,8 +28,25 @@
       "max_a": 1,
       "fb_v": 5,
       "khz": 5,
-      "pins": 3
-    }
+      "pins": 3,
+      "boot_nf": 3
+    },
+    "device": {
+      "name": "TPS54302DDCR",
+      "uuid": "09d09adf261f49f397dcf1784d04fb9a",
+      "supplierId": "C311983",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "symbolName": "TPS54302DDCR_C311983",
+      "symbolUuid": "96aea168472a4efa825dc33250aae7b8",
+      "footprintName": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
+      "footprintUuid": "3c60dc918974420eb4105dc403eb98d3",
+      "manufacturerId": "TPS54302DDCR"
+    },
+    "family": "sync",
+    "enable": "float",
+    "boot_nf": 100,
+    "datasheet": "https://www.ti.com/lit/ds/symlink/tps54302.pdf",
+    "package": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL"
   },
   {
     "model": "TPS54202",
@@ -50,7 +68,8 @@
       "gnd": "1",
       "sw": "2",
       "fb": "4",
-      "boot": "6"
+      "boot": "6",
+      "en": "5"
     },
     "notes": "同步整流，复核自举电容、最短导通时间及轻载模式。",
     "pages": {
@@ -58,8 +77,25 @@
       "max_a": 1,
       "fb_v": 5,
       "khz": 5,
-      "pins": 3
-    }
+      "pins": 3,
+      "boot_nf": 3
+    },
+    "device": {
+      "name": "TPS54202DDCR",
+      "uuid": "7d6616e0c7cc42638ea494f6b10e1b46",
+      "supplierId": "C191884",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "symbolName": "TPS54202DDCR",
+      "symbolUuid": "b165a9c6cae8402ba7229c917864be5a",
+      "footprintName": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
+      "footprintUuid": "3c60dc918974420eb4105dc403eb98d3",
+      "manufacturerId": "TPS54202DDCR"
+    },
+    "family": "sync",
+    "enable": "float",
+    "boot_nf": 100,
+    "datasheet": "https://www.ti.com/lit/ds/symlink/tps54202.pdf",
+    "package": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL"
   },
   {
     "model": "TPS54331",
@@ -81,7 +117,10 @@
       "gnd": "7",
       "sw": "8",
       "fb": "5",
-      "boot": "1"
+      "boot": "1",
+      "en": "3",
+      "comp": "6",
+      "ss": "4"
     },
     "notes": "外置续流二极管，需设计补偿网络并核算二极管损耗。",
     "pages": {
@@ -89,7 +128,28 @@
       "max_a": 1,
       "fb_v": 5,
       "khz": 6,
-      "pins": 3
+      "pins": 3,
+      "boot_nf": 3
+    },
+    "device": {
+      "name": "TPS54331DR",
+      "uuid": "321f474326ed45a29350f41ef2242a13",
+      "supplierId": "C9865",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "symbolName": "TPS54331DR",
+      "symbolUuid": "8cb7c4b990b146e5a37fab62e261c32a",
+      "footprintName": "SOIC-8_L5.0-W4.0-P1.27-LS6.0-BL",
+      "footprintUuid": "f7d15c2fdb6442c7924d73bb1cadcb47",
+      "manufacturerId": "TPS54331DR"
+    },
+    "family": "async_ss",
+    "enable": "float",
+    "boot_nf": 100,
+    "datasheet": "https://www.ti.com/lit/ds/symlink/tps54331.pdf",
+    "package": "SOIC-8_L5.0-W4.0-P1.27-LS6.0-BL",
+    "names": {
+      "sw": "PH",
+      "fb": "VSENSE"
     }
   },
   {
@@ -112,16 +172,44 @@
       "gnd": "7",
       "sw": "8",
       "fb": "5",
-      "boot": "1"
+      "boot": "1",
+      "en": "3",
+      "comp": "6",
+      "rt": "4",
+      "ep": "9"
     },
-    "notes": "外置续流二极管，需设计补偿网络并核算二极管损耗。",
+    "notes": "外置续流二极管，需设计补偿网络并核算二极管损耗。 需确认 PowerPAD 与实际封装焊盘映射。",
     "pages": {
       "vin_v": 7,
       "max_a": 5,
       "fb_v": 7,
       "khz": 26,
-      "pins": 4
+      "pins": 4,
+      "boot_nf": 14,
+      "rt_k": 26,
+      "vout_max": 5
     },
-    "vout_max": 58.8
+    "vout_max": 58.8,
+    "device": {
+      "name": "TPS54360DDAR",
+      "uuid": "23c045c0e123419da0b3e67156dc8bc2",
+      "supplierId": "C44377",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "symbolName": "TPS54360DDAR",
+      "symbolUuid": "5cafd815257847518d52ae0fca2e70cc",
+      "footprintName": "SOIC-8_L5.0-W4.0-P1.27-LS6.0-BL-EP2.0",
+      "footprintUuid": "23986f99917247c394a9dc77019b6e40",
+      "manufacturerId": "TPS54360DDAR"
+    },
+    "family": "async_rt",
+    "enable": "float",
+    "boot_nf": 100,
+    "datasheet": "https://www.ti.com/lit/ds/symlink/tps54360.pdf",
+    "package": "SOIC-8_L5.0-W4.0-P1.27-LS6.0-BL-EP2.0",
+    "names": {
+      "rt": "RT/CLK",
+      "ep": "EP"
+    },
+    "rt_k": 162
   }
 ]

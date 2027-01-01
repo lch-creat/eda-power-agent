@@ -37,7 +37,7 @@ def owner(exe,sid):
             and rows[0]['status']=='alive' and not rows[0].get('path'),'空白会话归属变化，停止')
 
 
-def create_local(exe):
+def create_local(exe,prefix='VoltReach-12V5V'):
     local_mode(exe)
     old={s['sessionId'] for s in call(exe,'session','list')}
     opened=call(exe,'open','--headless','true')
@@ -48,7 +48,8 @@ def create_local(exe):
         roots=call(exe,'invoke','--session',sid,'--code','return await eda.sys_FileSystem.getProjectsPaths()')
         require(isinstance(roots,list) and len(roots)==1 and Path(roots[0]).is_absolute(),'本地工程根目录不唯一')
         root=Path(roots[0]).resolve(strict=True)
-        name='VoltReach-12V5V-'+uuid4().hex[:12]
+        require(prefix.startswith('VoltReach-') and prefix.replace('-','').replace('_','').replace('.','').isalnum(),'工程名前缀不合规')
+        name=prefix+'-'+uuid4().hex[:12]
         folder=root/name
         require(not folder.exists() and not folder.is_symlink(),'新工程名冲突')
         local_mode(exe)

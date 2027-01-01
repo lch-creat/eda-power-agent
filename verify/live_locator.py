@@ -99,7 +99,17 @@ class Handler(BaseHTTPRequestHandler):
         s=self.server
         if (not self.valid() or self.headers.get('Origin')!='http://'+s.host or
             self.headers.get('X-VoltReach')!='locate' or self.headers.get('Content-Type')!='application/json'
-            or 'Transfer-Encoding' in self.headers):return self.reply(403)
+            or 'Transfer-Encoding' in self.headers):
+            self.reply(403)
+            # Windows can reset a connection closed with an unread POST body.
+            # Drain only a bounded fixed length, without parsing or dispatching.
+            size=self.headers.get('Content-Length','')
+            if ('Transfer-Encoding' not in self.headers and size.isascii() and
+                    size.isdigit() and len(size)<=4 and 0<int(size)<=1024):
+                self.connection.settimeout(.25)
+                try:self.rfile.read(int(size))
+                except OSError:pass
+            return
         try:
             n=int(self.headers['Content-Length'])
             if not 0<n<=1024:return self.reply(400)

@@ -5,7 +5,8 @@ from pathlib import Path
 
 def page(r):
     title={'design':'电源设计','review':'工程审查','layout':'布局建议','expand':'增载试算','copy':'副本复验'}[r['task']]
-    state={'SELECTION_ONLY':'已完成选型初筛','LOCAL_VERIFIED':'本地工程 · 保存重开复验通过','DRAFT_ONLY':'离线草稿','NEEDS_INPUT':'还需补充条件','REVIEW_ONLY':'已生成只读工作台',
+    state={'CIRCUIT_DRAFT':'原理图逻辑草稿','LIBRARY_DRAFT':'系统库工程 · 原理图和 PCB 初排已重开',
+           'SELECTION_ONLY':'已完成选型初筛','LOCAL_VERIFIED':'本地工程 · 保存重开复验通过','DRAFT_ONLY':'离线草稿','NEEDS_INPUT':'还需补充条件','REVIEW_ONLY':'已生成只读工作台',
            'BLOCKED':'规格未通过','SCENARIOS_ONLY':'情景计算 · 未作整板判定',
            'COPY_VERIFIED':'副本已重开复验','CONFIRMATION_REQUIRED':'等待确认 · 未写板'}[r['status']]
     body=[]
@@ -13,6 +14,15 @@ def page(r):
         body.append('<p>'+escape(str(v))+'</p>')
     def link(name,path):
         body.append('<a href="'+escape(path,quote=True)+'">'+escape(name)+'</a>')
+    if r['status']=='LIBRARY_DRAFT':
+        link('原理图与 PCB 联动追踪','circuit.html#pcb')
+        link('下载系统库工程 · PCB 未布线','library-project.zip')
+        link('网表与焊盘验收','library-checks.json')
+        text('重开 ERC 警告 '+str(len(r['live']['reopen']['erc']))+' 项 · 焊盘 '+str(r['live']['verify']['pads'])+' 个')
+    if r['status'] in ('CIRCUIT_DRAFT','LIBRARY_DRAFT'):
+        link('查看逻辑原理图与待办','circuit.html')
+        link('下载独立逻辑图 · 未绑定封装','VoltReach.zip')
+        link('器件核对表','parts.csv')
     if r.get('selection'):link('打开芯片对比与外围计算','selection.html')
     for key in ('scope','notice','question','reason'):
         if key in r:text(r[key])

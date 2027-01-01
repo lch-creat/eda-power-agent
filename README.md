@@ -2,6 +2,13 @@
 
 ## 从这里开始
 
+**换一颗电源芯片画图**　[多型号出图与新芯片资料卡](docs/PARAMETRIC.md) 支持同步 Buck、两类非同步 Buck 和固定输出 LDO。先试离线版，再按需新建嘉立创系统库工程。
+
+    python -B verify/assist.py "12V转3.3V输出1.5A" --model TPS54202 --out out/buck
+    python -B verify/assist.py "5V转3.3V输出300mA" --model TLV75533P --out out/ldo
+
+打开对应的 index.html。需要实画时在新目录加 --bind-library。系统库版可点击网络追踪原理图引脚与 PCB 初排焊盘，尚未布线。
+
 **先体验完整流程**　下载并解压仓库，在含 SKILL.md 的目录使用 Python 3.10 或更高版本。以下命令只用标准库，不启动 EDA。每次指定一个新目录。
 
     python -B demo/accept.py --out out/accept

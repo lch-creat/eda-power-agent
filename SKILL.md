@@ -1,6 +1,6 @@
 ---
 name: eda-power-agent
-description: 嘉立创 EDA 电源设计与供电余量分析。用户要筛选降压芯片、对比外围参数、设计 TPS54302 降压电源、检查当前工程、追踪供电与地回流、计算增加负载后的端电压、审查 PCB 布局布线或在隔离副本优化并复验时使用。支持命名网络、原理图与 PCB 联动、压降、载流、线宽、过孔和反馈审查。
+description: 嘉立创 EDA 电源设计与供电余量分析。用户要筛选降压芯片、对比外围参数、按型号和手册设计同步或非同步 Buck、固定输出 LDO、检查当前工程、追踪供电与地回流、计算增加负载后的端电压、审查 PCB 布局布线或在隔离副本优化并复验时使用。支持命名网络、原理图与 PCB 联动、压降、载流、线宽、过孔和反馈审查。
 ---
 
 # 电之所至 VoltReach
@@ -17,7 +17,7 @@ description: 嘉立创 EDA 电源设计与供电余量分析。用户要筛选�
 
 ## 五类请求
 
-选型。输入范围或多型号对比用 python -B verify/assist.py "选型 9-16V转5V输出2A" --out out/choice 。指定器件加 --model TPS54202，该选项与审查位号 --chip 不同。交付 selection.html，说明排除理由、零余量和手册条件。选型不写板。用户指定型号必须传递，不得擅自换回默认型号。实际设计命令去掉“选型”并保留 --model。仅 TPS54302 已有下述出图模板。
+选型。输入范围或多型号对比用 python -B verify/assist.py "选型 9-16V转5V输出2A" --out out/choice 。指定器件加 --model TPS54202，该选项与审查位号 --chip 不同。交付 selection.html，说明排除理由、零余量和手册条件。选型不写板。用户指定型号必须传递，不得擅自换回默认型号。实际设计命令去掉“选型”并保留 --model。多型号设计。先读 docs/PARAMETRIC.md。指定型号、输入范围、目标输出和持续电流。用 --model TPS54202 等指定内置器件，固定输出 LDO 可用 --model TLV75533P。未收录时先按原厂手册核对拓扑、引脚、额定值和页码，按示例整理独立 JSON，加 --profile 文件路径。缺资料时说明缺项。禁用近似器件替换。用户明确要求新建工程且本地环境符合要求时，使用 --bind-library，在新隔离工程生成系统库原理图与 PCB 初排。只在 LIBRARY_DRAFT 时交付 library-project.zip 和 circuit.html，报告 ERC 警告、待选型项、未布线和未做 DRC。CIRCUIT_DRAFT 仅交付离线逻辑图和器件核对表。下述 --create-local 仅为原有固定示例。
 
 1. 设计。固定 12 V 转 5 V 的单路持续电流草稿可运行 python -B verify/assist.py "12V转5V输出2A" --out out/design 。数字取自需求。候选 TPS54302、±3% 窗口、纹波及无源器件假设须明示。J2 带载，J3 备用。默认输出为离线计划。用户明确要求实画且已确认草稿假设时，加 --create-local 并指定新的 --out 目录。仅支持已连接、版本匹配、单一本地工程根目录的离线或半离线客户端。自动新建唯一工程，禁止附带已有工程或会话。完成后给出结果页和 VoltReach-project.zip。禁止把草稿称为生产设计。其他输入范围或拓扑不套用示例。
 2. 审查当前 PCB。运行 python -B verify/assist.py "检查当前工程" --out out/check ，必要时附 --session ID。双读并生成工作台。需要真实原理图时先在桌面入口对同一工程读取原理图和 PCB。缺同版图纸不得把推测当作功能脚事实。回放改用 --capture DIR（含 first.json、second.json，可附 sheet.json、conditions.json）。
