@@ -25,8 +25,16 @@ description: 嘉立创 EDA 电源设计与供电余量分析。用户要筛选�
 4. 布局。用 python -B verify/assist.py "检查PCB布局和布线" --capture DIR --out out/layout 。已知供电级可加 --chip U5，既有同版复验目录可加 --trial DIR。查看电源树、原图、板图和工况，逐项指出证据、影响、建议和未验证内容。导出候选 JSON 不写板。
 5. 修改。先确认用户选定的工程、位号、位移、外扩与禁改区。仅在用户明确授权后运行 python -B verify/assist.py "在工程副本上优化" --project FILE.eprj3 --plan PLAN.json --apply-copy --out out/copy 。可加 --capture DIR 绑定同版复核。绝不修改原件。仅在新派生副本写入，核对备份、重开、DRC、飞线、实际差异和效果。失败副本保留隔离，恢复另建目录。仅改线宽时按工程手册的 V0.8.1 专用流程执行，不能用位移结果冒充布线优化。
 
+## 单源配电板已有快照、端点和负载规格
+
+若已提供 snapshot.json、config.json 和 spec.json，直接按文件运行，无需重采或猜测工况。在任务包根目录执行，按实际位置替换路径，输出目录必须全新。
+
+    python -B verify/power_tree_cli.py --snapshot inputs/snapshot.json --config inputs/config.json --load-spec inputs/spec.json --out-dir result --html
+
+查看 result/voltage_load_table.csv、voltage_inverse_table.csv 和 voltreach_report.html。逐工况区分负载关断和开启，报告源与负载正负端、端电压和下限余量。反求时固定其他开启电流，查触限对象、可行区间和调整量。仅电压约束不能证明热安全。带 --load-spec 时，退出 1 表示工程判定 FAIL，仍需核对报告。退出 2 检查未定项、输入错误和写出故障。精简验证包只运行随包提供的任务，不依赖完整仓库演示或 EDA。
+
 ## 回复与证据
 
-检查 answer.json 的 status 和 index.html。退出 0 代表流程有输出。DRAFT_ONLY 为计划，REVIEW_ONLY 为只读，SCENARIOS_ONLY 为情景试算，NEEDS_INPUT 与 CONFIRMATION_REQUIRED 均不表示完成，BLOCKED 禁止写入。LOCAL_VERIFIED 表示新建草稿已通过保存重开、标注、网表、规则和交付文件核对。COPY_VERIFIED 只证明本次副本结构与规则复核通过。参数缺失时先报告可确认部分，再询问影响结论的关键条件。电压取负载自身两端之差。区分几何估算、模型计算、规则检查和实物测量。
+检查 answer.json 的 status 和 index.html。退出 0 代表流程有输出。SELECTION_ONLY 仅为选型初筛，DRAFT_ONLY 为计划，REVIEW_ONLY 为只读，SCENARIOS_ONLY 为情景试算，NEEDS_INPUT 与 CONFIRMATION_REQUIRED 均不表示完成，BLOCKED 禁止写入。LOCAL_VERIFIED 表示新建草稿已通过保存重开、标注、网表、规则和交付文件核对。COPY_VERIFIED 只证明本次副本结构与规则复核通过。参数缺失时先报告可确认部分，再询问影响结论的关键条件。电压取负载自身两端之差。区分几何估算、模型计算、规则检查和实物测量。
 
 专业命令和边界按需查看 [工程手册](docs/ENGINEERING.md)、[工作台](docs/WORKBENCH.md)、[双路模型](docs/DUAL_DC.md)。冲突时以当前校验器和写入保护为准，禁用 --reset。
