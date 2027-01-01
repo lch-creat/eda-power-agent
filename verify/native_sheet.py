@@ -286,13 +286,14 @@ def write_preview(folder,board,readback,pcb=None):
         links+='<button data-net="NC">NC</button>'
     issues=''.join(f'<li>{e(v)}</li>' for v in board['checks_pending'])
     lo,hi=board['vin_v']
+    extra='<a href="peripherals.html">外围选型与依据</a>　' if (folder/'peripherals.html').exists() else ''
     file=f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>电之所至 · {e(board['model'])}</title>
 <style>body{{font:15px/1.65 system-ui;background:#f0f5f6;color:#163948;margin:20px auto;padding:12px;max-width:1160px}}
 header,main,section{{padding:20px;background:white;border-radius:15px;margin:12px 0}}header{{background:#12384a;color:white}}
 h1,h2,p{{margin:6px 0}}a{{color:#06655c}}header a{{color:#87ebd4}}button{{cursor:pointer;border:1px solid #b2ccd5;border-radius:8px;background:white;padding:7px;color:#244957;margin:4px}}button.on{{background:#006657;color:white}}svg{{width:100%;min-width:900px}}div{{overflow:auto}}g{{color:#157a72;cursor:pointer}}.dim{{opacity:.21}}g.on{{color:#c93e0e;font-weight:700}}#pins{{overflow-wrap:anywhere}}#pcb g{{color:#63dfcb}}#pcb g.on{{color:#ffc85b}}#pcb .dim{{opacity:.3}}</style>
 <header>电之所至　 /　 原理图草稿　 ·　{e(board['family'])}<h1>{board['model']}　{lo:g}–{hi:g} V → {board['vout_v']:g} V　{board['amps']:g} A</h1>
-{'<a href="#pcb">查看系统库 PCB 初排 ↓</a>　' if pcb else ''}<a href="VoltReach.zip">下载逻辑原理图工程</a>　<a href="parts.csv">器件核对表</a>　<a href="selection.html">参数计算</a>　<a href="{e(board['source']['url'])}">手册 {e(board['source']['document'])}</a></header>
+{'<a href="#pcb">查看系统库 PCB 初排 ↓</a>　' if pcb else ''}{extra}<a href="VoltReach.zip">下载逻辑原理图工程</a>　<a href="parts.csv">器件核对表</a>　<a href="selection.html">参数计算</a>　<a href="{e(board['source']['url'])}">手册 {e(board['source']['document'])}</a></header>
 <main><b>网络追踪</b>　从原理图文件回读 · 点击网络高亮同名端点
 <nav><button id="all">全部</button>{links}</nav><p id="pins"></p>
 <div><svg viewBox="0 0 1150 745">{''.join(shapes)}</svg></div>

@@ -30,6 +30,7 @@
     "enable": "vin",
     "cin_uf": 1,
     "cout_uf": 1,
+    "cout_max_uf": 200,
     "pins": {
       "vin": "1",
       "gnd": "2",
@@ -48,7 +49,8 @@
       "dropout_v": 6,
       "cin_uf": 4,
       "cout_uf": 4,
-      "output_v": 37
+      "output_v": 23,
+      "order": 28
     },
     "notes": "输出电容建议范围 1–200 µF，确认偏压下有效值和稳定性。"
   }

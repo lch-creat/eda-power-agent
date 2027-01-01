@@ -45,9 +45,21 @@ def design(a):
     if a.model or a.profile or '选型' in a.request or range_only:
         from buck_select import LIB
         from fixed_ldo import resolve,screen_linear
+        if a.datasheet:
+            from datasheet import extract,index_result
+            parse(a.request)
+            try:
+                card=extract(a.datasheet,a.model)
+            except ImportError as exc:
+                raise ValueError('读取 PDF 请安装 requirements-datasheet.txt') from exc
+            except Exception as exc:
+                raise ValueError('PDF 无法核实，停止生成。'+(str(exc) if isinstance(exc,ValueError) else '检查文件与文本层')) from exc
+            if card.get('mode')=='review':
+                return index_result(card,a.out)
+            a.profile=a.out/'profile.json'
+            save(a.profile,[card])
         if a.profile:
             from fixed_ldo import DEFAULT
-            import json
             records=json.loads(a.profile.read_bytes())
             if not isinstance(records,list) or len(records)!=1 or not isinstance(records[0],dict):
                 raise ValueError('每份外部资料卡须有且仅有一个型号')
@@ -56,16 +68,27 @@ def design(a):
             for built in json.loads(LIB.read_bytes())+json.loads(DEFAULT.read_bytes()):
                 if identities.intersection([built['model'],*built['aliases']]) or (
                     card.get('device') and card['device'].get('uuid')==built['device']['uuid']):
-                    require(card==built,'资料卡与内置器件冲突，禁止覆盖')
+                    if a.datasheet or (card.get('pdf_sha256') and not card.get('device') and
+                                        built['family']=='fixed_ldo' and card.get('package')=='DBV' and
+                                        card.get('aliases')==built['aliases']):
+                        keys=('model','doc','pins','enable','vin_v','max_a','family','output_v','dropout_v','cin_uf','cout_uf','cout_max_uf','datasheet')
+                        require(all(card.get(k)==built.get(k) for k in keys),'手册与内置器件冲突')
+                    else:
+                        require(card==built,'资料卡与内置器件冲突，禁止覆盖')
         linear=resolve(a.model,a.profile)
         report=(screen_linear(*parse(a.request),linear) if linear else
                 screen(*parse(a.request),model=a.model,path=a.profile or LIB))
         chosen=next((x for x in report['rows'] if x['model']==report['selected']),None)
         if (chosen and not chosen['reasons'] and '选型' not in a.request
-                and (a.profile or a.bind_library or not chosen['template']) and not a.create_local):
+                and (a.profile or a.inventory or a.bind_library or not chosen['template']) and not a.create_local):
             from buck_circuit import export,compile_circuit
             selection(a,report)
+            from passive_screen import write
+            compile_circuit(report)
+            write(report,a.out,a.inventory)
             result=export(report,a.out)
+            result['peripherals']='peripherals.html'
+            if a.datasheet:result['profile']='profile.json'
             if a.bind_library:
                 from library_draft import generate
                 result['live']=generate(compile_circuit(report),a.out)
@@ -240,6 +263,8 @@ def main(argv=None):
     p.add_argument('--session')
     p.add_argument('--target')
     p.add_argument('--chip')
+    p.add_argument('--datasheet',type=Path,help='本地原厂 PDF，指定完整订货号，仅离线')
+    p.add_argument('--inventory',type=Path,help='本地电感和电容候选 JSON')
     p.add_argument('--profile',type=Path,help='独立 Buck 或固定 LDO 资料卡 JSON，请同时指定型号')
     p.add_argument('--bind-library',action='store_true',help='新建并核验本地系统库工程和 PCB 初排')
     p.add_argument('--model',help='设计用芯片型号，不是板上位号')
@@ -248,7 +273,10 @@ def main(argv=None):
     a=p.parse_args(argv)
     try:
         task=classify(a.request)
-        if a.profile or a.bind_library:
+        if a.datasheet or a.inventory:
+            require(not (a.datasheet and (a.profile or a.bind_library)),'手册提取仅允许独立离线设计')
+            require(not a.inventory or '选型' not in a.request,'器件候选请用于指定型号的设计')
+        if a.profile or a.bind_library or a.datasheet or a.inventory:
             require(task=='design' and a.model and not any((a.create_local,a.project,a.session,a.capture,
                     a.plan,a.chip,a.target,a.trial,a.apply_copy)), '须单独指定型号，不能混用其他写入或工程参数')
             require(not a.bind_library or '选型' not in a.request,'选型请求仅作比较')

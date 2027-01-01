@@ -23,6 +23,9 @@ def page(r):
         link('查看逻辑原理图与待办','circuit.html')
         link('下载独立逻辑图 · 未绑定封装','VoltReach.zip')
         link('器件核对表','parts.csv')
+    if r.get('evidence'):link('查看手册定位与待核对项','evidence.html')
+    if r.get('peripherals'):link('外围选型与手册依据','peripherals.html')
+    if r.get('profile'):link('查看本次提取的器件资料卡','profile.json')
     if r.get('selection'):link('打开芯片对比与外围计算','selection.html')
     for key in ('scope','notice','question','reason'):
         if key in r:text(r[key])

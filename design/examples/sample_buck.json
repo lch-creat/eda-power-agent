@@ -1,0 +1,40 @@
+[
+  {
+    "kind": "L",
+    "mpn": "XAL6060-153MEC",
+    "nominal_uh": 15,
+    "tol_pct": 20,
+    "isat_a": 5.8,
+    "irms_a": 4.5,
+    "dcr_mohm": 43.8,
+    "source": "Coilcraft · 25 °C，Isat 典型降感 30%，Irms 温升 20 °C · https://www.coilcraft.com/en-us/products/power/high-voltage-inductors/xal/xal60xx/xal6060-153/"
+  },
+  {
+    "kind": "L",
+    "mpn": "XAL6060-223MEC",
+    "nominal_uh": 22,
+    "tol_pct": 20,
+    "isat_a": 5.6,
+    "irms_a": 3.6,
+    "dcr_mohm": 60.6,
+    "source": "Coilcraft · 25 °C，Isat 典型降感 30%，Irms 温升 20 °C · https://www.coilcraft.com/en-us/products/power/high-voltage-inductors/xal/xal60xx/xal6060-223/"
+  },
+  {
+    "kind": "L",
+    "mpn": "XAL6060-333MEC",
+    "nominal_uh": 33,
+    "tol_pct": 20,
+    "isat_a": 3.7,
+    "irms_a": 2.7,
+    "dcr_mohm": 105,
+    "source": "Coilcraft · 25 °C，Isat 典型降感 30%，Irms 温升 20 °C · https://www.coilcraft.com/en-us/products/power/high-voltage-inductors/xal/xal60xx/xal6060-333/"
+  },
+  {
+    "kind": "C",
+    "mpn": "GRM32ER71E226KE15",
+    "rated_v": 25,
+    "nominal_uf": 22,
+    "ceramic": true,
+    "source": "Murata · X7R ±10% · https://www.murata.com/-/media/webrenewal/tool/library/common-pdf/dynamic-model/component-list-d-mlcc-2608.ashx?cvid=20261106010000000000&la=en-us#page=42"
+  }
+]

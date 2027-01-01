@@ -1,0 +1,10 @@
+[
+  {
+    "kind": "C",
+    "mpn": "GRM32ER71E226KE15",
+    "rated_v": 25,
+    "nominal_uf": 22,
+    "ceramic": true,
+    "source": "Murata · X7R ±10% · https://www.murata.com/-/media/webrenewal/tool/library/common-pdf/dynamic-model/component-list-d-mlcc-2608.ashx?cvid=20261106010000000000&la=en-us#page=42"
+  }
+]

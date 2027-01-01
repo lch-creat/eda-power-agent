@@ -10,7 +10,7 @@ from buck_select import positive
 CORE = {'vin','gnd','en','fb','sw','boot'}
 FAMILIES = {'fixed_ldo':{'vin','gnd','en','nc','vout'},'sync':CORE,'async_ss':CORE|{'comp','ss'},'async_rt':CORE|{'comp','rt','ep'}}
 NET = {'ep':'GND','en':None}
-ROLES = {'J1':'输入接口','J2':'输出接口','L1':'输出电感','C1':'输入去耦','C2':'自举',
+ROLES = {'J3':'外部使能输入','J1':'输入接口','J2':'输出接口','L1':'输出电感','C1':'输入去耦','C2':'自举',
          'C3':'输出滤波','R1':'分压上臂','R2':'分压下臂','D1':'外置续流 · A 接地，K 接 SW',
          'R3':'补偿电阻','C4':'串联补偿','C5':'软启动','R4':'频率设定'}
 
@@ -29,7 +29,12 @@ def check_chip(c):
     require(all(k==v.lower() or v.lower() not in pins for k,v in c.get('names',{}).items()),'引脚别名与功能冲突')
     require(not (set(c.get('names',{}))-set(pins)), '未知引脚别名')
     linear=family=='fixed_ldo'
-    require(c.get('enable')==('vin' if linear else 'float'),'使能配置与拓扑不匹配')
+    external=c.get('enable')=='external' and family=='sync'
+    require(external or c.get('enable')==('vin' if linear else 'float'),'使能配置与拓扑不匹配')
+    if external:
+        require(positive(c.get('en_rising_max_v')) and positive(c.get('en_max_v')) and
+                c['en_rising_max_v']<c['en_max_v'] and all(c['pages'].get(k) for k in ('enable','en_max_v','en_rising_max_v')),
+                '缺少 EN 控制条件')
     if not linear: require(positive(c.get('boot_nf')) and positive(c['pages'].get('boot_nf')), '缺少自举容量或页码')
     if family=='async_rt':
         require(positive(c.get('rt_k')) and positive(c['pages'].get('rt_k')), '缺少与频率匹配的 RT 参数')
@@ -63,7 +68,8 @@ def compile_circuit(r):
     pins=c['pins']
     device=c.get('device',{})
     linear=c['family']=='fixed_ldo'
-    routes={'en':'VIN','nc':None} if linear else NET
+    external=c['enable']=='external'
+    routes={'en':'VIN','nc':None} if linear else {'en':'EN'} if external else NET
     part('U1',device.get('name',c['model']),
          {num:c.get('names',{}).get(fn,fn.upper()) for fn,num in pins.items()},
          {num:routes.get(fn,fn.upper()) for fn,num in pins.items()},'U',c['family'])
@@ -83,6 +89,8 @@ def compile_circuit(r):
         two('C5','TBD','SS','GND')
     if 'rt' in pins:
         two('R4',f"{c['rt_k']:g} k",'RT','GND')
+    if external:
+        two('J3','CTRL','EN','GND',('EN','GND'))
     issues=['电感和分压为理想起点，须核对频率容差、限流、饱和、热与输出误差。',
             'C1、C3 为纹波下限，未按手册最低容量、直流偏压和瞬态要求选型。',
             '所有符号为本地逻辑符号，未绑定生产封装。先复核封装映射再同步 PCB。']
@@ -92,7 +100,8 @@ def compile_circuit(r):
         issues.append('D1 尚未选型；R3、C4 仅给出补偿支路结构，须按实际 L、C、ESR 和环路目标设计。')
     if 'ss' in pins: issues.append('需按启动时间选择 C5。')
     if 'ep' in pins: issues.append('EP 表示接地散热焊盘；焊盘编号和 RT 频率仍需复核。')
-    if not device: issues.append('仅依据用户资料卡，未核对系统库条目。')
+    if external: issues.append('EN 悬空关断。由 J3.1 外部驱动，J3.2 接地，不可直接套用输入电压。')
+    if not device: issues.append('未核对系统库条目。')
     if c['margin_a']==0: issues.append('电流已达额定值，零余量。')
     if not linear and '12 V' in c['fb_condition'] and r['vin_v']!=[12,12]:
         issues.append('反馈基准在 12 V 条件给出，当前仅为典型值外推。')
@@ -100,7 +109,7 @@ def compile_circuit(r):
     return dict(schema='voltreach.circuit.1',model=c['model'],family=c['family'],package=c['package'],
                 source=dict(document=c['doc'],pages=c['pages'],url=c['url']),device=device,
                 vin_v=r['vin_v'],vout_v=r['vout_v'],amps=r['amps'],parts=parts,nets=dict(nets),
-                nc=['U1.'+pins['nc' if linear else 'en']],checks_pending=issues,production=False,pcb_verified=False)
+                nc=[] if external else ['U1.'+pins['nc' if linear else 'en']],checks_pending=issues,production=False,pcb_verified=False)
 
 
 def export(r,folder):

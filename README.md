@@ -2,6 +2,8 @@
 
 ## 从这里开始
 
+**手上有芯片手册**　[从 PDF 提取参数与筛选外围器件](docs/DATASHEETS.md)。部分 TI 同步 Buck 和固定 LDO 支持按表格自动出逻辑图。其他型号先定位相关页面，核对后再决定能否生成电路。
+
 **换一颗电源芯片画图**　[多型号出图与新芯片资料卡](docs/PARAMETRIC.md) 支持同步 Buck、两类非同步 Buck 和固定输出 LDO。先试离线版，再按需新建嘉立创系统库工程。
 
     python -B verify/assist.py "12V转3.3V输出1.5A" --model TPS54202 --out out/buck
